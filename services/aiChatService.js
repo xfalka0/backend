@@ -175,7 +175,9 @@ function cleanAiResponse(text) {
 }
 
 const EXHAUSTED_KEY_COOLDOWN_MS = 5 * 60 * 1000; // 429/402/403 alan key'i 5 dk dinlendir
+const ALL_KEYS_QUOTA_PAUSE_MS = 15 * 60 * 1000; // Tüm key'lerde kota dolarsa AI'ı 15 dk otomatik devre dışı bırak
 const exhaustedKeyUntil = new Map();
+let aiAutoPausedUntil = 0;
 
 function getGeminiApiKeys() {
     const rawList = [
@@ -208,11 +210,11 @@ async function callGeminiWithFallback({ apiKeys, apiKey, requestBody, timeoutMs 
     // Tüm key'ler soğutmadaysa yine de hepsini sırayla bir kez dene
     const keysToTry = activeKeys.length > 0 ? activeKeys : keysInput;
     const models = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'];
+    let sawQuotaOrAuthError = false;
 
     for (let keyIdx = 0; keyIdx < keysToTry.length; keyIdx++) {
         const currentKey = keysToTry[keyIdx];
         const keyLabel = `key#${keyIdx + 1}(...${currentKey.slice(-4)})`;
-        let keyExhausted = false;
 
         for (const model of models) {
             const isThinkingCapable = !model.includes('flash-lite');
@@ -239,13 +241,16 @@ async function callGeminiWithFallback({ apiKeys, apiKey, requestBody, timeoutMs 
                 clearTimeout(timeout);
                 if (res.ok) {
                     exhaustedKeyUntil.delete(currentKey);
+                    aiAutoPausedUntil = 0; // Kota açıldıysa AI otomatik yeniden aktif olur
                     return { ok: true, model, keyLabel, data: await res.json() };
                 }
                 const errBody = await res.text().catch(() => '');
                 console.warn(`[AI_CHAT] ${keyLabel} ${model} HTTP ${res.status}. Detay: ${errBody.slice(0, 200)}`);
+                if ([401, 402, 403, 429].includes(res.status)) {
+                    sawQuotaOrAuthError = true;
+                }
                 if ([401, 402, 403].includes(res.status)) {
                     exhaustedKeyUntil.set(currentKey, Date.now() + EXHAUSTED_KEY_COOLDOWN_MS);
-                    keyExhausted = true;
                     break; // Key geçersiz veya kredisi tamamen bitmiş, doğrudan sıradaki key'e geç
                 }
             } catch (err) {
@@ -259,7 +264,11 @@ async function callGeminiWithFallback({ apiKeys, apiKey, requestBody, timeoutMs 
             console.warn(`[AI_CHAT] ${keyLabel} yanıt veremedi, sıradaki yedek API anahtarına geçiliyor...`);
         }
     }
-    return { ok: false, data: null };
+    if (sawQuotaOrAuthError) {
+        aiAutoPausedUntil = Date.now() + ALL_KEYS_QUOTA_PAUSE_MS;
+        console.warn(`[AI_CHAT] Tüm API anahtarlarının kotası doldu! AI yanıtları 15 dk otomatik devre dışı (kota açılınca tekrar aktif olacak).`);
+    }
+    return { ok: false, quotaExhausted: sawQuotaOrAuthError, data: null };
 }
 async function generateAiReply({ operator, targetUser = null, userMessage, chatHistory = [] }) {
     const apiKeys = getGeminiApiKeys();
@@ -952,6 +961,9 @@ async function processAiAutoReply(args) {
     if (process.env.AI_AUTO_REPLY_ENABLED === 'false') {
         return;
     }
+    if (Date.now() < aiAutoPausedUntil) {
+        return;
+    }
     const { chatId, userId } = args || {};
     if (!chatId || !userId) return;
 
@@ -1091,7 +1103,8 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
         const typingDelayMs = Math.floor(Math.random() * 5000) + 5000; // 5.000 - 10.000 ms (5-10 sn)
         const totalReplyDelayMs = Math.floor(Math.random() * 10000) + 20000; // 20.000 - 30.000 ms (20-30 sn)
 
-        setTimeout(() => {
+        const typingTimer = setTimeout(() => {
+            if (Date.now() < aiAutoPausedUntil) return;
             if (io) {
                 io.to(chatIdStr).emit('display_typing', {
                     userId: opIdStr,
@@ -1110,8 +1123,19 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
                 chatHistory: chatHistory
             });
         } catch (genErr) {
+            clearTimeout(typingTimer);
             releaseAiChatLockAndRunNext(chatIdStr, userIdStr);
             throw genErr;
+        }
+
+        // Tüm API anahtarlarının kotası dolduysa sabit fallback mesajı atmadan AI'ı geçici devre dışı bırak
+        if (Date.now() < aiAutoPausedUntil) {
+            clearTimeout(typingTimer);
+            if (io) {
+                io.to(chatIdStr).emit('hide_typing', { userId: opIdStr, chatId: chatIdStr });
+            }
+            releaseAiChatLockAndRunNext(chatIdStr, userIdStr);
+            return;
         }
 
         // 6. Cevabı 20-30 saniye aralığında gönder (insansı bekleme ve yazma hissi)

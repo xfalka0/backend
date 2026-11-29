@@ -633,48 +633,8 @@ async function sendNumaraHookNow({ io, userId, chatId, operatorId }) {
             return false;
         }
 
-        // Kilitli fotoğraf ile çakışma koruması: son 18 saat (veya ayarlanan cooldown) içinde kilitli foto atıldıysa ertele
-        let cooldownHours = 18;
-        try {
-            const { getLockedPromoSettings, isInEveningActiveWindow } = require('./lockedPhotoPromoService');
-            const promoSettings = await getLockedPromoSettings();
-            cooldownHours = Math.max(1, Number(promoSettings?.numara_cooldown_hours || 5));
-
-            if (uRow.last_locked_promo_at) {
-                const lockedAtMs = new Date(uRow.last_locked_promo_at).getTime();
-                const resumeAtMs = lockedAtMs + cooldownHours * 60 * 60 * 1000;
-                if (Date.now() < resumeAtMs) {
-                    await db.query(
-                        `UPDATE users SET ai_hook_due_at = GREATEST(COALESCE(ai_hook_due_at, NOW()), $2::timestamptz) WHERE id = $1`,
-                        [userId, new Date(resumeAtMs).toISOString()]
-                    ).catch(() => {});
-                    return false;
-                }
-            }
-
-            // Akşam 19:00-01:00 penceresinde kilitli fotoğraf önceliklidir (havuzda görünmemiş foto varsa 2 dk bekle)
-            if (promoSettings?.is_enabled && isInEveningActiveWindow(promoSettings)) {
-                const unseenRes = await db.query(
-                    `SELECT 1 FROM locked_photo_pool p
-                     WHERE p.is_active = TRUE
-                       AND NOT EXISTS (
-                           SELECT 1 FROM locked_photo_deliveries d
-                           WHERE d.photo_id = p.id AND d.user_id = $1
-                       )
-                     LIMIT 1`,
-                    [userId]
-                );
-                if (unseenRes.rows.length > 0 && (!uRow.last_locked_promo_at || (Date.now() - new Date(uRow.last_locked_promo_at).getTime()) > cooldownHours * 60 * 60 * 1000)) {
-                    await db.query(
-                        `UPDATE users SET ai_hook_due_at = NOW() + INTERVAL '2 minutes' WHERE id = $1`,
-                        [userId]
-                    ).catch(() => {});
-                    return false;
-                }
-            }
-        } catch (_) {
-            // lockedPhotoPromoService henüz hazır değilse normal akışa devam et
-        }
+        // Kullanıcı yeni ise son coininde/mesajında fotoğraf promosyonuna takılmadan doğrudan Numara Onay gönderilir
+        // (yalnızca aynı kullanıcıya daha önce manuel/otomatik NUMARA PAYLAŞIMI atıldıysa tekrarlanmaz)
 
         // Daha önce aynı kullanıcıya herhangi bir sohbette manuel/otomatik NUMARA PAYLAŞIMI atıldıysa tekrarlama
         const alreadySentMsg = await db.query(

@@ -243,18 +243,20 @@ async function callGeminiWithFallback({ apiKeys, apiKey, requestBody, timeoutMs 
                 }
                 const errBody = await res.text().catch(() => '');
                 console.warn(`[AI_CHAT] ${keyLabel} ${model} HTTP ${res.status}. Detay: ${errBody.slice(0, 200)}`);
-                if ([401, 402, 403, 429].includes(res.status)) {
+                if ([401, 402, 403].includes(res.status)) {
                     exhaustedKeyUntil.set(currentKey, Date.now() + EXHAUSTED_KEY_COOLDOWN_MS);
                     keyExhausted = true;
-                    break; // Kota/kredi hatasında doğrudan sıradaki yedek API key'e geç
+                    break; // Key geçersiz veya kredisi tamamen bitmiş, doğrudan sıradaki key'e geç
                 }
             } catch (err) {
                 clearTimeout(timeout);
                 console.warn(`[AI_CHAT] ${keyLabel} ${model} hata (${err.name || 'Error'}: ${err.message})`);
             }
         }
-        if (keyExhausted && keyIdx + 1 < keysToTry.length) {
-            console.warn(`[AI_CHAT] ${keyLabel} kota/kredi hatası verdi, sıradaki yedek API anahtarına geçiliyor...`);
+        // Bu key'deki hiçbir model yanıt vermediyse 5 dk dinlendirip sıradaki key'e geç
+        exhaustedKeyUntil.set(currentKey, Date.now() + EXHAUSTED_KEY_COOLDOWN_MS);
+        if (keyIdx + 1 < keysToTry.length) {
+            console.warn(`[AI_CHAT] ${keyLabel} yanıt veremedi, sıradaki yedek API anahtarına geçiliyor...`);
         }
     }
     return { ok: false, data: null };

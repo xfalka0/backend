@@ -17,6 +17,7 @@ const {
     renderDailySummaryEmail,
     runDailySummaryJob,
 } = require('../services/dailySummaryEmailService');
+const { getAiStatus } = require('../services/aiChatService');
 
 const adminOnly = [authenticateToken, authorizeRole('admin', 'super_admin')];
 
@@ -199,6 +200,11 @@ router.get('/users/:userId/detail', ...adminOnly, async (req, res) => {
         console.error('[USER DETAIL ERROR]:', err.message);
         res.status(500).json({ error: err.message });
     }
+});
+
+// 7) AI Otomatik Yanıt Durumu
+router.get('/ai/status', ...adminOnly, (req, res) => {
+    res.json(getAiStatus());
 });
 
 // Dış Cron Job (Render Cron / cron-job.org) için güvenli gün sonu tetikleme endpoint'i

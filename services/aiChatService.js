@@ -1236,6 +1236,27 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
     }
 }
 
+function getAiStatus() {
+    const enabled = process.env.AI_AUTO_REPLY_ENABLED !== 'false';
+    const keyCount = getGeminiApiKeys().length;
+    const now = Date.now();
+    const paused = aiAutoPausedUntil > now;
+    const pausedRemainingSec = paused ? Math.ceil((aiAutoPausedUntil - now) / 1000) : 0;
+
+    let reason = 'active';
+    if (!enabled) reason = 'disabled';
+    else if (keyCount === 0) reason = 'no_keys';
+    else if (paused) reason = 'quota_paused';
+
+    return {
+        active: enabled && keyCount > 0 && !paused,
+        reason,
+        pausedRemainingSec,
+        pausedUntil: paused ? new Date(aiAutoPausedUntil).toISOString() : null,
+        keyCount
+    };
+}
+
 module.exports = {
     generateAiReply,
     processAiAutoReply,
@@ -1245,5 +1266,6 @@ module.exports = {
     getTimeContext,
     pickFallbackResponse,
     pickNumaraFollowupFallback,
-    generateNumaraFollowup
+    generateNumaraFollowup,
+    getAiStatus
 };

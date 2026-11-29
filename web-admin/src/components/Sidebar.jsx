@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useIsPhone } from '../utils/mobile';
@@ -33,9 +33,31 @@ import {
 
 export default function Sidebar() {
     const location = useLocation();
-    const { user, logout } = useAuth();
+    const { user, token, logout } = useAuth();
     const navigate = useNavigate();
     const isPhone = useIsPhone();
+    const [aiStatus, setAiStatus] = useState(null);
+
+    useEffect(() => {
+        if (!user || !token || isPhone) return;
+        let cancelled = false;
+        const fetchStatus = async () => {
+            try {
+                const res = await fetch('/api/admin/ai/status', {
+                    headers: { Authorization: `Bearer ${token}` }
+                });
+                if (res.ok && !cancelled) {
+                    setAiStatus(await res.json());
+                }
+            } catch (_) {}
+        };
+        fetchStatus();
+        const timer = setInterval(fetchStatus, 60000);
+        return () => {
+            cancelled = true;
+            clearInterval(timer);
+        };
+    }, [user, token, isPhone]);
 
     const handleLogout = () => {
         logout();
@@ -157,6 +179,32 @@ export default function Sidebar() {
 
             {/* Footer / Profile */}
             <div className="p-4 mt-auto border-t border-white/5 bg-slate-950/50 backdrop-blur-xl">
+                {aiStatus && (() => {
+                    const isQuotaPaused = aiStatus.reason === 'quota_paused';
+                    const pausedMins = Math.max(1, Math.ceil((aiStatus.pausedRemainingSec || 0) / 60));
+                    const dotClass = aiStatus.active
+                        ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]'
+                        : isQuotaPaused
+                            ? 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.8)]'
+                            : 'bg-rose-400 shadow-[0_0_8px_rgba(251,113,133,0.8)]';
+                    const badgeClass = aiStatus.active
+                        ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-300'
+                        : isQuotaPaused
+                            ? 'bg-amber-500/10 border-amber-500/20 text-amber-300'
+                            : 'bg-rose-500/10 border-rose-500/20 text-rose-300';
+                    const label = aiStatus.active
+                        ? 'AI Aktif'
+                        : isQuotaPaused
+                            ? `AI Kota Beklemede (${pausedMins} dk)`
+                            : 'AI Kapalı';
+                    return (
+                        <div className={`flex items-center gap-2 px-3 py-1.5 mb-2.5 rounded-xl border text-[10px] font-bold tracking-wide ${badgeClass}`}>
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotClass}`} />
+                            <span className="truncate">{label}</span>
+                        </div>
+                    );
+                })()}
+
                 <div className="flex items-center gap-3 px-4 py-3 bg-white/5 rounded-2xl border border-white/5 hover:bg-white/[0.08] transition-all group cursor-pointer mb-3">
                     <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center border border-white/10 overflow-hidden shadow-lg">
                         {user.avatar_url ? (

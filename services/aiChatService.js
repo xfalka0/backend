@@ -165,6 +165,11 @@ function pickFallbackResponse(userMessage = '', date = new Date(), chatHistory =
 function cleanAiResponse(text) {
     if (!text) return '';
     let cleaned = text.toLocaleLowerCase('tr-TR');
+    // Olası sistem/bağlam sızıntılarını temizle
+    cleaned = cleaned.replace(/\[[^\]]*\]/g, ' ');
+    cleaned = cleaned.replace(/\bsen az önce kullanıcıya (?:100 coinlik kilitli bir özel )?(?:fotoğraf|video) gönderdin\b/gi, ' ');
+    cleaned = cleaned.replace(/\bsen ses kaydı gönderdin\b/gi, ' ');
+    cleaned = cleaned.replace(/\bkullanıcı (?:kilitli )?(?:fotoğraf|video|ses kaydı) gönderdi\b/gi, ' ');
     // Kesme işaretlerini birleştirerek kaldır (adana'da -> adanada)
     cleaned = cleaned.replace(/['’`]/g, '');
     // Diğer tüm noktalama işaretlerini TEK BİR BOŞLUĞA çevir (kelimeler yapışmasın)
@@ -345,9 +350,14 @@ YAZIM:
                 : recent;
 
             prior.forEach(m => {
+                const txt = m.content.trim();
+                // Operatörün [Sen az önce ...] medya işaretlerini model geçmişine diyalog gibi koyma (systemInstruction zaten biliyor)
+                if (!m.is_user && ((m.content_type && m.content_type !== 'text') || /^\[.*\]$/.test(txt))) {
+                    return;
+                }
                 contents.push({
                     role: m.is_user ? 'user' : 'model',
-                    parts: [{ text: m.content.trim() }]
+                    parts: [{ text: txt }]
                 });
             });
         }

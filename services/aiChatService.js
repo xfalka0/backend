@@ -197,7 +197,7 @@ function getGeminiApiKeys() {
     return unique;
 }
 
-async function callGeminiWithFallback({ apiKeys, apiKey, requestBody, timeoutMs = 10000 }) {
+async function callGeminiWithFallback({ apiKeys, apiKey, requestBody, timeoutMs = 4500 }) {
     const keysInput = Array.isArray(apiKeys) && apiKeys.length > 0
         ? apiKeys
         : (apiKey ? [apiKey] : getGeminiApiKeys());
@@ -207,7 +207,7 @@ async function callGeminiWithFallback({ apiKeys, apiKey, requestBody, timeoutMs 
     const activeKeys = keysInput.filter(k => (exhaustedKeyUntil.get(k) || 0) <= now);
     // Tüm key'ler soğutmadaysa yine de hepsini sırayla bir kez dene
     const keysToTry = activeKeys.length > 0 ? activeKeys : keysInput;
-    const models = ['gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+    const models = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'];
 
     for (let keyIdx = 0; keyIdx < keysToTry.length; keyIdx++) {
         const currentKey = keysToTry[keyIdx];
@@ -215,7 +215,7 @@ async function callGeminiWithFallback({ apiKeys, apiKey, requestBody, timeoutMs 
         let keyExhausted = false;
 
         for (const model of models) {
-            const isThinkingCapable = model.startsWith('gemini-3.8') || model.startsWith('gemini-2.5');
+            const isThinkingCapable = !model.includes('flash-lite');
             const body = isThinkingCapable
                 ? requestBody
                 : {
@@ -246,7 +246,7 @@ async function callGeminiWithFallback({ apiKeys, apiKey, requestBody, timeoutMs 
                 if ([401, 402, 403, 429].includes(res.status)) {
                     exhaustedKeyUntil.set(currentKey, Date.now() + EXHAUSTED_KEY_COOLDOWN_MS);
                     keyExhausted = true;
-                    break; // Aynı projedeki diğer modele geçmek yerine doğrudan sıradaki yedek API key'e geç
+                    break; // Kota/kredi hatasında doğrudan sıradaki yedek API key'e geç
                 }
             } catch (err) {
                 clearTimeout(timeout);
@@ -349,13 +349,13 @@ YAZIM:
 
         const { ok, model, data } = await callGeminiWithFallback({
             apiKeys,
-            timeoutMs: 7000,
+            timeoutMs: 4500,
             requestBody: {
                 systemInstruction: { parts: [{ text: systemInstruction }] },
                 contents: contents,
                 generationConfig: {
                     temperature: 0.80,
-                    maxOutputTokens: 75,
+                    maxOutputTokens: 100,
                     thinkingConfig: { thinkingBudget: 0 }
                 },
                 safetySettings: [

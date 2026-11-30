@@ -361,16 +361,19 @@ router.put('/:id/profile', authenticateToken, async (req, res) => {
 
 // DELETE USER (Self or Admin)
 router.delete('/:id', authenticateToken, async (req, res) => {
-    const { id } = req.params;
+    const id = req.params.id === 'me' ? req.user.id : req.params.id;
     if (req.user.id.toString() !== id.toString() && req.user.role !== 'admin' && req.user.role !== 'super_admin') {
         return res.status(403).json({ error: 'Yetkisiz işlem.' });
     }
     try {
+        await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP');
+        await db.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS account_status VARCHAR(50) DEFAULT 'active'");
         await db.query('BEGIN');
         const result = await db.query(
             `UPDATE users 
              SET account_status = 'deleted', 
-                 username = 'deleted_' || id || '_' || EXTRACT(EPOCH FROM NOW())::bigint,
+                 is_active = FALSE,
+                 username = LEFT('del_' || REPLACE(id::text, '-', '') || '_' || EXTRACT(EPOCH FROM NOW())::bigint, 50),
                  display_name = 'Silinmiş Hesap',
                  name = 'Silinmiş Hesap',
                  bio = NULL,
@@ -388,13 +391,19 @@ router.delete('/:id', authenticateToken, async (req, res) => {
             return res.status(404).json({ error: 'Kullanıcı bulunamadı.' }); 
         }
 
-        await db.query('DELETE FROM favorites WHERE user_id = $1 OR target_user_id = $1', [id]);
-        await db.query('DELETE FROM blocks WHERE blocker_id = $1 OR blocked_id = $1', [id]);
+        await db.query('SAVEPOINT sp_cleanup');
+        try {
+            await db.query('DELETE FROM favorites WHERE user_id = $1 OR target_user_id = $1', [id]);
+            await db.query('DELETE FROM blocks WHERE blocker_id = $1 OR blocked_id = $1', [id]);
+        } catch (cleanupErr) {
+            await db.query('ROLLBACK TO SAVEPOINT sp_cleanup');
+            console.warn('Delete User cleanup warning:', cleanupErr.message);
+        }
 
         await db.query('COMMIT');
         res.json({ success: true, message: 'Hesap başarıyla silindi.' });
     } catch (err) {
-        await db.query('ROLLBACK');
+        try { await db.query('ROLLBACK'); } catch (_) {}
         console.error('Delete User Error in userRoutes:', err.message);
         res.status(500).json({ error: err.message });
     }

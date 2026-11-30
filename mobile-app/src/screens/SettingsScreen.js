@@ -187,12 +187,18 @@ export default function SettingsScreen({ navigation, route }) {
                         if (saved) targetId = JSON.parse(saved).id;
                     }
 
-                    if (targetId) {
-                        await axios.delete(`${API_URL}/users/${targetId}`, {
-                            headers: { Authorization: `Bearer ${token}` }
-                        });
+                    if (!token) {
+                        setLoading(false);
+                        setAlert({ visible: true, title: 'Hata', message: 'Oturum bulunamadı, lütfen tekrar giriş yapın.', type: 'error' });
+                        return;
                     }
 
+                    await axios.delete(`${API_URL}/users/${targetId || 'me'}`, {
+                        headers: { Authorization: `Bearer ${token}` }
+                    });
+
+                    const { useAppStore } = require('../store/useAppStore');
+                    await useAppStore.getState().logout();
                     setLoading(false);
                     await AsyncStorage.clear();
                     navigation.replace('Welcome');

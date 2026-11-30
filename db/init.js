@@ -500,6 +500,8 @@ const initializeDatabase = async (db, app) => {
 
         // Users & Chats table enhancements
         await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS device_id VARCHAR(255)');
+        await db.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS account_status VARCHAR(50) DEFAULT 'active'");
+        await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP');
         await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS agency_id TEXT');
         await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS managed_by UUID REFERENCES users(id) ON DELETE SET NULL');
         await db.query('ALTER TABLE chats ADD COLUMN IF NOT EXISTS last_message TEXT');

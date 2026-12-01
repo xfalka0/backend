@@ -1,40 +1,62 @@
 import React, { useEffect } from 'react';
-import { StyleSheet, View, TouchableOpacity, Image } from 'react-native';
+import { StyleSheet, View, TouchableOpacity } from 'react-native';
 import Animated, {
     useSharedValue,
     useAnimatedStyle,
     withRepeat,
     withTiming,
+    cancelAnimation,
     Easing,
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useScreenActive } from '../../utils/useScreenActive';
 
 const StoryRing = ({ children, onPress, hasNewStory = true, size = 76 }) => {
     const rotation = useSharedValue(0);
+    const { shouldAnimate } = useScreenActive();
 
     useEffect(() => {
-        rotation.value = 0; // Infinite rotation disabled for FlatList performance
-    }, [hasNewStory]);
+        if (hasNewStory && shouldAnimate) {
+            rotation.value = 0;
+            rotation.value = withRepeat(
+                withTiming(360, { duration: 3200, easing: Easing.linear }),
+                -1,
+                false
+            );
+        } else {
+            cancelAnimation(rotation);
+            rotation.value = 0;
+        }
+        return () => {
+            cancelAnimation(rotation);
+        };
+    }, [hasNewStory, shouldAnimate, rotation]);
 
     const animatedStyle = useAnimatedStyle(() => ({
         transform: [{ rotate: `${rotation.value}deg` }],
     }));
 
     const ringSize = size;
-    const innerPadding = 4;
-    const innerSize = ringSize - innerPadding;
+    const ringThickness = Math.max(3, Math.round(size * 0.055));
+    const gapSize = 2;
+    const separatorSize = ringSize - ringThickness * 2;
+    const innerSize = ringSize - (ringThickness + gapSize) * 2;
+
+    const Wrapper = onPress ? TouchableOpacity : View;
+    const wrapperProps = onPress
+        ? { onPress, activeOpacity: 0.78 }
+        : { pointerEvents: 'box-none' };
 
     return (
-        <TouchableOpacity
-            onPress={onPress}
+        <Wrapper
+            {...wrapperProps}
             style={[styles.container, { width: size, height: size }]}
-            activeOpacity={onPress ? 0.7 : 1}
-            disabled={!onPress}
         >
             {hasNewStory ? (
                 <>
                     {/* Rotating Gradient Ring */}
                     <Animated.View
+                        pointerEvents="none"
                         style={[
                             styles.gradientContainer,
                             animatedStyle,
@@ -47,12 +69,24 @@ const StoryRing = ({ children, onPress, hasNewStory = true, size = 76 }) => {
                         ]}
                     >
                         <LinearGradient
-                            colors={['#8B5CF6', '#EC4899', '#F59E0B']}
+                            colors={['#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4']}
                             start={{ x: 0, y: 0 }}
                             end={{ x: 1, y: 1 }}
                             style={{ width: ringSize, height: ringSize, borderRadius: ringSize / 2 }}
                         />
                     </Animated.View>
+
+                    {/* Dark Ring Gap */}
+                    <View
+                        pointerEvents="none"
+                        style={{
+                            position: 'absolute',
+                            width: separatorSize,
+                            height: separatorSize,
+                            borderRadius: separatorSize / 2,
+                            backgroundColor: '#0F080A',
+                        }}
+                    />
 
                     {/* Static Content (Profile Picture) */}
                     <View
@@ -62,7 +96,6 @@ const StoryRing = ({ children, onPress, hasNewStory = true, size = 76 }) => {
                                 width: innerSize,
                                 height: innerSize,
                                 borderRadius: innerSize / 2,
-                                // Center content over the ring
                                 position: 'absolute',
                             }
                         ]}
@@ -75,7 +108,7 @@ const StoryRing = ({ children, onPress, hasNewStory = true, size = 76 }) => {
                     {children}
                 </View>
             )}
-        </TouchableOpacity>
+        </Wrapper>
     );
 };
 

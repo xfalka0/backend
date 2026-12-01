@@ -785,59 +785,79 @@ export default function ExploreScreen({ navigation, route }) {
             navigation.navigate('CreatePost', { isStory: false });
         }
     };
-        const renderStory = React.useCallback(({ item, index }) => {
+    const renderStory = React.useCallback(({ item }) => {
+        const STORY_RING_SIZE = 66;
+        const STORY_AVATAR_SIZE = 54;
+
         if (item.id === 'add') {
             const hasStory = !!user?.hasStory;
             return (
-                <View style={[styles.storyContainer, { height: 70, justifyContent: 'center' }]}>
-                    <TouchableOpacity
-                        style={styles.addStoryContainer}
-                        onPress={handleStoryCreation}
-                    >
-                        <View style={{ width: 60, height: 60, alignItems: 'center', justifyContent: 'center' }}>
-                            <VipFrame
-                                level={(user?.gender === 'coin_bayisi') ? 'dealer' : (user?.vip_level || user?.level || 0)}
-                                avatar={user?.avatar_url || user?.avatar}
-                                size={56}
-                                isStatic={true}
-                            />
-                            {hasStory && (
-                                <View style={{ position: 'absolute', pointerEvents: 'none' }}>
-                                    <StoryRing hasNewStory={true} size={48} />
-                                </View>
-                            )}
-                            {!hasStory && (
-                                <LinearGradient
-                                    colors={['#3b82f6', '#2563eb']}
-                                    style={styles.instagramAddBadge}
-                                >
-                                    <Ionicons name="add" size={14} color="white" />
-                                </LinearGradient>
-                            )}
-                        </View>
-                    </TouchableOpacity>
-                </View>
+                <TouchableOpacity
+                    style={styles.storyContainer}
+                    onPress={handleStoryCreation}
+                    activeOpacity={0.8}
+                >
+                    <View style={styles.addStoryContainer}>
+                        {hasStory ? (
+                            <StoryRing hasNewStory={true} size={STORY_RING_SIZE}>
+                                <VipFrame
+                                    level={0}
+                                    avatar={user?.avatar_url || user?.avatar}
+                                    size={STORY_AVATAR_SIZE}
+                                    isStatic={true}
+                                />
+                            </StoryRing>
+                        ) : (
+                            <View style={styles.addStoryOuterRing}>
+                                <VipFrame
+                                    level={0}
+                                    avatar={user?.avatar_url || user?.avatar}
+                                    size={STORY_AVATAR_SIZE}
+                                    isStatic={true}
+                                />
+                            </View>
+                        )}
+                        {!hasStory && (
+                            <LinearGradient
+                                colors={['#3b82f6', '#2563eb']}
+                                style={styles.instagramAddBadge}
+                            >
+                                <Ionicons name="add" size={14} color="white" />
+                            </LinearGradient>
+                        )}
+                    </View>
+                    <Text style={styles.storyName} numberOfLines={1}>Hikayen</Text>
+                </TouchableOpacity>
             );
         }
+
+        const displayName = cleanUsername(item.name || item.userName || 'Hikaye');
         return (
-            <View style={[styles.storyContainer, { height: 70, justifyContent: 'center' }]}>
-                <TouchableOpacity
-                    style={styles.addStoryContainer}
-                    onPress={() => navigation.navigate('Story', { story: item })}
-                >
-                    <View style={{ width: 60, height: 60, alignItems: 'center', justifyContent: 'center' }}>
+            <TouchableOpacity
+                style={styles.storyContainer}
+                onPress={() => navigation.navigate('Story', { story: item })}
+                activeOpacity={0.8}
+            >
+                <View style={styles.addStoryContainer}>
+                    <StoryRing hasNewStory={true} size={STORY_RING_SIZE}>
                         <VipFrame
-                            level={(item.gender === 'coin_bayisi') ? 'dealer' : (item.level || 0)}
+                            level={0}
                             avatar={item.avatar}
-                            size={item.level >= 5 ? 56 : 48}
+                            size={STORY_AVATAR_SIZE}
                             isStatic={true}
                         />
-                        <View style={{ position: 'absolute', pointerEvents: 'none' }}>
-                            <StoryRing hasNewStory={true} size={48} />
-                        </View>
-                    </View>
-                </TouchableOpacity>
-            </View>
+                    </StoryRing>
+                    <LinearGradient
+                        colors={['#ec4899', '#8b5cf6']}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 0 }}
+                        style={styles.storyLiveTag}
+                    >
+                        <Text style={styles.storyLiveTagText}>HİKAYE</Text>
+                    </LinearGradient>
+                </View>
+                <Text style={styles.storyName} numberOfLines={1}>{displayName}</Text>
+            </TouchableOpacity>
         );
     }, [user, navigation, stories, handleStoryCreation]);
 
@@ -1010,16 +1030,22 @@ export default function ExploreScreen({ navigation, route }) {
                         style={styles.headerLeftCol}
                     >
                         <View style={styles.headerAvatarContainer}>
-                            <VipFrame
-                                level={(item.gender === 'coin_bayisi') ? 'dealer' : (item.vipLevel || item.vip_level || 0)}
-                                avatar={item.avatar}
-                                size={46}
-                                isStatic={true}
-                            />
-                            {!!item.hasStory && (
-                                <View style={{ position: 'absolute', pointerEvents: 'none' }}>
-                                    <StoryRing hasNewStory={true} size={40} />
-                                </View>
+                            {item.hasStory ? (
+                                <StoryRing hasNewStory={true} size={50}>
+                                    <VipFrame
+                                        level={0}
+                                        avatar={item.avatar}
+                                        size={40}
+                                        isStatic={true}
+                                    />
+                                </StoryRing>
+                            ) : (
+                                <VipFrame
+                                    level={(item.gender === 'coin_bayisi') ? 'dealer' : (item.vipLevel || item.vip_level || 0)}
+                                    avatar={item.avatar}
+                                    size={46}
+                                    isStatic={true}
+                                />
                             )}
                         </View>
                         <View style={styles.headerMetaCol}>
@@ -1663,24 +1689,52 @@ const styles = StyleSheet.create({
         paddingVertical: 2,
     },
     storyContainer: {
+        width: 74,
         alignItems: 'center',
-        marginHorizontal: 10,
+        marginHorizontal: 6,
     },
     addStoryContainer: {
-        width: 60,
-        height: 60,
+        width: 66,
+        height: 66,
+        alignItems: 'center',
+        justifyContent: 'center',
         position: 'relative',
+    },
+    addStoryOuterRing: {
+        width: 64,
+        height: 64,
+        borderRadius: 32,
+        borderWidth: 1.5,
+        borderColor: 'rgba(255, 255, 255, 0.22)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    storyLiveTag: {
+        position: 'absolute',
+        bottom: -3,
+        paddingHorizontal: 6,
+        paddingVertical: 1.5,
+        borderRadius: 6,
+        borderWidth: 1.5,
+        borderColor: '#0F080A',
+        zIndex: 10,
+    },
+    storyLiveTagText: {
+        color: '#ffffff',
+        fontSize: 7.5,
+        fontWeight: '900',
+        letterSpacing: 0.4,
     },
     instagramAddBadge: {
         position: 'absolute',
-        bottom: -2,
-        right: -2,
+        bottom: 0,
+        right: 0,
         width: 22,
         height: 22,
         borderRadius: 11,
         backgroundColor: '#0095f6',
         borderWidth: 2,
-        borderColor: '#0f172a',
+        borderColor: '#0F080A',
         alignItems: 'center',
         justifyContent: 'center',
         zIndex: 10,
@@ -1698,8 +1752,10 @@ const styles = StyleSheet.create({
     storyName: {
         color: '#cbd5e1',
         fontSize: 11,
-        marginTop: 8,
+        marginTop: 7,
         fontWeight: '600',
+        textAlign: 'center',
+        maxWidth: 72,
     },
     postCard: {
         marginBottom: 15,

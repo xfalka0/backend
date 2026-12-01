@@ -41,6 +41,110 @@ import ImageLightbox from '../components/ui/ImageLightbox';
 import { useChat } from '../contexts/ChatContext';
 import QuickActionsModal from '../components/QuickActionsModal';
 
+const getSystemNoticeMeta = (item) => {
+    const rawText = typeof item?.content === 'string' ? item.content.trim() : '';
+    if (!rawText) return null;
+    const upper = rawText.toLocaleUpperCase('tr-TR');
+
+    if (item?.type === 'numara_onay' || item?.content_type === 'numara_onay' || upper.includes('NUMARA PAYLAŞIMI')) {
+        const match = rawText.match(/\(([^)]*\*{2,}[^)]*)\)/);
+        return {
+            kind: 'approval',
+            badge: 'SİSTEM MESAJI',
+            title: 'Numara Paylaşımı Onayı',
+            subtitle: 'Güvenli iletişim talebi',
+            icon: 'call',
+            accentColor: '#f472b6',
+            pillIcon: 'lock-closed',
+            pillText: match ? match[1].trim() : '05** *** ** **',
+            body: rawText
+                .replace(/\([^)]*\*{2,}[^)]*\)/g, '')
+                .replace(/Numarayı görüntüleyebilmek için ONAY yazınız\.?/i, 'Numarayı görüntüleyebilmek için aşağıdaki butondan onay verebilirsiniz.')
+                .trim() || 'Kullanıcı sizinle numarasını paylaşmak istiyor. Numarayı görüntüleyebilmek için onaylayabilirsiniz.',
+            starterMessage: 'Numara paylaşımını onaylayıp ONAY mesajı göndermek için coininiz yetersiz. Yeni kullanıcılara özel tek seferlik Başlangıç Paketi teklifimizi görmek ister misiniz?',
+            shopMessage: 'Numara paylaşımını onaylayıp ONAY mesajı göndermek için en az 10 coin gerekiyor. Coin yüklemek için mağazaya göz atabilirsiniz.',
+            rejectedText: 'Numara paylaşımı reddedildi',
+            sentText: 'Sistem onay talebi gönderildi'
+        };
+    }
+
+    if (upper.includes('SOSYAL MEDYA') && (upper.includes('ONAY') || upper.includes('PAYLAŞMAK'))) {
+        const match = rawText.match(/\(([^)]*\*{2,}[^)]*)\)/);
+        return {
+            kind: 'approval',
+            badge: 'SİSTEM MESAJI',
+            title: 'Sosyal Medya Paylaşımı Onayı',
+            subtitle: 'Güvenli hesap paylaşım talebi',
+            icon: 'at',
+            accentColor: '#c084fc',
+            pillIcon: 'lock-closed',
+            pillText: match ? match[1].trim() : '@****',
+            body: rawText
+                .replace(/\([^)]*\*{2,}[^)]*\)/g, '')
+                .replace(/,?\s*bilgileri görüntüleyebilmek için ONAY yazınız\.?/i, '. Bilgileri görüntüleyebilmek için aşağıdaki butondan onay verebilirsiniz.')
+                .trim() || 'Kullanıcı sizinle sosyal medya hesabını paylaşmak istiyor. Bilgileri görüntüleyebilmek için onaylayabilirsiniz.',
+            starterMessage: 'Sosyal medya paylaşımını onaylayıp ONAY mesajı göndermek için coininiz yetersiz. Yeni kullanıcılara özel tek seferlik Başlangıç Paketi teklifimizi görmek ister misiniz?',
+            shopMessage: 'Sosyal medya paylaşımını onaylayıp ONAY mesajı göndermek için en az 10 coin gerekiyor. Coin yüklemek için mağazaya göz atabilirsiniz.',
+            rejectedText: 'Sosyal medya paylaşımı reddedildi',
+            sentText: 'Sistem onay talebi gönderildi'
+        };
+    }
+
+    if (upper.includes('HEDİYE GÖNDERMENİZ GEREKMEKTEDİR') || ((upper.includes('COİN DEĞERİNDE') || upper.includes('COIN DEĞERİNDE')) && upper.includes('HEDİYE'))) {
+        const coinMatch = rawText.match(/([\d.,]+\s*Coin)/i);
+        return {
+            kind: 'gift_required',
+            badge: 'SİSTEM BİLGİLENDİRMESİ',
+            title: 'Numara Paylaşımı Gereksinimi',
+            subtitle: 'Özel hediye eşiği gerekli',
+            icon: 'gift',
+            accentColor: '#fbbf24',
+            pillIcon: 'sparkles',
+            pillText: coinMatch ? `${coinMatch[1]} Hediye` : '15.000 Coin Hediye',
+            body: rawText,
+            ctaLabel: 'Hediye Gönder',
+            ctaIcon: 'gift',
+            sentText: 'Sistem bilgilendirmesi gönderildi'
+        };
+    }
+
+    const isPremiumNotice = upper.includes('PREMİUM ÜYE') || upper.includes('PREMIUM ÜYE') || upper.includes('PREMİUM ÜYELİK') || upper.includes('PREMIUM ÜYELİK');
+    if (isPremiumNotice) {
+        let title = 'Premium Üyelik Gerekli';
+        let subtitle = 'Özel üyelik erişimi';
+        let icon = 'diamond';
+        if (upper.includes('GÖRÜNTÜLÜ') || upper.includes('SESLİ ARAMA')) {
+            title = 'Sesli & Görüntülü Arama';
+            subtitle = 'Arama özelliği kilitli';
+            icon = 'videocam';
+        } else if (upper.includes('KONUM')) {
+            title = 'Konum Bilgisi Görüntüleme';
+            subtitle = 'Konum erişimi kilitli';
+            icon = 'location';
+        } else if (upper.includes('NUMARA')) {
+            title = 'Numara Bilgisi Görüntüleme';
+            subtitle = 'İletişim bilgisi kilitli';
+            icon = 'call';
+        }
+        return {
+            kind: 'premium_required',
+            badge: 'SİSTEM BİLGİLENDİRMESİ',
+            title,
+            subtitle,
+            icon,
+            accentColor: '#a855f7',
+            pillIcon: 'diamond',
+            pillText: 'Premium Üye Özelliği',
+            body: rawText,
+            ctaLabel: "Premium'a Geç",
+            ctaIcon: 'diamond',
+            sentText: 'Sistem bilgilendirmesi gönderildi'
+        };
+    }
+
+    return null;
+};
+
 const ChatMessageRow = React.memo(({
     item,
     index,
@@ -1227,12 +1331,12 @@ export default function ChatScreen({ route, navigation }) {
                         return next;
                     });
                     handleInsufficientCoins({
-                        source: 'numara_onay',
+                        source: 'system_onay',
                         showCancel: true,
                         cancelText: 'Vazgeç',
                         title: 'Yetersiz Bakiye',
-                        starterMessage: 'Numara paylaşımını onaylayıp ONAY mesajı göndermek için coininiz yetersiz. Yeni kullanıcılara özel tek seferlik Başlangıç Paketi teklifimizi görmek ister misiniz?',
-                        shopMessage: 'Numara paylaşımını onaylayıp ONAY mesajı göndermek için en az 10 coin gerekiyor. Coin yüklemek için mağazaya göz atabilirsiniz.'
+                        starterMessage: pendingApprove.starterMessage || 'Onaylayıp ONAY mesajı göndermek için coininiz yetersiz. Yeni kullanıcılara özel tek seferlik Başlangıç Paketi teklifimizi görmek ister misiniz?',
+                        shopMessage: pendingApprove.shopMessage || 'Onaylayıp ONAY mesajı göndermek için en az 10 coin gerekiyor. Coin yüklemek için mağazaya göz atabilirsiniz.'
                     });
                 } else {
                     handleInsufficientCoins();
@@ -1733,21 +1837,26 @@ export default function ChatScreen({ route, navigation }) {
         });
     }, [chatId]);
 
-    const handleApproveNumaraOnay = useCallback((msgId) => {
+    const handleApproveNumaraOnay = useCallback((msgId, noticeMeta = null) => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         const effectiveBalance = Number(currentBalance ?? user?.balance ?? 0);
         if (!isOperator && effectiveBalance < 10) {
             handleInsufficientCoins({
-                source: 'numara_onay',
+                source: 'system_onay',
                 showCancel: true,
                 cancelText: 'Vazgeç',
                 title: 'Yetersiz Bakiye',
-                starterMessage: 'Numara paylaşımını onaylayıp ONAY mesajı göndermek için coininiz yetersiz. Yeni kullanıcılara özel tek seferlik Başlangıç Paketi teklifimizi görmek ister misiniz?',
-                shopMessage: 'Numara paylaşımını onaylayıp ONAY mesajı göndermek için en az 10 coin gerekiyor. Coin yüklemek için mağazaya göz atabilirsiniz.'
+                starterMessage: noticeMeta?.starterMessage || 'Onaylayıp ONAY mesajı göndermek için coininiz yetersiz. Yeni kullanıcılara özel tek seferlik Başlangıç Paketi teklifimizi görmek ister misiniz?',
+                shopMessage: noticeMeta?.shopMessage || 'Onaylayıp ONAY mesajı göndermek için en az 10 coin gerekiyor. Coin yüklemek için mağazaya göz atabilirsiniz.'
             });
             return;
         }
-        pendingNumaraApproveRef.current = { id: String(msgId), at: Date.now() };
+        pendingNumaraApproveRef.current = {
+            id: String(msgId),
+            at: Date.now(),
+            starterMessage: noticeMeta?.starterMessage,
+            shopMessage: noticeMeta?.shopMessage
+        };
         persistNumaraDecision(msgId, 'approved');
         sendMessageRef.current?.('ONAY');
     }, [currentBalance, user?.balance, isOperator, handleInsufficientCoins, persistNumaraDecision]);
@@ -2228,30 +2337,26 @@ export default function ChatScreen({ route, navigation }) {
 
     const renderMessage = React.useCallback(({ item, index }) => {
         const isUser = item.sender_id == user.id;
-        const isNumaraOnayMsg = (
-            item.type === 'numara_onay' ||
-            item.content_type === 'numara_onay' ||
-            (typeof item.content === 'string' && item.content.toUpperCase().includes('NUMARA PAYLAŞIMI'))
-        );
+        const systemNotice = getSystemNoticeMeta(item);
 
-        if (isNumaraOnayMsg) {
-            const rawText = String(item.content || '');
-            const phoneMatch = rawText.match(/\(([^)]*\*{2,}[^)]*)\)/);
-            const maskedPhone = phoneMatch ? phoneMatch[1].trim() : '05** *** ** **';
-            const cleanedBody = rawText
-                .replace(/\([^)]*\*{2,}[^)]*\)/g, '')
-                .replace(/Numarayı görüntüleyebilmek için ONAY yazınız\.?/i, 'Numarayı görüntüleyebilmek için aşağıdaki butondan onay verebilirsiniz.')
-                .trim();
-
-            const hasApprovedAfter = (messagesRef.current || []).some((m, i) => (
+        if (systemNotice) {
+            const isApproval = systemNotice.kind === 'approval';
+            const hasApprovedAfter = isApproval && (messagesRef.current || []).some((m, i) => (
                 i < index &&
                 m?.sender_id == user.id &&
                 /^(onay|onaylıyorum)$/i.test(String(m?.content || '').trim())
             ));
-            const decision = hasApprovedAfter ? 'approved' : numaraDecisions[String(item.id)];
+            const decision = isApproval
+                ? (hasApprovedAfter ? 'approved' : numaraDecisions[String(item.id)])
+                : null;
             const timeLabel = item.created_at
                 ? new Date(item.created_at).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })
                 : '';
+            const badgeGradient = systemNotice.kind === 'gift_required'
+                ? ['#f59e0b', '#ea580c']
+                : systemNotice.kind === 'premium_required'
+                    ? ['#8b5cf6', '#6366f1']
+                    : ['#ec4899', '#8b5cf6'];
 
             return (
                 <View style={styles.numaraSystemWrapper}>
@@ -2261,43 +2366,49 @@ export default function ChatScreen({ route, navigation }) {
                         end={{ x: 1, y: 1 }}
                         style={[
                             styles.numaraSystemCard,
+                            systemNotice.kind === 'gift_required' && { borderColor: 'rgba(245, 158, 11, 0.42)' },
                             decision === 'rejected' && { borderColor: 'rgba(244, 63, 94, 0.25)', opacity: 0.85 },
                             decision === 'approved' && { borderColor: 'rgba(16, 185, 129, 0.45)' }
                         ]}
                     >
                         <View style={styles.numaraSystemHeader}>
                             <LinearGradient
-                                colors={['#ec4899', '#8b5cf6']}
+                                colors={badgeGradient}
                                 start={{ x: 0, y: 0 }}
                                 end={{ x: 1, y: 0 }}
                                 style={styles.numaraSystemBadge}
                             >
                                 <Ionicons name="shield-checkmark" size={11} color="#fff" />
-                                <Text style={styles.numaraSystemBadgeText}>SİSTEM MESAJI</Text>
+                                <Text style={styles.numaraSystemBadgeText}>{systemNotice.badge}</Text>
                             </LinearGradient>
                             {!!timeLabel && <Text style={styles.numaraSystemTime}>{timeLabel}</Text>}
                         </View>
 
                         <View style={styles.numaraSystemTitleRow}>
                             <View style={styles.numaraSystemIconCircle}>
-                                <Ionicons name="call" size={18} color="#f472b6" />
+                                <Ionicons name={systemNotice.icon} size={18} color={systemNotice.accentColor} />
                             </View>
                             <View style={{ flex: 1 }}>
-                                <Text style={styles.numaraSystemTitle}>Numara Paylaşımı Onayı</Text>
-                                <Text style={styles.numaraSystemSubtitle}>Güvenli iletişim talebi</Text>
+                                <Text style={styles.numaraSystemTitle}>{systemNotice.title}</Text>
+                                <Text style={styles.numaraSystemSubtitle}>{systemNotice.subtitle}</Text>
                             </View>
                         </View>
 
-                        <Text style={styles.numaraSystemBody}>
-                            {cleanedBody || 'Kullanıcı sizinle telefon numarasını paylaşmak istiyor. Numarayı görüntülemek için onaylayabilirsiniz.'}
-                        </Text>
+                        <Text style={styles.numaraSystemBody}>{systemNotice.body}</Text>
 
-                        <View style={styles.numaraPhonePill}>
-                            <Ionicons name="lock-closed" size={13} color="#c084fc" />
-                            <Text style={styles.numaraPhonePillText}>{maskedPhone}</Text>
-                        </View>
+                        {!!systemNotice.pillText && (
+                            <View style={styles.numaraPhonePill}>
+                                <Ionicons name={systemNotice.pillIcon} size={13} color={systemNotice.accentColor} />
+                                <Text style={styles.numaraPhonePillText}>{systemNotice.pillText}</Text>
+                            </View>
+                        )}
 
-                        {!isUser ? (
+                        {isUser ? (
+                            <View style={styles.numaraStatusSent}>
+                                <Ionicons name="paper-plane" size={13} color="#a78bfa" />
+                                <Text style={styles.numaraStatusSentText}>{systemNotice.sentText}</Text>
+                            </View>
+                        ) : isApproval ? (
                             decision === 'approved' ? (
                                 <View style={styles.numaraStatusApproved}>
                                     <Ionicons name="checkmark-circle" size={16} color="#34d399" />
@@ -2306,7 +2417,7 @@ export default function ChatScreen({ route, navigation }) {
                             ) : decision === 'rejected' ? (
                                 <View style={styles.numaraStatusRejected}>
                                     <Ionicons name="close-circle" size={16} color="#fb7185" />
-                                    <Text style={styles.numaraStatusRejectedText}>Numara paylaşımı reddedildi</Text>
+                                    <Text style={styles.numaraStatusRejectedText}>{systemNotice.rejectedText}</Text>
                                 </View>
                             ) : (
                                 <View style={styles.numaraActionRow}>
@@ -2321,7 +2432,7 @@ export default function ChatScreen({ route, navigation }) {
 
                                     <TouchableOpacity
                                         style={styles.numaraApproveBtnOuter}
-                                        onPress={() => handleApproveNumaraOnay(item.id)}
+                                        onPress={() => handleApproveNumaraOnay(item.id, systemNotice)}
                                         activeOpacity={0.85}
                                     >
                                         <LinearGradient
@@ -2337,10 +2448,28 @@ export default function ChatScreen({ route, navigation }) {
                                 </View>
                             )
                         ) : (
-                            <View style={styles.numaraStatusSent}>
-                                <Ionicons name="paper-plane" size={13} color="#a78bfa" />
-                                <Text style={styles.numaraStatusSentText}>Sistem onay talebi gönderildi</Text>
-                            </View>
+                            <TouchableOpacity
+                                style={styles.numaraCtaBtnOuter}
+                                onPress={() => {
+                                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                                    if (systemNotice.kind === 'gift_required') {
+                                        setShowGiftModal(true);
+                                    } else {
+                                        navigation.navigate('Store');
+                                    }
+                                }}
+                                activeOpacity={0.85}
+                            >
+                                <LinearGradient
+                                    colors={badgeGradient}
+                                    start={{ x: 0, y: 0 }}
+                                    end={{ x: 1, y: 0 }}
+                                    style={styles.numaraApproveBtn}
+                                >
+                                    <Ionicons name={systemNotice.ctaIcon} size={15} color="#fff" />
+                                    <Text style={styles.numaraApproveBtnText}>{systemNotice.ctaLabel}</Text>
+                                </LinearGradient>
+                            </TouchableOpacity>
                         )}
                     </LinearGradient>
                 </View>
@@ -2779,7 +2908,7 @@ export default function ChatScreen({ route, navigation }) {
                 {content}
             </MessageBubble>
         );
-    }, [user.id, user.avatar_url, user.avatar, avatar_url, vip_level, pendingAgencyInvite, currentPlayingUri, audioDurations, playAudio, stableConfirmUnlock, setSelectedImage, isOperator, socketRef, chatId, setMessages, theme, isFamilyChat, handlePartnerAvatarPress, handleBubbleReaction, numaraDecisions, handleApproveNumaraOnay, handleRejectNumaraOnay]);
+    }, [user.id, user.avatar_url, user.avatar, avatar_url, vip_level, pendingAgencyInvite, currentPlayingUri, audioDurations, playAudio, stableConfirmUnlock, setSelectedImage, isOperator, socketRef, chatId, setMessages, theme, isFamilyChat, handlePartnerAvatarPress, handleBubbleReaction, numaraDecisions, handleApproveNumaraOnay, handleRejectNumaraOnay, navigation]);
 
     messagesRef.current = messages;
 
@@ -3868,6 +3997,11 @@ const styles = StyleSheet.create({
     },
     numaraApproveBtnOuter: {
         flex: 1.25,
+        borderRadius: 14,
+        overflow: 'hidden',
+    },
+    numaraCtaBtnOuter: {
+        width: '100%',
         borderRadius: 14,
         overflow: 'hidden',
     },

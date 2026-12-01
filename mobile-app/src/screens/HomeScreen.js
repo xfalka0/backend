@@ -287,7 +287,7 @@ export default function HomeScreen({ navigation, route }) {
             if (status === 401 || status === 403) {
                 await AsyncStorage.multiRemove(['token', 'user']);
                 await useAppStore.getState().logout();
-                resetTo('Auth');
+                resetTo('Welcome');
             }
         } finally {
             authMeInFlightRef.current = false;

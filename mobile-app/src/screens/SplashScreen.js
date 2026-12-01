@@ -30,15 +30,15 @@ const applyFreshUser = async (token, freshUser, navigateOnInvalidOnboarding = fa
     return true;
 };
 
-const clearInvalidSessionAndGoAuth = async (token, navigationRefOrNull) => {
+const clearInvalidSessionAndGoWelcome = async (token, navigationRefOrNull) => {
     const currentToken = await AsyncStorage.getItem('token');
     if (currentToken && currentToken !== token) return;
     await AsyncStorage.multiRemove(['token', 'user']);
     await useAppStore.getState().logout();
     if (navigationRefOrNull) {
-        navigationRefOrNull.replace('Auth');
+        navigationRefOrNull.replace('Welcome');
     } else {
-        resetTo('Auth');
+        resetTo('Welcome');
     }
 };
 
@@ -320,8 +320,8 @@ export default function SplashScreen({ navigation }) {
                 if (isCancelled) return;
 
                 if (outcome.kind === 'auth_error') {
-                    console.warn('[Session] Token rejected on boot, redirecting to Auth:', outcome.status);
-                    await finishAndNavigate(() => clearInvalidSessionAndGoAuth(token, navigation));
+                    console.warn('[Session] Token rejected on boot, redirecting to Welcome:', outcome.status);
+                    await finishAndNavigate(() => clearInvalidSessionAndGoWelcome(token, navigation));
                     return;
                 }
 
@@ -358,8 +358,8 @@ export default function SplashScreen({ navigation }) {
                             if (lateOutcome.kind === 'ok' && lateOutcome.freshUser) {
                                 await applyFreshUser(token, lateOutcome.freshUser, userData?.onboarding_completed !== false);
                             } else if (lateOutcome.kind === 'auth_error') {
-                                console.warn('[Session] Late /auth/me rejected token, redirecting to Auth:', lateOutcome.status);
-                                await clearInvalidSessionAndGoAuth(token, null);
+                                console.warn('[Session] Late /auth/me rejected token, redirecting to Welcome:', lateOutcome.status);
+                                await clearInvalidSessionAndGoWelcome(token, null);
                             }
                         });
                     }

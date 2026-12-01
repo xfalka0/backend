@@ -25,6 +25,7 @@ import MaskedView from '@react-native-masked-view/masked-view';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useScreenActive } from '../utils/useScreenActive';
+import { filterTurkishCities } from '../utils/citySearch';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import { API_URL, PERFORMANCE } from '../config';
@@ -1552,8 +1553,7 @@ const ProfileScreen = ({ route }) => {
                                     {showCitySuggestions && cityInput.trim().length > 0 && (
                                         <View style={styles.citySuggestionsList}>
                                             <ScrollView keyboardShouldPersistTaps="always" style={{ maxHeight: 150 }} nestedScrollEnabled={true}>
-                                                {TURKISH_CITIES.filter(c => c.toLowerCase().includes(cityInput.toLowerCase()))
-                                                    .slice(0, 5)
+                                                {filterTurkishCities(TURKISH_CITIES, cityInput, 5)
                                                     .map(c => (
                                                         <TouchableOpacity
                                                             key={c}

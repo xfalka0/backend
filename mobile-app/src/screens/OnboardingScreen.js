@@ -13,6 +13,7 @@ import {
     ScrollView
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { filterTurkishCities, findCanonicalCity } from '../utils/citySearch';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
@@ -549,7 +550,11 @@ export default function OnboardingScreen({ navigation, route }) {
         if (currentStep === 4) { // details step
             const isAgeValid = age && !isNaN(parseInt(age)) && parseInt(age) >= 18 && parseInt(age) <= 99;
             const isBoyValid = boy && !isNaN(parseInt(boy)) && parseInt(boy) >= 120 && parseInt(boy) <= 220;
-            const isCityValid = city && TURKISH_CITIES.includes(city.trim());
+            const matchedCity = findCanonicalCity(TURKISH_CITIES, city);
+            const isCityValid = Boolean(matchedCity);
+            if (matchedCity && matchedCity !== city) {
+                setCity(matchedCity);
+            }
             if (!isCityValid) {
                 setAlert({ visible: true, title: 'Uyarı', message: 'Lütfen listeden geçerli bir şehir seçin.', type: 'warning' });
                 return;
@@ -881,8 +886,7 @@ export default function OnboardingScreen({ navigation, route }) {
                             {showCitySuggestions && city.trim().length > 0 && (
                                 <View style={detailsStyles.suggestionsList}>
                                     <ScrollView keyboardShouldPersistTaps="always" style={{ maxHeight: 150 }}>
-                                        {TURKISH_CITIES.filter(c => c.toLowerCase().includes(city.toLowerCase()))
-                                            .slice(0, 5)
+                                        {filterTurkishCities(TURKISH_CITIES, city, 5)
                                             .map(c => (
                                                 <TouchableOpacity
                                                     key={c}
@@ -1008,7 +1012,7 @@ export default function OnboardingScreen({ navigation, route }) {
         if (step.id === 'details') {
             const isAgeValid = age && !isNaN(parseInt(age)) && parseInt(age) >= 18 && parseInt(age) <= 99;
             const isBoyValid = boy && !isNaN(parseInt(boy)) && parseInt(boy) >= 120 && parseInt(boy) <= 220;
-            const isCityValid = city && TURKISH_CITIES.includes(city.trim());
+            const isCityValid = Boolean(findCanonicalCity(TURKISH_CITIES, city));
             return !!(isAgeValid && isBoyValid && isCityValid);
         }
         if (step.id === 'interests') return interests.length >= 3;

@@ -17,8 +17,9 @@ export const useStarterPack = () => useContext(StarterPackContext);
 export const StarterPackProvider = ({ children }) => {
     const [showModal, setShowModal] = useState(false);
     const [showBubble, setShowBubble] = useState(false);
-    const [isEligible, setIsEligible] = useState(true);
-    const isEligibleRef = useRef(true);
+    const [isEligible, setIsEligible] = useState(false);
+    const isEligibleRef = useRef(false);
+    const hasCheckedRef = useRef(false);
     const pulseAnim = useRef(new Animated.Value(1)).current;
     const { showAlert } = useAlert();
     const navigation = useNavigation();
@@ -35,6 +36,7 @@ export const StarterPackProvider = ({ children }) => {
         if (isCancelled()) return true;
         const eligible = Boolean(res.data?.eligible);
         isEligibleRef.current = eligible;
+        hasCheckedRef.current = true;
         setIsEligible(eligible);
         if (!eligible) {
             setShowModal(false);
@@ -48,6 +50,10 @@ export const StarterPackProvider = ({ children }) => {
     useEffect(() => {
         let cancelled = false;
         if (sessionStatus !== 'verified' || !storeUser?.id) {
+            hasCheckedRef.current = false;
+            isEligibleRef.current = false;
+            setIsEligible(false);
+            setShowModal(false);
             setShowBubble(false);
             return;
         }
@@ -147,6 +153,7 @@ export const StarterPackProvider = ({ children }) => {
 
     const completeStarterPack = () => {
         isEligibleRef.current = false;
+        hasCheckedRef.current = true;
         setShowModal(false);
         setShowBubble(false);
         setIsEligible(false);
@@ -155,35 +162,46 @@ export const StarterPackProvider = ({ children }) => {
 
     const lastExhaustedEventAtRef = useRef(0);
 
-    const handleInsufficientCoins = (meta = {}) => {
+    const handleInsufficientCoins = async (meta = {}) => {
+        if (!hasCheckedRef.current && sessionStatus === 'verified' && storeUser?.id) {
+            try {
+                await checkBackendEligibility();
+            } catch (_) {}
+        }
+
+        const eligible = Boolean(isEligibleRef.current);
         const now = Date.now();
         if (now - lastExhaustedEventAtRef.current > 30000) {
             lastExhaustedEventAtRef.current = now;
             try {
                 const { trackFreeMessagesExhausted } = require('../utils/analytics');
                 trackFreeMessagesExhausted({
-                    is_starter_eligible: isEligibleRef.current ? 'true' : 'false',
+                    is_starter_eligible: eligible ? 'true' : 'false',
                     ...(meta && typeof meta === 'object' ? meta : {})
                 });
             } catch (_) {}
         }
 
-        if (isEligible) {
+        if (eligible) {
             showAlert({
-                title: "Yetersiz Bakiye",
-                message: "Mesaj göndermek için bakiyeniz yetersizdir. Sohbetin yarım kalmaması için harika bir teklifimiz var!",
+                title: meta?.title || "Yetersiz Bakiye",
+                message: meta?.starterMessage || meta?.message || "Mesaj göndermek için bakiyeniz yetersizdir. Sohbetin yarım kalmaması için harika bir teklifimiz var!",
                 type: 'warning',
-                confirmText: "TEKLİFİ GÖR",
+                showCancel: meta?.showCancel ?? false,
+                cancelText: meta?.cancelText || 'Vazgeç',
+                confirmText: meta?.starterConfirmText || "TEKLİFİ GÖR",
                 onConfirm: () => {
                     openStarterPack();
                 }
             });
         } else {
             showAlert({
-                title: "Yetersiz Bakiye",
-                message: "Mesaj göndermek için bakiyeniz yetersizdir. Yeni coin almak için mağazaya göz atın!",
+                title: meta?.title || "Yetersiz Bakiye",
+                message: meta?.shopMessage || meta?.message || "Mesaj göndermek için bakiyeniz yetersizdir. Yeni coin almak için mağazaya göz atın!",
                 type: 'warning',
-                confirmText: "MAĞAZAYA GİT",
+                showCancel: meta?.showCancel ?? false,
+                cancelText: meta?.cancelText || 'Vazgeç',
+                confirmText: meta?.shopConfirmText || "MAĞAZAYA GİT",
                 onConfirm: () => {
                     navigation.navigate('Shop');
                 }

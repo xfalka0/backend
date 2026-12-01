@@ -100,16 +100,10 @@ const OperatorItem = React.memo(({ item, theme, onOpenProfile, onOpenChat, onHiP
             <View style={styles.cardHeader}>
                 <View style={{ flexDirection: 'row', flex: 1, alignItems: 'center' }}>
                     <View style={styles.avatarContainer}>
-                        {item.has_active_story ? (
-                            <StoryRing hasNewStory={true} size={68}>
-                                <VipFrame level={0} avatar={item.avatar_url} size={56} isStatic={true} />
-                            </StoryRing>
-                        ) : profileGender === 'coin_bayisi' ? (
+                        {profileGender === 'coin_bayisi' ? (
                             <VipFrame level="dealer" avatar={item.avatar_url} size={54} isStatic={true} />
-                        ) : item.vip_level > 0 ? (
-                            <VipFrame level={item.vip_level} avatar={item.avatar_url} size={65} isStatic={true} />
                         ) : (
-                            <VipFrame level={0} avatar={item.avatar_url} size={65} isStatic={true} />
+                            <VipFrame level={item.vip_level || 0} avatar={item.avatar_url} size={65} isStatic={true} />
                         )}
                         {item.is_online && <View style={styles.onlineBadge} />}
                     </View>

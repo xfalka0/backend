@@ -20,7 +20,6 @@ import { useTheme } from '../contexts/ThemeContext';
 import VipFrame from '../components/ui/VipFrame';
 import VipBadge from '../components/ui/VipBadge';
 import AgencyBadge from '../components/ui/AgencyBadge';
-import StoryRing from '../components/animated/StoryRing';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ImageViewing from 'react-native-image-viewing';
 import { resolveImageUrl } from '../utils/imageUtils';
@@ -353,23 +352,12 @@ export default function OperatorProfileScreen({ route, navigation }) {
                     >
                         <View style={styles.nameRow}>
                             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                <View style={{ marginRight: 15, alignItems: 'center', justifyContent: 'center' }}>
-                                    {(operator.has_active_story || operator.hasStory) ? (
-                                        <StoryRing hasNewStory={true} size={102}>
-                                            <VipFrame
-                                                level={0}
-                                                avatar={resolveImageUrl(operator.avatar_url || operator.avatar)}
-                                                size={86}
-                                                isStatic={true}
-                                            />
-                                        </StoryRing>
-                                    ) : (
-                                        <VipFrame
-                                            level={operator.gender === 'coin_bayisi' ? 'dealer' : operator.vip_level}
-                                            avatar={resolveImageUrl(operator.avatar_url || operator.avatar)}
-                                            size={95}
-                                        />
-                                    )}
+                                <View style={{ marginRight: 15 }}>
+                                    <VipFrame
+                                        level={operator.gender === 'coin_bayisi' ? 'dealer' : operator.vip_level}
+                                        avatar={resolveImageUrl(operator.avatar_url || operator.avatar)}
+                                        size={95}
+                                    />
                                 </View>
                                 <View>
                                     <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 2 }}>

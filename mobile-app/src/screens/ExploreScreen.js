@@ -1030,23 +1030,12 @@ export default function ExploreScreen({ navigation, route }) {
                         style={styles.headerLeftCol}
                     >
                         <View style={styles.headerAvatarContainer}>
-                            {item.hasStory ? (
-                                <StoryRing hasNewStory={true} size={50}>
-                                    <VipFrame
-                                        level={0}
-                                        avatar={item.avatar}
-                                        size={40}
-                                        isStatic={true}
-                                    />
-                                </StoryRing>
-                            ) : (
-                                <VipFrame
-                                    level={(item.gender === 'coin_bayisi') ? 'dealer' : (item.vipLevel || item.vip_level || 0)}
-                                    avatar={item.avatar}
-                                    size={46}
-                                    isStatic={true}
-                                />
-                            )}
+                            <VipFrame
+                                level={(item.gender === 'coin_bayisi') ? 'dealer' : (item.vipLevel || item.vip_level || 0)}
+                                avatar={item.avatar}
+                                size={46}
+                                isStatic={true}
+                            />
                         </View>
                         <View style={styles.headerMetaCol}>
                             <View style={styles.headerNameBadgeRow}>

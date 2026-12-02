@@ -2299,6 +2299,12 @@ app.put('/api/users/:id', authenticateToken, async (req, res) => {
             return res.status(400).json({ error: check.reason });
         }
     }
+    if (req.body?.avatar_url && req.user.role !== 'admin' && req.user.role !== 'super_admin') {
+        const photoCheck = await checkPhotoSecurity(req.body.avatar_url);
+        if (!photoCheck.safe) {
+            return res.status(400).json({ error: photoCheck.reason || 'Uygunsuz profil fotoğrafı tespit edildi.' });
+        }
+    }
 
     // Synchronize name and display_name
     const finalName = name || display_name;
@@ -2403,6 +2409,12 @@ app.put('/api/users/:id/profile', authenticateToken, async (req, res) => {
         const check = checkProfileText(bio);
         if (!check.safe) {
             return res.status(400).json({ error: check.reason });
+        }
+    }
+    if (req.body?.avatar_url && req.user.role !== 'admin' && req.user.role !== 'super_admin') {
+        const photoCheck = await checkPhotoSecurity(req.body.avatar_url);
+        if (!photoCheck.safe) {
+            return res.status(400).json({ error: photoCheck.reason || 'Uygunsuz profil fotoğrafı tespit edildi.' });
         }
     }
 
@@ -3178,7 +3190,7 @@ app.get('/api/admin/users', authenticateToken, authorizeRole('admin', 'super_adm
 // BAN USER
 app.post('/api/admin/users/:id/ban', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
     const { id } = req.params;
-    const { duration } = req.body; // 'permanent' or number (hours)
+    const { duration, removeAvatar } = req.body; // 'permanent' or number (hours)
 
     try {
         let banExpiresAt = null;
@@ -3194,11 +3206,36 @@ app.post('/api/admin/users/:id/ban', authenticateToken, authorizeRole('admin', '
         }
 
         await db.query(
-            'UPDATE users SET account_status = $1, ban_expires_at = $2 WHERE id = $3',
-            [accountStatus, banExpiresAt, id]
+            `UPDATE users
+             SET account_status = $1,
+                 ban_expires_at = $2,
+                 avatar_url = CASE WHEN $4 THEN NULL ELSE avatar_url END
+             WHERE id = $3`,
+            [accountStatus, banExpiresAt, id, Boolean(removeAvatar)]
         );
+        if (removeAvatar) {
+            await db.query('UPDATE operators SET avatar_url = NULL WHERE user_id = $1', [id]).catch(() => {});
+        }
 
-        res.json({ success: true, message: 'Kullanıcı banlandı.' });
+        res.json({ success: true, message: removeAvatar ? 'Kullanıcı banlandı ve profil fotoğrafı kaldırıldı.' : 'Kullanıcı banlandı.' });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// REMOVE USER AVATAR (Admin)
+app.post('/api/admin/users/:id/remove-avatar', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+    const { id } = req.params;
+    try {
+        const result = await db.query(
+            'UPDATE users SET avatar_url = NULL, is_verified = false WHERE id = $1 RETURNING id, username, avatar_url',
+            [id]
+        );
+        if (result.rowCount === 0) {
+            return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
+        }
+        await db.query('UPDATE operators SET avatar_url = NULL WHERE user_id = $1', [id]).catch(() => {});
+        res.json({ success: true, message: 'Kullanıcının profil fotoğrafı kaldırıldı.', user: result.rows[0] });
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
@@ -3592,6 +3629,12 @@ app.put('/api/users/:id/profile', authenticateToken, async (req, res) => {
         const check = checkProfileText(bio);
         if (!check.safe) {
             return res.status(400).json({ error: check.reason });
+        }
+    }
+    if (req.body?.avatar_url && req.user.role !== 'admin' && req.user.role !== 'super_admin') {
+        const photoCheck = await checkPhotoSecurity(req.body.avatar_url);
+        if (!photoCheck.safe) {
+            return res.status(400).json({ error: photoCheck.reason || 'Uygunsuz profil fotoğrafı tespit edildi.' });
         }
     }
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Filter, MoreHorizontal, User, Heart, Crown, Ban, Eye, Mail, Coins, X, Check, Clock } from 'lucide-react';
+import { Search, Filter, MoreHorizontal, User, Heart, Crown, Ban, Eye, Mail, Coins, X, Check, Clock, ImageOff } from 'lucide-react';
 import axios from 'axios';
 import io from 'socket.io-client';
 
@@ -24,6 +24,7 @@ export default function UsersPage() {
 
     // Form States
     const [banDuration, setBanDuration] = useState('permanent'); // 'permanent', '1', '24', '168'
+    const [removeAvatarOnBan, setRemoveAvatarOnBan] = useState(true);
     const [balanceAmount, setBalanceAmount] = useState('');
     const [balanceAction, setBalanceAction] = useState('add'); // 'add', 'remove'
 
@@ -83,13 +84,27 @@ export default function UsersPage() {
         try {
             const token = localStorage.getItem('token');
             await axios.post(`${API_URL}/api/admin/users/${banModal.user.id}/ban`, {
-                duration: banDuration
+                duration: banDuration,
+                removeAvatar: removeAvatarOnBan
             }, { headers: { Authorization: `Bearer ${token}` } });
 
             setBanModal({ open: false, user: null });
             fetchUsers(); // Refresh list
         } catch (err) {
-            alert('Hata: ' + err.response?.data?.error || err.message);
+            alert('Hata: ' + (err.response?.data?.error || err.message));
+        }
+    };
+
+    const handleRemoveAvatar = async (targetUser) => {
+        if (!window.confirm(`${targetUser.username || targetUser.display_name} kullanıcısının profil fotoğrafını kaldırmak istediğinize emin misiniz?`)) return;
+        try {
+            const token = localStorage.getItem('token');
+            await axios.post(`${API_URL}/api/admin/users/${targetUser.id}/remove-avatar`, {}, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            fetchUsers();
+        } catch (err) {
+            alert('Hata: ' + (err.response?.data?.error || err.message));
         }
     };
 
@@ -318,6 +333,15 @@ export default function UsersPage() {
                                                 >
                                                     <Coins size={18} />
                                                 </button>
+                                                {user.avatar_url && (
+                                                    <button
+                                                        onClick={() => handleRemoveAvatar(user)}
+                                                        className="p-2 hover:bg-orange-500/10 text-orange-400 rounded-lg transition-colors"
+                                                        title="Profil Fotoğrafını Kaldır"
+                                                    >
+                                                        <ImageOff size={18} />
+                                                    </button>
+                                                )}
 
                                                 {user.account_status === 'active' ? (
                                                     <button
@@ -388,6 +412,16 @@ export default function UsersPage() {
                                 </label>
                             ))}
                         </div>
+
+                        <label className="flex items-center gap-3 p-3 mb-5 rounded-xl bg-white/5 border border-white/10 cursor-pointer text-sm text-slate-300">
+                            <input
+                                type="checkbox"
+                                checked={removeAvatarOnBan}
+                                onChange={(e) => setRemoveAvatarOnBan(e.target.checked)}
+                                className="w-4 h-4 accent-rose-500"
+                            />
+                            <span className="font-semibold">Uygunsuz profil fotoğrafını da kaldır</span>
+                        </label>
 
                         <button
                             onClick={handleBan}

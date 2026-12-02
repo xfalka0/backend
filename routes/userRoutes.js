@@ -648,17 +648,19 @@ router.patch('/me', authenticateToken, async (req, res) => {
     const { displayName, bio, avatarUrl, gender, country } = req.body;
 
     // Security & Moderation Check
-    const bioCheck = validateProfileText(bio);
-    if (!bioCheck.isClean) {
+    const bioCheck = checkProfileText(bio);
+    if (!bioCheck.safe) {
         return res.status(400).json({ error: bioCheck.reason });
     }
-    const nameCheck = validateProfileText(displayName);
-    if (!nameCheck.isClean) {
+    const nameCheck = checkProfileText(displayName);
+    if (!nameCheck.safe) {
         return res.status(400).json({ error: nameCheck.reason });
     }
-    const imgCheck = validateImageUrl(avatarUrl);
-    if (!imgCheck.isClean) {
-        return res.status(400).json({ error: imgCheck.reason });
+    if (avatarUrl && req.user.role !== 'admin' && req.user.role !== 'super_admin') {
+        const imgCheck = await checkPhotoSecurity(avatarUrl);
+        if (!imgCheck.safe) {
+            return res.status(400).json({ error: imgCheck.reason });
+        }
     }
     
     try {

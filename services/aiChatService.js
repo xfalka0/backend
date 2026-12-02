@@ -1277,5 +1277,6 @@ module.exports = {
     pickFallbackResponse,
     pickNumaraFollowupFallback,
     generateNumaraFollowup,
-    getAiStatus
+    getAiStatus,
+    getGeminiApiKeys
 };

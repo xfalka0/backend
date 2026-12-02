@@ -50,12 +50,130 @@ function checkProfileText(text) {
     return { safe: true, reason: null };
 }
 
+const { getGeminiApiKeys } = require('../services/aiChatService');
+
+const NSFW_REJECT_REASON = 'Topluluk kurallarına aykırı (+18 / müstehcen içerik) tespit edildiği için bu fotoğraf yüklenemez.';
+const SAFE_AVATAR_HOSTS = ['ui-avatars.com', 'via.placeholder.com', 'api.dicebear.com'];
+
+async function fetchImageInlineData(imageUrl, timeoutMs = 5000) {
+    if (!imageUrl || typeof imageUrl !== 'string') return null;
+    const trimmed = imageUrl.trim();
+
+    if (trimmed.startsWith('data:image/')) {
+        const match = trimmed.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+        if (!match) return null;
+        return { mimeType: match[1], data: match[2] };
+    }
+
+    if (!/^https?:\/\//i.test(trimmed)) return null;
+    if (SAFE_AVATAR_HOSTS.some((h) => trimmed.toLowerCase().includes(h))) return null;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        const res = await fetch(trimmed, { signal: controller.signal });
+        clearTimeout(timer);
+        if (!res.ok) return null;
+        const contentType = (res.headers.get('content-type') || 'image/jpeg').split(';')[0].trim().toLowerCase();
+        if (!contentType.startsWith('image/')) return null;
+        const arrayBuf = await res.arrayBuffer();
+        if (!arrayBuf || arrayBuf.byteLength === 0 || arrayBuf.byteLength > 6 * 1024 * 1024) return null;
+        return {
+            mimeType: contentType,
+            data: Buffer.from(arrayBuf).toString('base64')
+        };
+    } catch (_) {
+        clearTimeout(timer);
+        return null;
+    }
+}
+
+async function checkImageNsfwWithGemini(imageUrl) {
+    const keys = typeof getGeminiApiKeys === 'function' ? getGeminiApiKeys() : [];
+    if (!keys || keys.length === 0) return { safe: true, reason: null };
+
+    const inlineData = await fetchImageInlineData(imageUrl);
+    if (!inlineData) return { safe: true, reason: null };
+
+    const models = ['gemini-2.5-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'];
+    const requestBody = {
+        contents: [{
+            role: 'user',
+            parts: [
+                {
+                    text: 'Sen bir sosyal uygulama profil fotoğrafı moderasyon filtresisin. Bu görseli analiz et. Görselde cinsel organ, +18 pornografik içerik, tamamen çıplaklık, açık meme/kalça teşhiri veya müstehcen cinsel eylem varsa {"safe": false, "reason": "kısa açıklama"} döndür. Normal yüz, selfie, günlük kıyafetli poz veya normal mayo/bikini plaj fotoğrafı güvenlidir: {"safe": true, "reason": null}. Sadece JSON döndür.'
+                },
+                { inlineData }
+            ]
+        }],
+        generationConfig: {
+            temperature: 0,
+            maxOutputTokens: 120,
+            responseMimeType: 'application/json'
+        },
+        safetySettings: [
+            { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_LOW_AND_ABOVE' },
+            { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
+            { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
+            { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' }
+        ]
+    };
+
+    for (const key of keys) {
+        for (const model of models) {
+            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 5000);
+            try {
+                const res = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    signal: controller.signal,
+                    body: JSON.stringify(requestBody)
+                });
+                clearTimeout(timer);
+                if (!res.ok) continue;
+
+                const data = await res.json();
+                const blockReason = data?.promptFeedback?.blockReason;
+                const finishReason = data?.candidates?.[0]?.finishReason;
+                if (
+                    blockReason === 'SEXUALLY_EXPLICIT' ||
+                    blockReason === 'PROHIBITED_CONTENT' ||
+                    blockReason === 'SAFETY' ||
+                    finishReason === 'SAFETY' ||
+                    finishReason === 'PROHIBITED_CONTENT'
+                ) {
+                    return { safe: false, reason: NSFW_REJECT_REASON };
+                }
+
+                const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+                const jsonMatch = text.match(/\{[\s\S]*\}/);
+                if (jsonMatch) {
+                    const parsed = JSON.parse(jsonMatch[0]);
+                    if (parsed && parsed.safe === false) {
+                        return { safe: false, reason: NSFW_REJECT_REASON };
+                    }
+                    if (parsed && parsed.safe === true) {
+                        return { safe: true, reason: null };
+                    }
+                }
+            } catch (err) {
+                clearTimeout(timer);
+                console.warn('[MODERATION] Gemini vision scan skipped:', err.message);
+            }
+        }
+    }
+
+    return { safe: true, reason: null };
+}
+
 /**
- * Validates image URL and metadata for security/moderation rules.
+ * Validates image URL, metadata, and AI +18/NSFW vision safety.
  * @param {string} imageUrl URL of the uploaded image
- * @returns {{ isClean: boolean, reason: string | null }} Validation result
+ * @returns {Promise<{ safe: boolean, reason: string | null }>} Validation result
  */
-function checkPhotoSecurity(imageUrl) {
+async function checkPhotoSecurity(imageUrl) {
     if (!imageUrl || typeof imageUrl !== 'string') {
         return { safe: true, reason: null };
     }
@@ -64,7 +182,7 @@ function checkPhotoSecurity(imageUrl) {
     
     // Check supported image formats
     const validExtensions = ['.jpg', '.jpeg', '.png', '.webp', '.heic'];
-    const hasValidExt = validExtensions.some(ext => trimmedUrl.includes(ext)) || trimmedUrl.startsWith('data:image/') || trimmedUrl.includes('cloudinary');
+    const hasValidExt = validExtensions.some(ext => trimmedUrl.includes(ext)) || trimmedUrl.startsWith('data:image/') || trimmedUrl.includes('cloudinary') || trimmedUrl.includes('ui-avatars.com');
 
     if (!hasValidExt) {
         return {
@@ -81,12 +199,13 @@ function checkPhotoSecurity(imageUrl) {
         };
     }
 
-    return { safe: true, reason: null };
+    return await checkImageNsfwWithGemini(imageUrl);
 }
 
 module.exports = {
     checkProfileText,
     checkPhotoSecurity,
+    checkImageNsfwWithGemini,
     PHONE_REGEX,
     SOCIAL_LINK_REGEX
 };

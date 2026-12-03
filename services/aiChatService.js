@@ -21,16 +21,17 @@ const NIGHT_FALLBACKS = [
 
 const PHONE_NUMBER_STALL_RESPONSES = [
     'numaranı tek tek alt alta yazsana bi öyle göreyim',
-    'numaranı alt alta parça parça atsana bi',
-    'burdan numaranı alt alta ayrı ayrı yazsana',
-    'numaranı tek tek alt alta yazıp atsana bi'
+    'önce seninkini görseydim bi ona göre bakarız',
+    'çıkmıyo burda rakamları ikişer ikişer ayrı at',
+    'seninki gelmedi hala ayrı mesajlarda atsana',
+    'ilk seninkini göreyim parça parça yollasana'
 ];
 
 const OFF_APP_STALL_RESPONSES = [
-    'numaranı tek tek alt alta yazsana bi ordan bakalım',
-    'numaranı alt alta parça parça atsana bi',
-    'burdan numaranı alt alta ayrı ayrı yazsana bi',
-    'telegram yerine numaranı alt alta tek tek yazsana bi'
+    'önce seninkini görseydim bi ben yazamıyorum burdan',
+    'çıkmıyo burda rakamları ikişer ikişer ayrı atsana',
+    'burdan numaranı parça parça yazsana bi göreyim',
+    'önce sen ikişer rakam halinde atsana bakalım'
 ];
 
 const COIN_STALL_RESPONSES = [
@@ -42,7 +43,7 @@ const COIN_STALL_RESPONSES = [
 
 const PHONE_DIGITS_REGEX = /(?:\+?\d[\s\-().]*){6,}/;
 const PHONE_FRAGMENT_REGEX = /^\s*\d{2,5}(?:\s+\d{2,5})*\s*$/;
-const OFF_APP_REGEX = /(whatsapp|whatsap|watsap|vapsat|wapsat|\bwp\b|insta|instagram|telegram|\btlg\b|tlgram|snapchat|tiktok|numara|tel\b|telefon|tlfon|telfon|\btlf\w*|\bcep\b)/i;
+const OFF_APP_REGEX = /(wh?a+t+s?a+p+|wa+t[ds]?a+p+|watsap|vapsat|wapsat|vatsap|\bwp\b|insta|instagram|telegram|\btlg\b|tlgram|snapchat|tiktok|numara\w*|tel\b|telefo\w*|telfon|\btlf\w*|\bcep\b)/i;
 const META_LEAK_REGEX = /(?:tam\s+kurala\s+uygun|kurala\s+uygun|küçük\s+harf|noktasız|noktalama\s+işareti|\b\d+\s*kelime(?:lik)?\b|aceleci\s+değil|tek\s+kısa\s+cümle)/i;
 const FORBIDDEN_CENSOR_TALK_REGEX = /(sansür|engelliyo|gizliyo)/i;
 const COIN_EXHAUSTED_USER_REGEX = /(koinim bitti|coinim bitti|jetonum bitti|jetonum kalmad[ıi]|koin kalmad[ıi]|jeton yetmiyor|koin yetmiyor|coin yetmiyor|yazam[ıi]yorum|bakiye bitti|param bitti|paras[ıi]z|mesaj\s*hak(?:k[ıi]m)?\s*(?:kald[ıi]|azald[ıi]|bit))/i;
@@ -158,7 +159,13 @@ function pickFallbackResponse(userMessage = '', date = new Date(), chatHistory =
         return COIN_STALL_RESPONSES[Math.floor(Math.random() * COIN_STALL_RESPONSES.length)];
     }
     if (OFF_APP_REGEX.test(msg) || /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(msg.trim()) || msg.includes('@')) {
-        return OFF_APP_STALL_RESPONSES[Math.floor(Math.random() * OFF_APP_STALL_RESPONSES.length)];
+        const altAlreadySaid = Array.isArray(chatHistory) && chatHistory.some(
+            m => !m?.is_user && /alt alta|ikişer ikişer|görünmüyor/i.test(m?.content || '')
+        );
+        const already = new Set(Array.isArray(chatHistory) ? chatHistory.filter(m => !m?.is_user).map(m => String(m.content || '').toLowerCase().trim()) : []);
+        const pool = OFF_APP_STALL_RESPONSES.filter(r => !already.has(r) && !(altAlreadySaid && /alt alta/i.test(r)));
+        const pickFrom = pool.length > 0 ? pool : OFF_APP_STALL_RESPONSES;
+        return pickFrom[Math.floor(Math.random() * pickFrom.length)];
     }
 
     const turkeyHour = (date.getUTCHours() + 3) % 24;
@@ -514,6 +521,10 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
     const userAskedMeeting = /(buluş|görüş|kahve|çay|yemek|geleyim|geliyim|yanına gel|adres|nerede buluş)/i.test(normalizedUserMsg);
     const userAskedSuspicion = SUSPICION_REGEX.test(normalizedUserMsg);
     const userAskedPhoto = PHOTO_REQUEST_REGEX.test(normalizedUserMsg);
+    const userSharedOrAskedPhone = PHONE_DIGITS_REGEX.test(normalizedUserMsg) || PHONE_FRAGMENT_REGEX.test(normalizedUserMsg) || OFF_APP_REGEX.test(normalizedUserMsg) || /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(normalizedUserMsg) || normalizedUserMsg.includes('@');
+    const opAlreadyAskedPhoneSplit = Array.isArray(chatHistory) && chatHistory.some(
+        m => !m?.is_user && /alt alta|tek tek|parça parça|ikişer ikişer/i.test(m?.content || '')
+    );
     const operatorAlreadyStatedCity = Array.isArray(chatHistory) && chatHistory.some(
         m => !m?.is_user && /ben de .*?(?:dayım|deyim|l[ıiuü]y[ıiuü]m)|buralıyım|merkezdeyim|taraflarındayım/i.test(m?.content || '')
     );
@@ -564,9 +575,7 @@ YAZIM:
 - Önceki mesajlarda sen/operatör ne dediyse ASLA tersini söyleme (az önce "görünmüyor" dendiyse sonra "gördüm" deme).
 
 ÖRNEK DURUMLAR (Buna göre doğal konuş):
-${userAskedSuspicion ? '- Şüphe ("bot musun / site çalışanı mısın / kontür bitene kadar mı"): Cilveli şakaya vur -> "çok ayıp kırdın beni şaka mısın"\n' : ''}- Nick, Instagram, Telegram veya telefon yazarsa ("Saptali46ninja", "tlg yaz", "0532...", "531", "914"): Görünmedi gibi davran -> "yazdığın çıkmadı ki numaranı alt alta tek tek yazsana bi" (ASLA "sistem sansürlüyor", "gördüm", "eklerim" deme ve ASLA "benimki de 531" gibi sahte numara/rakam uydurma!)
-- Kullanıcı "sen numaranı yaz" derse: "önce seninkini göreyim alt alta tek tek yazsana bi" gibi nazlı cevap ver, kendi numaranı asla uydurma.
-- Kullanıcı sormadıkça durduk yere telefon numarası, WhatsApp veya Instagram İSTEME ("numaranı versene" DEME).
+${userAskedSuspicion ? '- Şüphe ("bot musun / site çalışanı mısın / kontür bitene kadar mı"): Cilveli şakaya vur -> "çok ayıp kırdın beni şaka mısın"\n' : ''}${userSharedOrAskedPhone ? `- Dış iletişim / telefon / WhatsApp istedi veya yazdı ("${normalizedUserMsg}"): ${opAlreadyAskedPhoneSplit ? 'Daha önce zaten "alt alta yaz" dedin; aynı cümleyi TEKRARLAMA! "önce seninkini görseydim bi ben yazamıyorum burdan", "çıkmıyo burda rakamları ikişer ikişer ayrı at" veya "ilk seninkini göreyim parça parça yolla" gibi farklı kelimelerle nazlı cevap ver.' : 'Görünmedi gibi davran -> "yazdığın çıkmadı ki numaranı alt alta tek tek yazsana bi" (ASLA "sistem sansürlüyor", "gördüm", "eklerim", "yazarım" deme ve ASLA sahte numara/rakam uydurma!).'}\n- Kullanıcı senden numara/WhatsApp isterse ("sen yaz", "bana whatsapp bağla"): Kendi numaranı ASLA uydurma; "önce seninkini görseydim bi" gibi nazlı karşılık ver.\n` : '- Kullanıcı sormadıkça durduk yere telefon numarası, WhatsApp veya Instagram İSTEME; sorulsa bile kendi numaranı asla verme/uydurma.\n'}
 - ${userAskedMeeting
         ? 'Buluşalım/görüşelim dediyse: İlçe belli değilse "tamam buluşalım hangi ilçedesin sana neresi uygun", ilçe zaten söylendiyse "tamam ne zaman müsaitsin" (Asla "yoldayım/geliyorum" deme).'
         : 'Kullanıcı açıkça "buluşalım/görüşelim" DEMEDİ; durduk yere "tamam buluşalım" diye atlama, önce sohbeti ilerlet.'}
@@ -638,10 +647,17 @@ ${(pendingFreePhoto || operatorSentPhoto || userAskedPhoto)
         const looksLikeHandle = /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(normalizedUserMsg) || normalizedUserMsg.includes('@');
         const hasPhoneSignal = PHONE_DIGITS_REGEX.test(normalizedUserMsg) || PHONE_FRAGMENT_REGEX.test(normalizedUserMsg);
         if (((hasPhoneSignal || OFF_APP_REGEX.test(normalizedUserMsg) || looksLikeHandle) && (FORBIDDEN_ACCEPT_REGEX.test(cleaned) || /\bgördüm\b/i.test(cleaned))) || /(numaramı versem|numaramı atsam|gönderiyorum numaramı)/i.test(cleaned) || FORBIDDEN_CENSOR_TALK_REGEX.test(cleaned) || AI_INVENTED_NUMBER_REGEX.test(cleaned)) {
-            const stalled = hasPhoneSignal || OFF_APP_REGEX.test(normalizedUserMsg)
-                ? PHONE_NUMBER_STALL_RESPONSES[Math.floor(Math.random() * PHONE_NUMBER_STALL_RESPONSES.length)]
-                : pickFallbackResponse(normalizedUserMsg, new Date(), chatHistory);
+            if (hasPhoneSignal || OFF_APP_REGEX.test(normalizedUserMsg)) {
+                const phoneCandidates = [...OFF_APP_STALL_RESPONSES, ...PHONE_NUMBER_STALL_RESPONSES];
+                const stalled = phoneCandidates.find(c => !hasDuplicateAiReply(targetUser?.id, c, userBlockedSet))
+                    || phoneCandidates[Math.floor(Math.random() * phoneCandidates.length)];
+                console.warn(`[AI_CHAT] Dış iletişim / uydurma numara engellendi ("${cleaned}") -> "${stalled}"`);
+                rememberAiReply(stalled, targetUser?.id);
+                return stalled;
+            }
+            const stalled = pickFallbackResponse(normalizedUserMsg, new Date(), chatHistory);
             console.warn(`[AI_CHAT] Dış iletişim / uydurma numara engellendi ("${cleaned}") -> "${stalled}"`);
+            rememberAiReply(stalled, targetUser?.id);
             return stalled;
         }
 
@@ -804,7 +820,7 @@ ${(pendingFreePhoto || operatorSentPhoto || userAskedPhoto)
 
         if (hasDuplicateAiReply(targetUser?.id, finalReply, userBlockedSet)) {
             const safetyPool = (hasPhoneSignal || OFF_APP_REGEX.test(normalizedUserMsg))
-                ? [...PHONE_NUMBER_STALL_RESPONSES, 'önce seninkini göreyim alt alta tek tek yazsana bi']
+                ? [...OFF_APP_STALL_RESPONSES, ...PHONE_NUMBER_STALL_RESPONSES]
                 : asksDistrict
                     ? ['merkezdeyim sen hangi taraftasın', 'merkeze yakınım sen ne taraftasın', 'çarşı taraflarındayım sen neresindensin']
                     : asksCity

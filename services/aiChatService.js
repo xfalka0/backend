@@ -110,13 +110,19 @@ const PHOTO_TEASE_RESPONSES = [
     'önce söyle bakalım nasıl foto hoşuna gider'
 ];
 
+const PHOTO_DELIVERY_CAPTIONS = [
+    'al bakalım şimdi çektim sence nasıl',
+    'atıyorum şimdi bak bakalım beğenecek misin',
+    'al bakalım sadece sana özel attım nasıl olmuş'
+];
+
 const PHOTO_ALREADY_SENT_RESPONSES = [
     'az önce attım ya yukarıda açıp baksana',
     'sana özel attım zaten az önce açsana',
     'yukarıda attım ya bakmadın mı hala'
 ];
 
-const PHOTO_REQUEST_REGEX = /(foto|fotoğraf|fotograf|resim|resm|selfie|poz).{0,15}(at|atsana|gönder|gondersene|yolla|yollasana|istiyorum|var mı|atarmısın|atar mısın)/i;
+const PHOTO_REQUEST_REGEX = /(?:(?:foto|fotoğraf|fotograf|resim|resm|selfie|poz|halini|hâlini|kendini|yüzünü|vücudunu).{0,20}(?:at|atsana|atabilir|atar\s*mısın|gönder|gönderir|gondersene|yolla|yollasana|göster|görsem|göreyim|görebilir|görmek\s*ist|istiyorum|paylaş|var\s*mı|yok\s*mu)|(?:anlık|şimdiki|şu\s*an(?:ki)?).{0,15}(?:foto|resm|resim|halin|hâlin))/i;
 const SUSPICION_REGEX = /(bot musun|yapay zeka|site çalışanı|çalışanımısın|çalışanı mısın|kontür bitene|para tuzağı|sahte|dolandırıcı)/i;
 const SUSPICION_RESPONSES = [
     'ayy çok ayıp kırdın beni şaka mısın',
@@ -449,7 +455,7 @@ async function generateTextWithAi({ systemInstruction, contents, temperature = 0
     return { ok: false, quotaExhausted: sawQuotaOrAuthError, rawText: '', candidate: null, data: null };
 }
 
-async function generateAiReply({ operator, targetUser = null, userMessage, chatHistory = [], bannedReplies = [] }) {
+async function generateAiReply({ operator, targetUser = null, userMessage, chatHistory = [], bannedReplies = [], pendingFreePhoto = false }) {
     const openRouterKeys = getOpenRouterApiKeys();
     const apiKeys = isGeminiChatEnabled() ? getGeminiApiKeys() : [];
     if (openRouterKeys.length === 0 && apiKeys.length === 0) {
@@ -556,7 +562,7 @@ YAZIM:
 - ${userAskedMeeting
         ? 'Buluşalım/görüşelim dediyse: İlçe belli değilse "tamam buluşalım hangi ilçedesin sana neresi uygun", ilçe zaten söylendiyse "tamam ne zaman müsaitsin" (Asla "yoldayım/geliyorum" deme).'
         : 'Kullanıcı açıkça "buluşalım/görüşelim" DEMEDİ; durduk yere "tamam buluşalım" diye atlama, önce sohbeti ilerlet.'}
-- Fotoğraf isterse: ${operatorSentPhoto ? 'Bu sohbette az önce zaten özel/kilitli fotoğraf gönderdin! Asla "nasıl foto istersin" diye sorma; "az önce attım ya yukarıda açıp baksana" veya "sana özel attım zaten açsana" de.' : 'Sadece sor -> "hmm nasıl foto istersin bakalım" (özelden atma sözü verme).'}
+- Fotoğraf isterse: ${pendingFreePhoto ? 'Kullanıcı fotoğraf/resim istedi ve sistem hemen ardından ÜCRETSİZ 1 fotoğraf gönderecek! ASLA "nasıl foto istersin" diye SORMA; "al bakalım yeni çektim sence nasıl", "atıyorum şimdi beğenecek misin" gibi fotoğrafı gönderdiğini belirten 1 kısa cümle yaz.' : (operatorSentPhoto ? 'Bu sohbette az önce zaten özel/kilitli fotoğraf gönderdin! Asla "nasıl foto istersin" diye sorma; "az önce attım ya yukarıda açıp baksana" veya "sana özel attım zaten açsana" de.' : 'Sadece sor -> "hmm nasıl foto istersin bakalım" (özelden atma sözü verme).')}
 - Jeton/koin bitti derse: Jeton konusuna HİÇ girme ("jeton yükle" de deme, "dert etme" de deme); doğrudan sohbeti veya buluşmayı ilerleten doğal bir soru sor.
 - ${asksDistrict
         ? `İlçe/semt veya "neresi" diye sorarsa: Aynı şehri tekrarlayıp "ben de ..." YAZMA; "merkezdeyim sen hangi taraftasın" veya "merkeze yakınım sen ne taraftasın" gibi doğal bir cevap ver.`
@@ -640,7 +646,16 @@ YAZIM:
             return stall;
         }
 
-        if (operatorSentPhoto && (PHOTO_REQUEST_REGEX.test(normalizedUserMsg) || /(nasıl foto|ne tarz.*foto|nasıl.*istersin)/i.test(cleaned))) {
+        if (pendingFreePhoto && PHOTO_REQUEST_REGEX.test(normalizedUserMsg)) {
+            if (/(nasıl foto|ne tarz.*foto|özelden atam|atamam)/i.test(cleaned)) {
+                const caption = PHOTO_DELIVERY_CAPTIONS.find(c => !hasDuplicateAiReply(targetUser?.id, c, userBlockedSet))
+                    || PHOTO_DELIVERY_CAPTIONS[Math.floor(Math.random() * PHOTO_DELIVERY_CAPTIONS.length)];
+                console.warn(`[AI_CHAT] Ücretsiz foto gönderimi öncesi geçiştirme düzeltildi ("${cleaned}") -> "${caption}"`);
+                return caption;
+            }
+        }
+
+        if (!pendingFreePhoto && operatorSentPhoto && (PHOTO_REQUEST_REGEX.test(normalizedUserMsg) || /(nasıl foto|ne tarz.*foto|nasıl.*istersin)/i.test(cleaned))) {
             const already = PHOTO_ALREADY_SENT_RESPONSES[Math.floor(Math.random() * PHOTO_ALREADY_SENT_RESPONSES.length)];
             if (!/(attım|yukarıda|yukarda|açıp|açsana|baksana)/i.test(cleaned) || /(nasıl foto|ne tarz.*foto)/i.test(cleaned)) {
                 console.warn(`[AI_CHAT] Zaten fotoğraf atılmış sohbette tekrar foto sorma engellendi ("${cleaned}") -> "${already}"`);
@@ -648,7 +663,7 @@ YAZIM:
             }
         }
 
-        if (!operatorSentPhoto && PHOTO_REQUEST_REGEX.test(normalizedUserMsg) && !/(foto|resim|poz|tarz|çekmemi|görmek istersin|hoşuna gider)/i.test(cleaned)) {
+        if (!pendingFreePhoto && !operatorSentPhoto && PHOTO_REQUEST_REGEX.test(normalizedUserMsg) && !/(foto|resim|poz|tarz|çekmemi|görmek istersin|hoşuna gider)/i.test(cleaned)) {
             const tease = PHOTO_TEASE_RESPONSES[Math.floor(Math.random() * PHOTO_TEASE_RESPONSES.length)];
             console.warn(`[AI_CHAT] Fotoğraf isteğini geçiştirme engellendi ("${cleaned}") -> "${tease}"`);
             return tease;
@@ -1454,6 +1469,55 @@ async function processAiAutoReply(args) {
     pendingAiDebounces.set(chatIdStr, { timer, args });
 }
 
+async function selectFreePoolPhotoForUser(userId, chatId) {
+    try {
+        const { ensureLockedPhotoPromoSchema } = require('./lockedPhotoPromoService');
+        await ensureLockedPhotoPromoSchema();
+
+        const unseenByUser = await db.query(
+            `SELECT p.id, p.image_url, p.title
+             FROM locked_photo_pool p
+             WHERE p.is_active = TRUE
+               AND NOT EXISTS (
+                   SELECT 1 FROM locked_photo_deliveries d
+                   WHERE d.photo_id = p.id AND d.user_id = $1
+               )
+               AND NOT EXISTS (
+                   SELECT 1 FROM messages m
+                   JOIN chats c ON m.chat_id = c.id
+                   WHERE c.user_id = $1
+                     AND m.content = p.image_url
+                     AND m.content_type IN ('image', 'locked_image')
+               )
+             ORDER BY RANDOM()
+             LIMIT 1`,
+            [userId]
+        );
+        if (unseenByUser.rows.length > 0) {
+            return unseenByUser.rows[0];
+        }
+
+        const unseenInChat = await db.query(
+            `SELECT p.id, p.image_url, p.title
+             FROM locked_photo_pool p
+             WHERE p.is_active = TRUE
+               AND NOT EXISTS (
+                   SELECT 1 FROM messages m
+                   WHERE m.chat_id = $1
+                     AND m.content = p.image_url
+                     AND m.content_type IN ('image', 'locked_image')
+               )
+             ORDER BY RANDOM()
+             LIMIT 1`,
+            [chatId]
+        );
+        return unseenInChat.rows[0] || null;
+    } catch (err) {
+        console.warn('[AI_CHAT] Havuzdan ücretsiz fotoğraf seçme hatası:', err.message);
+        return null;
+    }
+}
+
 /**
  * Yeni kullanıcının operatöre attığı mesaja otomatik AI yanıtı üretir ve süreci yönetir.
  */
@@ -1621,6 +1685,22 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
             console.warn('[AI_CHAT] Cross-chat duplicate list fetch error:', crossErr.message);
         }
 
+        let selectedFreePhoto = null;
+        if (PHOTO_REQUEST_REGEX.test(effectiveUserMessage)) {
+            const sentImgCountRes = await db.query(
+                `SELECT COUNT(*)::int AS cnt
+                 FROM messages
+                 WHERE chat_id = $1
+                   AND sender_id::text = $2::text
+                   AND content_type IN ('image', 'locked_image')`,
+                [chatId, operatorId]
+            ).catch(() => ({ rows: [{ cnt: 0 }] }));
+            const alreadySentInChat = Number(sentImgCountRes.rows[0]?.cnt || 0);
+            if (alreadySentInChat < 2) {
+                selectedFreePhoto = await selectFreePoolPhotoForUser(userId, chatId);
+            }
+        }
+
         // 5. AI yanıtını üret
         let aiReplyText;
         try {
@@ -1629,7 +1709,8 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
                 targetUser: user,
                 userMessage: effectiveUserMessage,
                 chatHistory: chatHistory,
-                bannedReplies: bannedReplies
+                bannedReplies: bannedReplies,
+                pendingFreePhoto: Boolean(selectedFreePhoto)
             });
         } catch (genErr) {
             if (io) {
@@ -1698,6 +1779,73 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
                 type: 'message'
             }
         }).catch(() => { });
+
+        if (selectedFreePhoto?.image_url) {
+            try {
+                if (io) {
+                    io.to(chatIdStr).emit('display_typing', { userId: opIdStr, chatId: chatIdStr });
+                }
+                await new Promise((resolve) => setTimeout(resolve, 1800));
+                if (io) {
+                    io.to(chatIdStr).emit('hide_typing', { userId: opIdStr, chatId: chatIdStr });
+                }
+
+                const imgRes = await db.query(
+                    `INSERT INTO messages (chat_id, sender_id, content, content_type, unlock_cost, is_unlocked, is_read, created_at)
+                     VALUES ($1, $2, $3, 'image', 0, true, false, NOW())
+                     RETURNING *`,
+                    [chatId, operatorId, selectedFreePhoto.image_url]
+                );
+                const savedImg = imgRes.rows[0];
+
+                await db.query(
+                    "UPDATE chats SET last_message = '📷 Fotoğraf', last_message_at = NOW() WHERE id = $1",
+                    [chatId]
+                );
+                await db.query(
+                    'UPDATE locked_photo_pool SET sent_count = sent_count + 1, updated_at = NOW() WHERE id = $1',
+                    [selectedFreePhoto.id]
+                ).catch(() => {});
+
+                const imgToEmit = {
+                    ...savedImg,
+                    chat_id: chatIdStr,
+                    type: 'image',
+                    sender_id: opIdStr,
+                    sender_name: opDisplayName,
+                    sender_username: operator.username,
+                    sender_avatar: operator.avatar_url,
+                    created_at: savedImg.created_at || new Date().toISOString()
+                };
+
+                if (io) {
+                    io.to(chatIdStr).emit('receive_message', imgToEmit);
+                    io.to(userIdStr).emit('new_message', imgToEmit);
+                    io.to(userIdStr).emit('chat_updated', {
+                        chatId: chatIdStr,
+                        last_message: '📷 Fotoğraf',
+                        last_message_at: new Date()
+                    });
+                    io.emit('admin_notification', imgToEmit);
+                }
+
+                sendPushNotification(userId, {
+                    title: opDisplayName,
+                    body: '📷 Fotoğraf gönderdi',
+                    data: {
+                        chatId: chatIdStr,
+                        senderId: opIdStr,
+                        senderName: opDisplayName,
+                        senderAvatar: operator.avatar_url,
+                        type: 'message'
+                    }
+                }).catch(() => { });
+
+                console.log(`[AI_CHAT] Havuzdan ücretsiz foto (#${selectedFreePhoto.id}) gönderildi: [${opDisplayName} -> ${user.username}]`);
+            } catch (photoErr) {
+                console.error('[AI_CHAT] Ücretsiz havuz fotoğrafı gönderme hatası:', photoErr.message);
+            }
+        }
 
         const updatedUserRes = await db.query(
             'UPDATE users SET ai_messages_count = COALESCE(ai_messages_count, 0) + 1 WHERE id = $1 RETURNING ai_messages_count, balance, ai_hook_sent',

@@ -47,7 +47,7 @@ const OFF_APP_REGEX = /(wh?a+t+s?a+p+|wa+t[ds]?a+p+|watsap|vapsat|wapsat|vatsap|
 const AI_GAVE_OFF_APP_REGEX = /(?:instagram\w*|instadan|instam\b|wh?a+t+s?a+p+\w*|telegram\w*|snapchat\w*|tiktok\w*|facebook\w*|kullanıcı\s*ad[ıi]m|\bnick(?:im)?\b|@[a-z0-9_.]{2,}|\bhesab[ıi]m\s+[a-z0-9_.]{3,}|(?:orda|orada|ordan|oradan|dışardan)\s*(?:yazalım|konuşalım|geçelim|ekleşelim))/i;
 const META_LEAK_REGEX = /(?:tam\s+kurala\s+uygun|kurala\s+uygun|küçük\s+harf|noktasız|noktalama\s+işareti|\b\d+\s*kelime(?:lik)?\b|aceleci\s+değil|tek\s+kısa\s+cümle)/i;
 const FORBIDDEN_CENSOR_TALK_REGEX = /(sansür|engelliyo|gizliyo)/i;
-const COIN_EXHAUSTED_USER_REGEX = /(koinim bitti|coinim bitti|jetonum bitti|jetonum kalmad[ıi]|koin kalmad[ıi]|jeton yetmiyor|koin yetmiyor|coin yetmiyor|yazam[ıi]yorum|bakiye bitti|param bitti|paras[ıi]z|mesaj\s*hak(?:k[ıi]m)?\s*(?:kald[ıi]|azald[ıi]|bit))/i;
+const COIN_EXHAUSTED_USER_REGEX = /(koinim bitti|coinim bitti|jetonum bitti|jetonum kalmad[ıi]|koin kalmad[ıi]|coin kalmad[ıi]|coin\s*yok|koin\s*yok|jeton\s*yok|param\s*yok|bakiye\s*yok|jeton yetmiyor|koin yetmiyor|coin yetmiyor|yazam[ıi]yorum|bakiye bitti|param bitti|paras[ıi]z|mesaj\s*hak(?:k[ıi]m)?\s*(?:kald[ıi]|azald[ıi]|bit))/i;
 const AI_INVENTED_NUMBER_REGEX = /(?:\b0?5\d{2}\b|\b\d{4,}\b|\b(?:benimki|numaram)\s+(?:de\s+)?\d+)/i;
 const FORBIDDEN_ACCEPT_REGEX = /(kaydet|kayded|eklerim|ekliyorum|ekledim|ekleşelim|takipleşelim|yazarım|yazıyorum|geçelim|geçeriz|geliyorum|bakarız orada|ordan yaz|numaramı versem|numaramı atsam|gönderiyorum numaramı)/i;
 const FORBIDDEN_FREE_COIN_REGEX = /(dert etme|sorun de[ğg]il.*yaz|bo[şs]ver.*jeton|bo[şs]ver.*koin|paras[ıi]z yaz|ücretsiz yaz|buradan devam et bedava)/i;
@@ -146,32 +146,36 @@ function toTrLower(text) {
     return String(text || '').toLocaleLowerCase('tr-TR').replace(/\u0307/g, '');
 }
 
+function testUserRegex(text, regex) {
+    const raw = String(text || '');
+    const tr = raw.toLocaleLowerCase('tr-TR').replace(/\u0307/g, '');
+    const std = raw.toLowerCase().replace(/\u0307/g, '');
+    return regex.test(tr) || regex.test(std);
+}
+
 function pickFallbackResponse(userMessage = '', date = new Date(), chatHistory = []) {
-    const msg = toTrLower(userMessage);
-    if (SUSPICION_REGEX.test(msg)) {
+    const rawMsg = String(userMessage || '');
+    if (testUserRegex(rawMsg, SUSPICION_REGEX)) {
         return SUSPICION_RESPONSES[Math.floor(Math.random() * SUSPICION_RESPONSES.length)];
     }
-    if (PHONE_DIGITS_REGEX.test(msg) || PHONE_FRAGMENT_REGEX.test(msg)) {
+    if (PHONE_DIGITS_REGEX.test(rawMsg) || PHONE_FRAGMENT_REGEX.test(rawMsg)) {
         return PHONE_NUMBER_STALL_RESPONSES[Math.floor(Math.random() * PHONE_NUMBER_STALL_RESPONSES.length)];
     }
-    if (/(buluşalım|bir yer söyle|görüşelim|buluşsak)/i.test(msg)) {
+    if (testUserRegex(rawMsg, /(buluşalım|görüşelim|buluşsak)/i)) {
         const mentionedPlace = Array.isArray(chatHistory) && chatHistory.some(
-            m => m?.is_user && PLACE_MENTION_REGEX.test(m.content || '')
+            m => m?.is_user && testUserRegex(m.content || '', PLACE_MENTION_REGEX)
         );
         const pool = mentionedPlace ? REALISTIC_MEETING_FOLLOWUPS : MEETING_ASK_PLACE_RESPONSES;
         return pool[Math.floor(Math.random() * pool.length)];
     }
-    if (PHOTO_REQUEST_REGEX.test(msg)) {
+    if (testUserRegex(rawMsg, PHOTO_REQUEST_REGEX)) {
         const alreadySentPhoto = Array.isArray(chatHistory) && chatHistory.some(
             m => !m?.is_user && (m?.content_type === 'locked_image' || m?.content_type === 'image' || /kilitli.*fotoğraf|özel fotoğraf gönderdin/i.test(m?.content || ''))
         );
         const pool = alreadySentPhoto ? PHOTO_ALREADY_SENT_RESPONSES : PHOTO_TEASE_RESPONSES;
         return pool[Math.floor(Math.random() * pool.length)];
     }
-    if (COIN_EXHAUSTED_USER_REGEX.test(msg)) {
-        return COIN_STALL_RESPONSES[Math.floor(Math.random() * COIN_STALL_RESPONSES.length)];
-    }
-    if (OFF_APP_REGEX.test(msg) || /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(msg.trim()) || msg.includes('@')) {
+    if (testUserRegex(rawMsg, OFF_APP_REGEX) || /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(rawMsg.trim()) || rawMsg.includes('@')) {
         const altAlreadySaid = Array.isArray(chatHistory) && chatHistory.some(
             m => !m?.is_user && /alt alta|ikişer ikişer|görünmüyor/i.test(m?.content || '')
         );
@@ -179,6 +183,9 @@ function pickFallbackResponse(userMessage = '', date = new Date(), chatHistory =
         const pool = OFF_APP_STALL_RESPONSES.filter(r => !already.has(r) && !(altAlreadySaid && /alt alta/i.test(r)));
         const pickFrom = pool.length > 0 ? pool : OFF_APP_STALL_RESPONSES;
         return pickFrom[Math.floor(Math.random() * pickFrom.length)];
+    }
+    if (testUserRegex(rawMsg, COIN_EXHAUSTED_USER_REGEX)) {
+        return COIN_STALL_RESPONSES[Math.floor(Math.random() * COIN_STALL_RESPONSES.length)];
     }
 
     const turkeyHour = (date.getUTCHours() + 3) % 24;
@@ -528,30 +535,30 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
     );
 
     const normalizedUserMsg = (userMessage || 'selam').trim();
-    const normalizedUserLower = toTrLower(normalizedUserMsg);
     const userUsedEmoji = /\p{Extended_Pictographic}/u.test(normalizedUserMsg);
     const hasPriorOperatorMsg = Array.isArray(chatHistory) && chatHistory.some(m => !m?.is_user);
-    const isPureGreeting = /^(selam+|selamlar|slm+|merhaba+|merhabalar|mrb+|hey+|hi+)[!?. ]*$/i.test(normalizedUserLower);
+    const isPureGreeting = testUserRegex(normalizedUserMsg, /^(selam+|selamlar|slm+|merhaba+|merhabalar|mrb+|hey+|hi+)[!?. ]*$/i);
     const personaCity = targetCity || opCity;
-    const prevOpMsgLower = Array.isArray(chatHistory)
-        ? toTrLower((chatHistory.filter(m => !m?.is_user && typeof m?.content === 'string').slice(-1)[0]?.content) || '')
+    const prevOpMsg = Array.isArray(chatHistory)
+        ? (chatHistory.filter(m => !m?.is_user && typeof m?.content === 'string').slice(-1)[0]?.content || '')
         : '';
-    const prevOpAskedLocation = /(nereli|nerelisin|nerde|nerede|nerelerdesin|yaşıyo|tarafta|ilçe|semt|mahalle)/i.test(prevOpMsgLower);
-    const userAskedBackShort = /(?:^|\s)(?:siz|sen|ya\s*siz|ya\s*sen|peki\s*siz|peki\s*sen)(?=\s|$|[?!.])/i.test(normalizedUserLower);
+    const prevOpAskedLocation = testUserRegex(prevOpMsg, /(nereli|nerelisin|nerde|nerede|nerelerdesin|yaşıyo|tarafta|ilçe|semt|mahalle)/i);
+    const userAskedBackShort = testUserRegex(normalizedUserMsg, /(?:^|\s)(?:siz|sen|ya\s*siz|ya\s*sen|peki\s*siz|peki\s*sen)(?=\s|$|[?!.])/i);
 
-    const asksDistrict = /(neresi|neresindesin|neresinden|hangi\s*ilçe|hangi\s*mahalle|ilçe|mahalle|semt|taraflar)/i.test(normalizedUserLower);
-    const userTestsLocalKnowledge = /(?:inandır|kandırma|mahalle\s*söyle|sokak\s*söyle|bir\s*yer\s*söyle|hangi\s*mahalle|gerçekten\s+\p{L}+l[ıiuü])/iu.test(normalizedUserLower);
-    const asksCity = /(nereli|nerelisin|nerelisiniz|neredesin|nerdesin|nerde\s*yaşıyo|nerede\s*yaşıyo|hangi\s*şehir|şehrin\s*ne)/i.test(normalizedUserLower)
+    const asksDistrict = testUserRegex(normalizedUserMsg, /(neresi|neresindesin|neresinden|hangi\s*ilçe|hangi\s*mahalle|ilçe|mahalle|semt|taraflar)/i);
+    const userTestsLocalKnowledge = testUserRegex(normalizedUserMsg, /(?:inandır|kandırma|mahalle\s*söyle|sokak\s*söyle|bir\s*yer\s*söyle|hangi\s*mahalle|gerçekten\s+\p{L}+l[ıiuü])/iu);
+    const asksCity = testUserRegex(normalizedUserMsg, /(nereli|nerelisin|nerelisiniz|neredesin|nerdesin|nerde\s*yaşıyo|nerede\s*yaşıyo|hangi\s*şehir|şehrin\s*ne)/i)
         || (prevOpAskedLocation && userAskedBackShort);
-    const userAskedMeeting = !userTestsLocalKnowledge && /(buluş|görüş|kahve|çay|yemek|geleyim|geliyim|yanına gel|adres|nerede buluş)/i.test(normalizedUserLower);
-    const userAskedSuspicion = SUSPICION_REGEX.test(normalizedUserLower);
-    const userAskedPhoto = PHOTO_REQUEST_REGEX.test(normalizedUserLower);
+    const userAskedMeeting = !userTestsLocalKnowledge && testUserRegex(normalizedUserMsg, /(buluş|görüş|kahve|çay|yemek|geleyim|geliyim|yanına gel|adres|nerede buluş)/i);
+    const userAskedSuspicion = testUserRegex(normalizedUserMsg, SUSPICION_REGEX);
+    const userAskedPhoto = testUserRegex(normalizedUserMsg, PHOTO_REQUEST_REGEX);
     const spicySignalRegex = /(?:sex|seks|azg[ıi]n|azd[ıi]m|am[ıi]n|amc[ıi]k|siki[şs]|yarr?ak|meme|göt\b|götün|yal[ae]|emerim|öpüş|dudak|yatak|kucak|tahrik|ıslan|boşal|çıplak|soyun|seviş|arzul|ateşli|sert\s*ist|üzerime)/i;
-    const userIsSpicy = spicySignalRegex.test(normalizedUserLower) || (
-        Array.isArray(chatHistory) && chatHistory.some(m => m?.is_user && spicySignalRegex.test(toTrLower(m?.content || '')))
+    const userIsSpicy = testUserRegex(normalizedUserMsg, spicySignalRegex) || (
+        Array.isArray(chatHistory) && chatHistory.some(m => m?.is_user && testUserRegex(m?.content || '', spicySignalRegex))
     );
-    const userWroteContactInfo = PHONE_DIGITS_REGEX.test(normalizedUserLower) || PHONE_FRAGMENT_REGEX.test(normalizedUserLower) || /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(normalizedUserLower) || normalizedUserLower.includes('@');
-    const userSharedOrAskedPhone = userWroteContactInfo || OFF_APP_REGEX.test(normalizedUserLower);
+    const userWroteContactInfo = PHONE_DIGITS_REGEX.test(normalizedUserMsg) || PHONE_FRAGMENT_REGEX.test(normalizedUserMsg) || /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(normalizedUserMsg) || normalizedUserMsg.includes('@');
+    const userHasOffAppIntent = testUserRegex(normalizedUserMsg, OFF_APP_REGEX);
+    const userSharedOrAskedPhone = userWroteContactInfo || userHasOffAppIntent;
     const opAlreadyAskedPhoneSplit = Array.isArray(chatHistory) && chatHistory.some(
         m => !m?.is_user && /alt alta|tek tek|parça parça|ikişer ikişer/i.test(m?.content || '')
     );
@@ -594,7 +601,7 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
             (/\bnas[ıi]ls[ıi]n\b/i.test(prev) && /\bnas[ıi]ls[ıi]n\b/i.test(candidateText))
         );
     };
-    const userAskedCoins = COIN_EXHAUSTED_USER_REGEX.test(normalizedUserLower);
+    const userAskedCoins = testUserRegex(normalizedUserMsg, COIN_EXHAUSTED_USER_REGEX);
 
     const contextRule = (hasPriorOperatorMsg || !isPureGreeting)
         ? `DOĞRUDAN CEVAP: Kullanıcının son mesajına ("${normalizedUserMsg}") ve sohbet geçmişine %100 uyumlu, akıcı Türkçeyle doğrudan cevap ver; önceki mesajında sorduğun soruyu veya kullanıcının az önce söylediği bilgiyi tekrar sorma.`
@@ -664,10 +671,10 @@ ${userAskedSuspicion ? '- Bot/sahte şüphesi sordu: Cilveli şakaya vur -> "ço
             return pickFallbackResponse(normalizedUserMsg);
         }
 
-        const looksLikeHandle = /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(normalizedUserLower) || normalizedUserLower.includes('@');
-        const hasPhoneSignal = PHONE_DIGITS_REGEX.test(normalizedUserLower) || PHONE_FRAGMENT_REGEX.test(normalizedUserLower);
-        if (((hasPhoneSignal || OFF_APP_REGEX.test(normalizedUserLower) || looksLikeHandle) && (FORBIDDEN_ACCEPT_REGEX.test(cleaned) || /\bgördüm\b/i.test(cleaned))) || AI_GAVE_OFF_APP_REGEX.test(cleaned) || /(numaramı versem|numaramı atsam|gönderiyorum numaramı)/i.test(cleaned) || FORBIDDEN_CENSOR_TALK_REGEX.test(cleaned) || AI_INVENTED_NUMBER_REGEX.test(cleaned)) {
-            if (hasPhoneSignal || OFF_APP_REGEX.test(normalizedUserLower)) {
+        const looksLikeHandle = /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(normalizedUserMsg.trim()) || normalizedUserMsg.includes('@');
+        const hasPhoneSignal = PHONE_DIGITS_REGEX.test(normalizedUserMsg) || PHONE_FRAGMENT_REGEX.test(normalizedUserMsg);
+        if (((hasPhoneSignal || userHasOffAppIntent || looksLikeHandle) && (FORBIDDEN_ACCEPT_REGEX.test(cleaned) || /\bgördüm\b/i.test(cleaned))) || AI_GAVE_OFF_APP_REGEX.test(cleaned) || /(numaramı versem|numaramı atsam|gönderiyorum numaramı)/i.test(cleaned) || FORBIDDEN_CENSOR_TALK_REGEX.test(cleaned) || AI_INVENTED_NUMBER_REGEX.test(cleaned)) {
+            if (hasPhoneSignal || userHasOffAppIntent) {
                 const phoneCandidates = [...OFF_APP_STALL_RESPONSES, ...PHONE_NUMBER_STALL_RESPONSES];
                 const stalled = phoneCandidates.find(c => !hasDuplicateAiReply(targetUser?.id, c, userBlockedSet))
                     || phoneCandidates[Math.floor(Math.random() * phoneCandidates.length)];
@@ -681,7 +688,7 @@ ${userAskedSuspicion ? '- Bot/sahte şüphesi sordu: Cilveli şakaya vur -> "ço
             return stalled;
         }
 
-        if (!hasPhoneSignal && !OFF_APP_REGEX.test(normalizedUserLower) && /(numaran[ıi]\s*ver|numara\s*versene|numaran[ıi]\s*at|whatsapp[ıi]n[ıi]\s*ver)/i.test(cleaned)) {
+        if (!hasPhoneSignal && !userHasOffAppIntent && /(numaran[ıi]\s*ver|numara\s*versene|numaran[ıi]\s*at|whatsapp[ıi]n[ıi]\s*ver)/i.test(cleaned)) {
             const fallback = pickFallbackResponse(normalizedUserMsg, new Date(), chatHistory);
             console.warn(`[AI_CHAT] Durduk yere numara isteme engellendi ("${cleaned}") -> "${fallback}"`);
             return fallback;
@@ -693,7 +700,7 @@ ${userAskedSuspicion ? '- Bot/sahte şüphesi sordu: Cilveli şakaya vur -> "ço
             return stall;
         }
 
-        if (pendingFreePhoto && PHOTO_REQUEST_REGEX.test(normalizedUserLower)) {
+        if (pendingFreePhoto && userAskedPhoto) {
             if (/(nasıl foto|ne tarz.*foto|özelden atam|atamam)/i.test(cleaned)) {
                 const caption = PHOTO_DELIVERY_CAPTIONS.find(c => !hasDuplicateAiReply(targetUser?.id, c, userBlockedSet))
                     || PHOTO_DELIVERY_CAPTIONS[Math.floor(Math.random() * PHOTO_DELIVERY_CAPTIONS.length)];
@@ -702,7 +709,7 @@ ${userAskedSuspicion ? '- Bot/sahte şüphesi sordu: Cilveli şakaya vur -> "ço
             }
         }
 
-        if (!pendingFreePhoto && operatorSentPhoto && (PHOTO_REQUEST_REGEX.test(normalizedUserLower) || /(nasıl\s+(?:bi\s+|bir\s+)?foto|ne\s*tarz.*(?:foto|resim)|nasıl\s+resim)/i.test(cleaned))) {
+        if (!pendingFreePhoto && operatorSentPhoto && (userAskedPhoto || /(nasıl\s+(?:bi\s+|bir\s+)?foto|ne\s*tarz.*(?:foto|resim)|nasıl\s+resim)/i.test(cleaned))) {
             const already = PHOTO_ALREADY_SENT_RESPONSES[Math.floor(Math.random() * PHOTO_ALREADY_SENT_RESPONSES.length)];
             if (!/(attım|yukarıda|yukarda|açıp|açsana|baksana)/i.test(cleaned) || /(nasıl\s+(?:bi\s+|bir\s+)?foto|ne\s*tarz.*foto)/i.test(cleaned)) {
                 console.warn(`[AI_CHAT] Zaten fotoğraf atılmış sohbette tekrar foto sorma engellendi ("${cleaned}") -> "${already}"`);
@@ -710,13 +717,13 @@ ${userAskedSuspicion ? '- Bot/sahte şüphesi sordu: Cilveli şakaya vur -> "ço
             }
         }
 
-        if (!pendingFreePhoto && !operatorSentPhoto && PHOTO_REQUEST_REGEX.test(normalizedUserLower) && !/(foto|resim|poz|tarz|çekmemi|görmek istersin|hoşuna gider)/i.test(cleaned)) {
+        if (!pendingFreePhoto && !operatorSentPhoto && userAskedPhoto && !/(foto|resim|poz|tarz|çekmemi|görmek istersin|hoşuna gider)/i.test(cleaned)) {
             const tease = PHOTO_TEASE_RESPONSES[Math.floor(Math.random() * PHOTO_TEASE_RESPONSES.length)];
             console.warn(`[AI_CHAT] Fotoğraf isteğini geçiştirme engellendi ("${cleaned}") -> "${tease}"`);
             return tease;
         }
 
-        if (!userTestsLocalKnowledge && /(buluşalım|görüşelim|buluşsak)/i.test(normalizedUserLower) && !/(ilçe|semt|taraf|neresi|uygun|buluş|müsaitsin|zaman)/i.test(cleaned)) {
+        if (!userTestsLocalKnowledge && testUserRegex(normalizedUserMsg, /(buluşalım|görüşelim|buluşsak)/i) && !/(ilçe|semt|taraf|neresi|uygun|buluş|müsaitsin|zaman)/i.test(cleaned)) {
             const mentionedPlace = Array.isArray(chatHistory) && chatHistory.some(
                 m => m?.is_user && PLACE_MENTION_REGEX.test(m.content || '')
             );
@@ -857,7 +864,7 @@ ${userAskedSuspicion ? '- Bot/sahte şüphesi sordu: Cilveli şakaya vur -> "ço
         }
 
         if (hasDuplicateAiReply(targetUser?.id, finalReply, userBlockedSet, { checkGlobal: false })) {
-            const safetyPool = (hasPhoneSignal || OFF_APP_REGEX.test(normalizedUserLower))
+            const safetyPool = (hasPhoneSignal || userHasOffAppIntent)
                 ? [...OFF_APP_STALL_RESPONSES, ...PHONE_NUMBER_STALL_RESPONSES]
                 : asksDistrict
                     ? ['merkezdeyim sen hangi taraftasın', 'merkeze yakınım sen ne taraftasın', 'çarşı taraflarındayım sen neresindensin']
@@ -1777,7 +1784,7 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
         }
 
         let selectedFreePhoto = null;
-        if (PHOTO_REQUEST_REGEX.test(toTrLower(effectiveUserMessage))) {
+        if (testUserRegex(effectiveUserMessage, PHOTO_REQUEST_REGEX)) {
             const sentImgCountRes = await db.query(
                 `SELECT COUNT(*)::int AS cnt
                  FROM messages

@@ -1285,7 +1285,7 @@ const Chats = () => {
                                                 <p className="px-3 py-2 text-xs text-slate-400">Henüz hazır mesaj yok.</p>
                                             )}
 
-                                            {(user?.role === 'admin' || user?.role === 'super_admin') && (
+                                            {['admin', 'super_admin', 'moderator'].includes(user?.role) && (
                                                 <div className="border-t border-white/10 mt-1 pt-1">
                                                     <Link to="/quick-replies" onClick={() => setShowQuickMessages(false)} className="block w-full rounded-xl px-4 py-3 text-center text-sm font-bold text-fuchsia-400 transition hover:bg-fuchsia-500/10">
                                                         Mesajları Düzenle
@@ -1338,7 +1338,7 @@ const Chats = () => {
                                                 <p className="px-3 py-2 text-xs text-slate-400">Henüz sesli mesaj yok.</p>
                                             )}
 
-                                            {(user?.role === 'admin' || user?.role === 'super_admin') && (
+                                            {['admin', 'super_admin', 'moderator'].includes(user?.role) && (
                                                 <div className="border-t border-white/10 mt-1 pt-1">
                                                     <Link to="/voice-messages" onClick={() => setShowVoiceMessages(false)} className="block w-full rounded-xl px-4 py-3 text-center text-sm font-bold text-indigo-400 transition hover:bg-indigo-500/10">
                                                         Sesleri Yönet

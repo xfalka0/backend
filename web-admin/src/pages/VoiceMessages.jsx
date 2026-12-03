@@ -14,7 +14,7 @@ const VoiceMessages = () => {
     const [isUploading, setIsUploading] = useState(false);
     const [error, setError] = useState(null);
 
-    const isSuperAdmin = user?.role === 'super_admin' || user?.role === 'admin';
+    const isSuperAdmin = ['super_admin', 'admin', 'moderator'].includes(user?.role);
 
     useEffect(() => {
         fetchVoiceMessages();

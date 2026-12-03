@@ -85,7 +85,7 @@ export default function QuickRepliesPage() {
         r.content.toLowerCase().includes(searchTerm.toLowerCase())
     );
 
-    const isAdmin = ['admin', 'super_admin'].includes(user?.role);
+    const isAdmin = ['admin', 'super_admin', 'moderator'].includes(user?.role);
 
     if (loading) return <div className="p-8 text-white font-bold italic">Yükleniyor...</div>;
 

@@ -140,10 +140,10 @@ function App() {
                     {/* Protected Area */}
                     <Route element={<ProtectedRoute />}>
                         <Route element={<Layout />}>
+                            <Route path="/" element={<Home />} />
 
-                            {/* General Dashboard - Restricted to Staff/Admin/Operator/Affiliater */}
+                            {/* General Dashboard - Restricted to Admin/Operator/Staff/Affiliater */}
                             <Route element={<ProtectedRoute allowedRoles={['admin', 'super_admin', 'operator', 'staff', 'affiliater']} />}>
-                                <Route path="/" element={<Home />} />
                                 <Route path="/reports" element={<ReportsPage />} />
                             </Route>
 
@@ -171,7 +171,6 @@ function App() {
 
                             {/* Chats & Messaging Tools */}
                             <Route element={<ProtectedRoute allowedRoles={['admin', 'super_admin', 'moderator', 'operator', 'staff']} />}>
-                                <Route path="/" element={<Home />} />
                                 <Route path="/formatted-chats" element={<ChatsPage />} />
                                 <Route path="/chats" element={<ChatsPage />} />
                                 <Route path="/quick-replies" element={<QuickRepliesPage />} />

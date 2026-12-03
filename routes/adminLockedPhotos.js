@@ -13,7 +13,7 @@ const {
     runLockedPhotoPromoSweep,
 } = require('../services/lockedPhotoPromoService');
 
-const adminOnly = [authenticateToken, authorizeRole('admin', 'super_admin')];
+const adminOnly = [authenticateToken, authorizeRole('admin', 'super_admin', 'moderator')];
 
 // GET /api/admin/locked-photos — Havuz listesi, özet metrikler, ayarlar ve son gönderimler
 router.get('/', ...adminOnly, async (req, res) => {

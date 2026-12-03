@@ -22,7 +22,7 @@ const { getAiStatus } = require('../services/aiChatService');
 const adminOnly = [authenticateToken, authorizeRole('admin', 'super_admin')];
 
 // 1) Retention + 8-week Cohort (fixes legacy /api/admin/analytics/retention)
-router.get('/analytics/retention', ...adminOnly, async (req, res) => {
+router.get('/analytics/retention', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     try {
         const data = await getRetentionOverview(db, req.query.days || 30);
         res.json(data);

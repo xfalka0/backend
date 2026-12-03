@@ -55,7 +55,10 @@ const Home = () => {
     if (isPhone && canAccessChatsRole(role)) {
         return <Navigate to="/chats" replace />;
     }
-    if (role === 'admin' || role === 'super_admin' || role === 'moderator') {
+    if (role === 'moderator') {
+        return <Navigate to="/chats" replace />;
+    }
+    if (role === 'admin' || role === 'super_admin') {
         return <Dashboard />;
     }
     if (role === 'affiliater') {
@@ -138,12 +141,10 @@ function App() {
                     <Route element={<ProtectedRoute />}>
                         <Route element={<Layout />}>
 
-                            {/* General Dashboard - Restricted to Staff */}
-                            <Route element={<ProtectedRoute allowedRoles={['admin', 'super_admin', 'moderator', 'operator', 'staff', 'affiliater']} />}>
+                            {/* General Dashboard - Restricted to Staff/Admin/Operator/Affiliater */}
+                            <Route element={<ProtectedRoute allowedRoles={['admin', 'super_admin', 'operator', 'staff', 'affiliater']} />}>
                                 <Route path="/" element={<Home />} />
                                 <Route path="/reports" element={<ReportsPage />} />
-                                <Route path="/quick-replies" element={<QuickRepliesPage />} />
-                                <Route path="/voice-messages" element={<VoiceMessagesPage />} />
                             </Route>
 
                             {/* Admin/Manager Only Routes */}
@@ -155,34 +156,36 @@ function App() {
                                 <Route path="/staff-activity" element={<StaffActivity />} />
                                 <Route path="/referrals" element={<ReferralsPage />} />
                                 <Route path="/maintenance" element={<MaintenancePage />} />
-                            </Route>
-
-                            <Route element={<ProtectedRoute allowedRoles={['admin', 'super_admin', 'moderator', 'operator', 'staff']} />}>
-                                <Route path="/formatted-chats" element={<ChatsPage />} />
-                                <Route path="/chats" element={<ChatsPage />} />
-                                <Route path="/reports" element={<ReportsPage />} />
-                            </Route>
-
-                            {/* General Access (adjust as needed, currently specific protection above) */}
-                            {/* If we want strict block for moderators on these: */}
-                            <Route element={<ProtectedRoute allowedRoles={['admin', 'super_admin']} />}>
                                 <Route path="/users" element={<UsersPage />} />
                                 <Route path="/users/:userId" element={<UserDetailPage />} />
                                 <Route path="/crm" element={<CRMPage />} />
-                                <Route path="/profiles" element={<ProfilesPage />} />
-                                <Route path="/social" element={<SocialPage />} />
                                 <Route path="/payments" element={<PaymentsPage />} />
                                 <Route path="/subscriptions" element={<SubscriptionsPage />} />
                                 <Route path="/withdrawals" element={<WithdrawalsPage />} />
-                                <Route path="/gifts" element={<GiftsPage />} />
-                                <Route path="/vip" element={<VipPage />} />
                                 <Route path="/analytics" element={<AnalyticsPage />} />
                                 <Route path="/notifications" element={<NotificationsPage />} />
                                 <Route path="/campaigns" element={<CampaignsPage />} />
-                                <Route path="/retention" element={<RetentionPage />} />
                                 <Route path="/fake-scheduler" element={<FakeSchedulerPage />} />
-                                <Route path="/locked-photos" element={<LockedPhotosPage />} />
                                 <Route path="/settings" element={<SettingsPage />} />
+                            </Route>
+
+                            {/* Chats & Messaging Tools */}
+                            <Route element={<ProtectedRoute allowedRoles={['admin', 'super_admin', 'moderator', 'operator', 'staff']} />}>
+                                <Route path="/" element={<Home />} />
+                                <Route path="/formatted-chats" element={<ChatsPage />} />
+                                <Route path="/chats" element={<ChatsPage />} />
+                                <Route path="/quick-replies" element={<QuickRepliesPage />} />
+                                <Route path="/voice-messages" element={<VoiceMessagesPage />} />
+                            </Route>
+
+                            {/* Moderator + Admin Allowed Management Pages */}
+                            <Route element={<ProtectedRoute allowedRoles={['admin', 'super_admin', 'moderator']} />}>
+                                <Route path="/profiles" element={<ProfilesPage />} />
+                                <Route path="/social" element={<SocialPage />} />
+                                <Route path="/gifts" element={<GiftsPage />} />
+                                <Route path="/vip" element={<VipPage />} />
+                                <Route path="/retention" element={<RetentionPage />} />
+                                <Route path="/locked-photos" element={<LockedPhotosPage />} />
                             </Route>
 
                             {/* Fallback */}

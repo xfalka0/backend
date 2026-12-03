@@ -68,7 +68,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // CREATE OPERATOR (Admin)
-router.post('/', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+router.post('/', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     const { name, gender, bio, avatar_url, photos, age, category, job, relationship, zodiac, vip_level, interests, city } = req.body;
     try {
         await db.query('BEGIN');
@@ -109,7 +109,7 @@ router.post('/', authenticateToken, authorizeRole('admin', 'super_admin'), async
 });
 
 // UPDATE OPERATOR (Admin)
-router.put('/:id', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+router.put('/:id', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     const { id } = req.params;
     const { name, gender, bio, avatar_url, photos, age, category, job, relationship, zodiac, vip_level, interests, city } = req.body;
     try {
@@ -139,7 +139,7 @@ router.put('/:id', authenticateToken, authorizeRole('admin', 'super_admin'), asy
 });
 
 // DELETE OPERATOR (Admin)
-router.delete('/:id', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+router.delete('/:id', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     const { id } = req.params;
     try {
         await db.query("DELETE FROM users WHERE id = $1", [id]);
@@ -150,7 +150,7 @@ router.delete('/:id', authenticateToken, authorizeRole('admin', 'super_admin'), 
 });
 
 // ASSIGN PROFILE TO PERSONNEL
-router.post('/:id/assign', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+router.post('/:id/assign', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     const { id } = req.params;
     const { personnelId } = req.body;
     try {

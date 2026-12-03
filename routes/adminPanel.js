@@ -5,7 +5,7 @@ const { authenticateToken, authorizeRole } = require('../middleware/auth');
 const { sanitizeUser } = require('../utils/helpers');
 
 // GET ADMIN STATS (Dashboard)
-router.get('/stats', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
+router.get('/stats', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
     try {
         const revResult = await db.query('SELECT SUM(total_spent) as total FROM users');
         const userResult = await db.query("SELECT COUNT(*) as count FROM users WHERE role = 'user'");
@@ -348,7 +348,7 @@ router.delete('/quick-replies/:id', authenticateToken, authorizeRole('admin', 's
 });
 
 // REPORTS - GET
-router.get('/reports', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
+router.get('/reports', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
     try {
         const result = await db.query(`
             SELECT r.*, u1.username as reporter_name, u2.username as reported_name
@@ -362,7 +362,7 @@ router.get('/reports', authenticateToken, authorizeRole('admin', 'super_admin', 
 });
 
 // REPORTS - UPDATE
-router.put('/reports/:id', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
+router.put('/reports/:id', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
     const { id } = req.params;
     const { status } = req.body;
     try {

@@ -39,7 +39,7 @@ export default function Sidebar() {
     const [aiStatus, setAiStatus] = useState(null);
 
     useEffect(() => {
-        if (!user || !token || isPhone) return;
+        if (!user || !token || isPhone || !['admin', 'super_admin'].includes(user.role)) return;
         let cancelled = false;
         const fetchStatus = async () => {
             try {
@@ -70,10 +70,10 @@ export default function Sidebar() {
         {
             title: 'ANA MENÜ',
             items: [
-                { path: '/', icon: <LayoutDashboard size={18} />, label: 'Genel Bakış', roles: ['admin', 'super_admin', 'moderator', 'staff', 'operator', 'affiliater'] },
+                { path: '/', icon: <LayoutDashboard size={18} />, label: 'Genel Bakış', roles: ['admin', 'super_admin', 'staff', 'operator', 'affiliater'] },
                 { path: '/chats', icon: <MessageSquare size={18} />, label: 'Sohbetler', roles: ['admin', 'super_admin', 'moderator', 'operator', 'staff'] },
                 { path: '/users', icon: <Users size={18} />, label: 'Kullanıcılar', roles: ['admin', 'super_admin'] },
-                { path: '/profiles', icon: <UserSquare2 size={18} />, label: 'Profiller', roles: ['admin', 'super_admin'] },
+                { path: '/profiles', icon: <UserSquare2 size={18} />, label: 'Profiller', roles: ['admin', 'super_admin', 'moderator'] },
             ]
         },
         {
@@ -89,8 +89,8 @@ export default function Sidebar() {
                 { path: '/staff-activity', icon: <TrendingUp size={18} />, label: 'Çalışma Takibi', roles: ['admin', 'super_admin'] },
                 { path: '/referrals', icon: <Users size={18} />, label: 'Referans Takibi', roles: ['admin', 'super_admin'] },
                 { path: '/operators', icon: <Shield size={18} />, label: 'Yetkililer', roles: ['admin', 'super_admin'] },
-                { path: '/quick-replies', icon: <MessageSquare size={18} />, label: 'Hızlı Cevaplar', roles: ['admin', 'super_admin', 'operator', 'staff'] },
-                { path: '/voice-messages', icon: <Mic size={18} />, label: 'Sesli Mesajlar', roles: ['admin', 'super_admin', 'operator', 'staff'] },
+                { path: '/quick-replies', icon: <MessageSquare size={18} />, label: 'Hızlı Cevaplar', roles: ['admin', 'super_admin', 'moderator', 'operator', 'staff'] },
+                { path: '/voice-messages', icon: <Mic size={18} />, label: 'Sesli Mesajlar', roles: ['admin', 'super_admin', 'moderator', 'operator', 'staff'] },
             ]
         },
         {
@@ -100,21 +100,21 @@ export default function Sidebar() {
                 { path: '/payments', icon: <CreditCard size={18} />, label: 'Ödemeler', roles: ['admin', 'super_admin'] },
                 { path: '/subscriptions', icon: <Crown size={18} />, label: 'Premium / Abonelikler', roles: ['admin', 'super_admin'] },
                 { path: '/withdrawals', icon: <Wallet size={18} />, label: 'Para Çekme', roles: ['admin', 'super_admin'] },
-                { path: '/gifts', icon: <Gift size={18} />, label: 'Hediyeler', roles: ['admin', 'super_admin'] },
-                { path: '/vip', icon: <Crown size={18} />, label: 'Coin Fiyatları', roles: ['admin', 'super_admin'] },
+                { path: '/gifts', icon: <Gift size={18} />, label: 'Hediyeler', roles: ['admin', 'super_admin', 'moderator'] },
+                { path: '/vip', icon: <Crown size={18} />, label: 'Coin Fiyatları', roles: ['admin', 'super_admin', 'moderator'] },
                 { path: '/analytics', icon: <BarChart2 size={18} />, label: 'Analiz / Gelir', roles: ['admin', 'super_admin'] },
-                { path: '/retention', icon: <Activity size={18} />, label: 'Retention / Elde Tutma', roles: ['admin', 'super_admin'] },
+                { path: '/retention', icon: <Activity size={18} />, label: 'Retention / Elde Tutma', roles: ['admin', 'super_admin', 'moderator'] },
             ]
         },
         {
             title: 'SİSTEM & YÖNETİM',
             items: [
-                { path: '/reports', icon: <ShieldCheck size={18} />, label: 'Destek / Raporlar', roles: ['admin', 'super_admin', 'moderator', 'staff'] },
-                { path: '/social', icon: <Video size={18} />, label: 'Keşfet Yönetimi', roles: ['admin', 'super_admin'] },
+                { path: '/reports', icon: <ShieldCheck size={18} />, label: 'Destek / Raporlar', roles: ['admin', 'super_admin', 'staff'] },
+                { path: '/social', icon: <Video size={18} />, label: 'Keşfet Yönetimi', roles: ['admin', 'super_admin', 'moderator'] },
                 { path: '/notifications', icon: <BellRing size={18} />, label: 'Bildirimler', roles: ['admin', 'super_admin'] },
                 { path: '/campaigns', icon: <Tag size={18} />, label: 'Kampanyalar', roles: ['admin', 'super_admin'] },
                 { path: '/fake-scheduler', icon: <Clock size={18} />, label: 'Otomatik Mesaj', roles: ['admin', 'super_admin'] },
-                { path: '/locked-photos', icon: <Lock size={18} />, label: 'Kilitli Foto Havuzu', roles: ['admin', 'super_admin'] },
+                { path: '/locked-photos', icon: <Lock size={18} />, label: 'Kilitli Foto Havuzu', roles: ['admin', 'super_admin', 'moderator'] },
                 { path: '/maintenance', icon: <Database size={18} />, label: 'Sistem Bakımı', roles: ['admin', 'super_admin'] },
                 { path: '/settings', icon: <Settings size={18} />, label: 'Ayarlar', roles: ['admin', 'super_admin'] },
             ]

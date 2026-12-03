@@ -2016,7 +2016,7 @@ app.get('/api/admin/fix-genders', authenticateToken, authorizeRole('admin', 'sup
     }
 });
 
-app.get('/api/admin/payments', authenticateToken, authorizeRole('admin', 'super_admin', 'operator', 'moderator', 'staff'), async (req, res) => {
+app.get('/api/admin/payments', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
     try {
         const query = `
             SELECT 
@@ -2049,7 +2049,7 @@ app.get('/api/offerings', async (req, res) => {
 });
 
 // ADMIN PACKAGE MANAGEMENT
-app.get('/api/admin/packages', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.get('/api/admin/packages', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     try {
         const result = await db.query('SELECT * FROM coin_packages ORDER BY price ASC');
         res.json(result.rows);
@@ -2058,7 +2058,7 @@ app.get('/api/admin/packages', authenticateToken, authorizeRole('admin', 'super_
     }
 });
 
-app.post('/api/admin/packages', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.post('/api/admin/packages', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     const { name, coins, price, revenuecat_id, is_active, is_popular, description } = req.body;
     try {
         const result = await db.query(
@@ -2071,7 +2071,7 @@ app.post('/api/admin/packages', authenticateToken, authorizeRole('admin', 'super
     }
 });
 
-app.put('/api/admin/packages/:id', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.put('/api/admin/packages/:id', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     const { id } = req.params;
     const { name, coins, price, revenuecat_id, is_active, is_popular, description } = req.body;
     try {
@@ -2093,7 +2093,7 @@ app.put('/api/admin/packages/:id', authenticateToken, authorizeRole('admin', 'su
     }
 });
 
-app.delete('/api/admin/packages/:id', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.delete('/api/admin/packages/:id', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     const { id } = req.params;
     try {
         // Soft delete or hard delete? Admin panel use hard delete usually for packages
@@ -2835,7 +2835,7 @@ app.get('/api/seed-data', async (req, res) => {
 });
 
 // GET ADMIN STATS (Comprehensive Executive Dashboard)
-app.get('/api/admin/stats', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
+app.get('/api/admin/stats', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
     try {
         const payload = await getDashboardOverviewStats(req);
         res.json(payload);
@@ -2846,7 +2846,7 @@ app.get('/api/admin/stats', authenticateToken, authorizeRole('admin', 'super_adm
 });
 
 // GET ADMIN STATS BY CUSTOM DATE RANGE (KPI Drill-Down & Date Picker)
-app.get('/api/admin/stats/range', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
+app.get('/api/admin/stats/range', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
     try {
         const payload = await getDashboardRangeStats(req);
         res.json(payload);
@@ -2857,7 +2857,7 @@ app.get('/api/admin/stats/range', authenticateToken, authorizeRole('admin', 'sup
 });
 
 // GET ADMIN ACTIVITIES
-app.get('/api/admin/activities', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
+app.get('/api/admin/activities', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
     try {
         const result = await db.query(`
             SELECT a.*, u.username as user_name, u.avatar_url as user_avatar 
@@ -2905,7 +2905,7 @@ app.get('/api/admin/staff', authenticateToken, authorizeRole('admin', 'super_adm
 });
 
 // COIN PACKAGES API
-app.get('/api/admin/packages', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.get('/api/admin/packages', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     try {
         const result = await db.query('SELECT * FROM coin_packages ORDER BY price ASC');
         res.json(result.rows);
@@ -2914,7 +2914,7 @@ app.get('/api/admin/packages', authenticateToken, authorizeRole('admin', 'super_
     }
 });
 
-app.post('/api/admin/packages', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.post('/api/admin/packages', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     const { name, coins, price, is_popular, revenuecat_id, description, is_active } = req.body;
     try {
         const result = await db.query(
@@ -2927,7 +2927,7 @@ app.post('/api/admin/packages', authenticateToken, authorizeRole('admin', 'super
     }
 });
 
-app.put('/api/admin/packages/:id', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.put('/api/admin/packages/:id', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     const { id } = req.params;
     const { name, coins, price, is_popular, revenuecat_id, description, is_active } = req.body;
     try {
@@ -2942,7 +2942,7 @@ app.put('/api/admin/packages/:id', authenticateToken, authorizeRole('admin', 'su
     }
 });
 
-app.delete('/api/admin/packages/:id', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.delete('/api/admin/packages/:id', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     const { id } = req.params;
     try {
         await db.query('DELETE FROM coin_packages WHERE id = $1', [id]);
@@ -2953,7 +2953,7 @@ app.delete('/api/admin/packages/:id', authenticateToken, authorizeRole('admin', 
 });
 
 // GIFTS API
-app.get('/api/admin/gifts', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.get('/api/admin/gifts', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     try {
         const result = await db.query('SELECT * FROM gifts ORDER BY cost ASC');
         res.json(result.rows);
@@ -2962,7 +2962,7 @@ app.get('/api/admin/gifts', authenticateToken, authorizeRole('admin', 'super_adm
     }
 });
 
-app.post('/api/admin/gifts', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.post('/api/admin/gifts', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     const { name, cost, icon_url } = req.body;
     try {
         const result = await db.query(
@@ -2975,7 +2975,7 @@ app.post('/api/admin/gifts', authenticateToken, authorizeRole('admin', 'super_ad
     }
 });
 
-app.put('/api/admin/gifts/:id', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.put('/api/admin/gifts/:id', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     const { id } = req.params;
     const { name, cost, icon_url } = req.body;
     try {
@@ -2990,7 +2990,7 @@ app.put('/api/admin/gifts/:id', authenticateToken, authorizeRole('admin', 'super
     }
 });
 
-app.delete('/api/admin/gifts/:id', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.delete('/api/admin/gifts/:id', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     const { id } = req.params;
     try {
         await db.query('DELETE FROM gifts WHERE id = $1', [id]);
@@ -3001,7 +3001,7 @@ app.delete('/api/admin/gifts/:id', authenticateToken, authorizeRole('admin', 'su
 });
 
 // REPORTS API
-app.get('/api/admin/reports', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
+app.get('/api/admin/reports', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
     try {
         const result = await db.query(`
             SELECT r.*, u1.username as reporter_name, u2.username as reported_name
@@ -3016,7 +3016,7 @@ app.get('/api/admin/reports', authenticateToken, authorizeRole('admin', 'super_a
     }
 });
 
-app.put('/api/admin/reports/:id', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
+app.put('/api/admin/reports/:id', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
     const { id } = req.params;
     const { status } = req.body;
     try {
@@ -3031,7 +3031,7 @@ app.put('/api/admin/reports/:id', authenticateToken, authorizeRole('admin', 'sup
 });
 
 // QUICK REPLIES API
-app.get('/api/admin/quick-replies', authenticateToken, authorizeRole('admin', 'super_admin', 'operator'), async (req, res) => {
+app.get('/api/admin/quick-replies', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator', 'operator'), async (req, res) => {
     try {
         const result = await db.query('SELECT * FROM quick_replies ORDER BY created_at DESC');
         res.json(result.rows);
@@ -3040,7 +3040,7 @@ app.get('/api/admin/quick-replies', authenticateToken, authorizeRole('admin', 's
     }
 });
 
-app.post('/api/admin/quick-replies', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.post('/api/admin/quick-replies', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     const { title, content } = req.body;
     try {
         const result = await db.query(
@@ -3053,7 +3053,7 @@ app.post('/api/admin/quick-replies', authenticateToken, authorizeRole('admin', '
     }
 });
 
-app.put('/api/admin/quick-replies/:id', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.put('/api/admin/quick-replies/:id', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     const { id } = req.params;
     const { title, content } = req.body;
     try {
@@ -3068,7 +3068,7 @@ app.put('/api/admin/quick-replies/:id', authenticateToken, authorizeRole('admin'
     }
 });
 
-app.delete('/api/admin/quick-replies/:id', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.delete('/api/admin/quick-replies/:id', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     const { id } = req.params;
     try {
         await db.query('DELETE FROM quick_replies WHERE id = $1', [id]);
@@ -3079,7 +3079,7 @@ app.delete('/api/admin/quick-replies/:id', authenticateToken, authorizeRole('adm
 });
 
 // VOICE MESSAGES API
-app.get('/api/admin/voice-messages', authenticateToken, authorizeRole('admin', 'super_admin', 'operator'), async (req, res) => {
+app.get('/api/admin/voice-messages', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator', 'operator'), async (req, res) => {
     try {
         const result = await db.query('SELECT * FROM voice_messages ORDER BY created_at DESC');
         res.json(result.rows);
@@ -3088,7 +3088,7 @@ app.get('/api/admin/voice-messages', authenticateToken, authorizeRole('admin', '
     }
 });
 
-app.post('/api/admin/voice-messages', authenticateToken, authorizeRole('admin', 'super_admin'), upload.single('audio'), async (req, res) => {
+app.post('/api/admin/voice-messages', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), upload.single('audio'), async (req, res) => {
     try {
         const { title } = req.body;
         if (!req.file) return res.status(400).json({ error: 'Ses dosyası eksik.' });
@@ -3116,7 +3116,7 @@ app.post('/api/admin/voice-messages', authenticateToken, authorizeRole('admin', 
     }
 });
 
-app.delete('/api/admin/voice-messages/:id', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.delete('/api/admin/voice-messages/:id', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     const { id } = req.params;
     try {
         await db.query('DELETE FROM voice_messages WHERE id = $1', [id]);
@@ -3417,7 +3417,7 @@ app.put('/api/admin/users/:id/role', authenticateToken, authorizeRole('admin', '
 // --- OPERATOR MANAGEMENT (Admin Panel) ---
 
 // CREATE OPERATOR
-app.post('/api/operators', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.post('/api/operators', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     const { name, gender, bio, avatar_url, photos, age, category, job, relationship, zodiac, vip_level, interests, city } = req.body;
 
     try {
@@ -3468,7 +3468,7 @@ app.post('/api/operators', authenticateToken, authorizeRole('admin', 'super_admi
 });
 
 // UPDATE OPERATOR
-app.put('/api/operators/:id', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.put('/api/operators/:id', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     const { id } = req.params; // Expecting user_id
     const { name, gender, bio, avatar_url, photos, age, category, job, relationship, zodiac, vip_level, interests, city } = req.body;
 
@@ -3520,7 +3520,7 @@ app.put('/api/operators/:id', authenticateToken, authorizeRole('admin', 'super_a
 });
 
 // DELETE OPERATOR (Soft Delete)
-app.delete('/api/operators/:id', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.delete('/api/operators/:id', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     const { id } = req.params; // Use user_id
     try {
         console.log(`[ADMIN] Hard deleting operator profile for ${id}`);
@@ -3533,7 +3533,7 @@ app.delete('/api/operators/:id', authenticateToken, authorizeRole('admin', 'supe
 });
 
 // ASSIGN PROFILE TO PERSONNEL (Zimmetleme)
-app.post('/api/admin/operators/:id/assign', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.post('/api/admin/operators/:id/assign', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     const { id } = req.params; // Profile ID (female profile)
     const { personnelId } = req.body; // Human ID (Hamza's staff)
 

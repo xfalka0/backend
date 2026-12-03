@@ -517,7 +517,7 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
         r => /taraflarındayım|merkezdeyim|buralıyım|ben de .*?(?:dayım|deyim|l[ıiuü]y[ıiuü]m)/i.test(r)
     );
     const avoidDuplicateLine = userBlockedList.length > 0
-        ? `\nYASAKLI TEKRARLAR (Bu kullanıcıya daha önce başka profilden veya bu sohbette gitti, aynısını veya çok benzerini KESİNLİKLE yazma): ${userBlockedList.slice(-8).map(r => `"${r}"`).join(', ')}`
+        ? `\nYASAKLI TEKRARLAR (Bu kullanıcıya bu sohbette veya başka profilden zaten yazıldı; aynısını, 1-2 harf değişmiş halini veya aynı soruyu KESİNLİKLE tekrar yazma): ${userBlockedList.slice(-10).map(r => `"${r}"`).join(', ')}`
         : '';
 
     const contextRule = (hasPriorOperatorMsg || !isPureGreeting)
@@ -590,7 +590,7 @@ YAZIM:
             contents,
             temperature: 0.80,
             maxOutputTokens: 100,
-            timeoutMs: 4500
+            timeoutMs: 7000
         });
 
         if (!ok) {
@@ -739,7 +739,7 @@ YAZIM:
                     contents,
                     temperature: 0.95,
                     maxOutputTokens: 100,
-                    timeoutMs: 4500
+                    timeoutMs: 6000
                 });
                 const retryCleaned = cleanAiResponse(retryRes?.rawText || '');
                 if (retryCleaned && retryCleaned.length >= 4 && !hasDuplicateAiReply(targetUser?.id, retryCleaned, userBlockedSet)) {
@@ -1217,13 +1217,71 @@ function getUserRecentAiReplies(userId) {
     return recentRepliesByUser.get(String(userId)) || [];
 }
 
+function normalizeSimilarityText(text) {
+    return String(text || '')
+        .toLowerCase()
+        .replace(/\p{Extended_Pictographic}/gu, '')
+        .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+        .replace(/(.)\1{2,}/g, '$1$1')
+        .replace(/\bnerden\b/g, 'nereden')
+        .replace(/\bmrb\b/g, 'merhaba')
+        .replace(/\bslm\b/g, 'selam')
+        .replace(/\bnapiyo\w*/g, 'ne yapıyosun')
+        .replace(/\bnapıyo\w*/g, 'ne yapıyosun')
+        .replace(/\b(\p{L}+?)yo\b/gu, '$1yor')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function isNearDuplicateReply(candidateText, existingText) {
+    const a = normalizeSimilarityText(candidateText);
+    const b = normalizeSimilarityText(existingText);
+    if (!a || !b) return false;
+    if (a === b) return true;
+
+    const wordsA = a.split(' ').filter(w => w.length >= 2);
+    const wordsB = b.split(' ').filter(w => w.length >= 2);
+    if (wordsA.length >= 3 && wordsB.length >= 3) {
+        const setA = new Set(wordsA);
+        const setB = new Set(wordsB);
+        let shared = 0;
+        for (const w of setA) {
+            if (setB.has(w)) shared++;
+        }
+        const unionSize = new Set([...setA, ...setB]).size;
+        const minSize = Math.min(setA.size, setB.size);
+        if ((unionSize > 0 && (shared / unionSize) >= 0.65) || (minSize > 0 && (shared / minSize) >= 0.80)) {
+            return true;
+        }
+    }
+
+    if (a.length >= 12 && b.length >= 12) {
+        const gramsA = new Set();
+        const gramsB = new Set();
+        for (let i = 0; i <= a.length - 3; i++) gramsA.add(a.slice(i, i + 3));
+        for (let i = 0; i <= b.length - 3; i++) gramsB.add(b.slice(i, i + 3));
+        let overlap = 0;
+        for (const g of gramsA) {
+            if (gramsB.has(g)) overlap++;
+        }
+        const dice = (2 * overlap) / (gramsA.size + gramsB.size);
+        if (dice >= 0.78) return true;
+    }
+
+    return false;
+}
+
 function hasDuplicateAiReply(userId, reply, extraBlockedSet = null) {
     if (!reply) return false;
     const cleaned = cleanAiResponse(reply) || reply;
-    if (RECENT_AI_REPLIES.includes(cleaned)) return true;
-    if (extraBlockedSet && extraBlockedSet.has(cleaned)) return true;
+    if (RECENT_AI_REPLIES.some(existing => isNearDuplicateReply(cleaned, existing))) return true;
+    if (extraBlockedSet) {
+        for (const blocked of extraBlockedSet) {
+            if (isNearDuplicateReply(cleaned, blocked)) return true;
+        }
+    }
     const userList = getUserRecentAiReplies(userId);
-    return userList.includes(cleaned);
+    return userList.some(existing => isNearDuplicateReply(cleaned, existing));
 }
 
 function rememberAiReply(text, userId = null) {
@@ -1236,7 +1294,6 @@ function rememberAiReply(text, userId = null) {
         const key = String(userId);
         const list = recentRepliesByUser.get(key) || [];
         list.push(cleaned);
-        list.push(text);
         if (list.length > 20) list.shift();
         recentRepliesByUser.set(key, list);
         if (recentRepliesByUser.size > 500) {

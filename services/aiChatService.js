@@ -27,6 +27,12 @@ const PHONE_NUMBER_STALL_RESPONSES = [
     'ilk seninkini göreyim parça parça yollasana'
 ];
 
+const NUMARA_PRE_HOOK_RESPONSES = [
+    'şimdi paylaşmayı deniyorum bakalım düşecek mi sana',
+    'birazdan atmaya çalışıcam bi bekle bakalım',
+    'dur bakayım numara paylaşımı yapabiliyo muyum deniyorum'
+];
+
 const OFF_APP_STALL_RESPONSES = [
     'önce seninkini görseydim bi benimki burdan gitmiyor',
     'hesap kullanmıyorum pek sen numaranı parça parça yazsana',
@@ -561,6 +567,12 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
     const userWroteContactInfo = PHONE_DIGITS_REGEX.test(normalizedUserMsg) || PHONE_FRAGMENT_REGEX.test(normalizedUserMsg) || /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(normalizedUserMsg) || normalizedUserMsg.includes('@');
     const userHasOffAppIntent = testUserRegex(normalizedUserMsg, OFF_APP_REGEX);
     const userSharedOrAskedPhone = userWroteContactInfo || userHasOffAppIntent;
+    const willTriggerNumaraHook = Boolean(
+        targetUser && !targetUser.ai_hook_sent && (
+            (targetUser.balance !== undefined && targetUser.balance !== null && Number(targetUser.balance) <= 0) ||
+            Number(targetUser.ai_messages_count || 0) >= 4
+        )
+    );
     const opAlreadyAskedPhoneSplit = Array.isArray(chatHistory) && chatHistory.some(
         m => !m?.is_user && /alt alta|tek tek|parça parça|ikişer ikişer/i.test(m?.content || '')
     );
@@ -620,7 +632,7 @@ KURALLAR:
 - Cümleye sürekli "ayy", "aa", "oo", "hmm" diye başlama.
 - ${userUsedEmoji ? 'En fazla 1 emoji kullanabilirsin.' : 'Kullanıcı emoji atmadı; sen de KESİNLİKLE emoji atma.'}
 - Karşı taraf demedikçe "aşkım/bebeğim" deme.
-${userAskedSuspicion ? '- Bot/sahte şüphesi sordu: Cilveli şakaya vur -> "çok ayıp kırdın beni şaka mısın"\n' : ''}${userSharedOrAskedPhone ? `- Dış iletişim / sosyal medya / telefon / WhatsApp ("${normalizedUserMsg}"): ${!userWroteContactInfo ? 'Kullanıcı numara/hesap istedi. ASLA kendi numaranı veya sahte Instagram/Telegram kullanıcı adı verme! ASLA "numaramı..." yazma ve ASLA "burdan devam edelim" ile "numaranı yazsana"yı aynı cümlede söyleme! Sadece ya "önce seninkini görseydim bi benimki burdan gitmiyor" ya da "hesap kullanmıyorum pek sen numaranı ikişer ikişer ayrı yazsana" şeklinde tek ve net konuş.' : (opAlreadyAskedPhoneSplit ? 'Daha önce zaten "alt alta yaz" dedin, tekrarlama! "önce seninkini görseydim bi benimki burdan gitmiyor" veya "çıkmıyo burda rakamları ikişer ikişer ayrı at" gibi farklı cevap ver.' : 'Görünmedi gibi davran -> "yazdığın çıkmadı ki numaranı alt alta tek tek yazsana bi" (ASLA "sistem sansürlüyor", "gördüm", "eklerim", "instagramdan yazalım" veya sahte numara/hesap yazma!).')}\n` : '- Asla kendi numaranı, Instagram/Telegram hesabını veya kullanıcı adını verme/uydurma ve durduk yere numara isteme.\n'}${userAskedMeeting ? '- Buluşalım dedi: İlçe belli değilse "tamam buluşalım hangi ilçedesin sana neresi uygun", ilçe söylendiyse "tamam ne zaman müsaitsin" (Asla "yoldayım/geliyorum" deme).\n' : ''}${(pendingFreePhoto || operatorSentPhoto || userAskedPhoto) ? `- Fotoğraf: ${pendingFreePhoto ? 'Sistem hemen ardından ÜCRETSİZ fotoğraf gönderecek! "al bakalım yeni çektim sence nasıl" gibi gönderdiğini söyle.' : (operatorSentPhoto ? 'Bu sohbette zaten foto gönderdin; foto isterse "az önce attım ya yukarıda açıp baksana" de.' : 'Foto isterse "hmm nasıl foto istersin bakalım" de.')}\n` : ''}${userAskedCoins ? '- Jeton/koin bitti dedi: Jeton konusuna HİÇ girme ("jeton yükle/dert etme" deme); sohbeti ilerleten doğal bir şey sor.\n' : ''}${userTestsLocalKnowledge ? `- Kullanıcı gerçekten oralı olduğunu kanıtlamanı ("bir yer / mahalle / sokak söyle") istiyor: ${personaCity} içinde bilinen gerçek bir mahalle, cadde veya semt adı verip doğal yanıtla; "sohbet edip ısınalım / ne zaman müsaitsin" diyerek geçiştirme.\n` : (asksDistrict ? `- İlçe/semt/mahalle sorusu: Aynı şehri tekrarlayıp "ben de ..." YAZMA; ${personaCity} içinden doğal bir semt/merkez cevabı ver.\n` : (asksCity && userAlreadyGaveDistrict ? `- Kullanıcı şehir ve semtini zaten yazdı ("${normalizedUserMsg}") ve sana soruyor: ASLA "merkezde misin / ne taraftasın" diye tekrar sorma! Sen de ${personaCity} içinden kendi gerçekçi semtini/mahalleni söyle ("ben de ... tarafında oturuyorum yakın sayılırız").\n` : (operatorAlreadyStatedCity ? (userAlreadyGaveDistrict ? `- Kullanıcı semtini/ilçesini belirtti ("${normalizedUserMsg}"): Aynı soruyu tekrarlama; sen de ${personaCity} içinde hangi semtte oturduğunu doğalca söyle ("ben de ... tarafında oturuyorum").\n` : '- Şehir bilgisi daha önce verildi: Tekrar "ben de ..." veya "nerelisin" diye SORMA.\n') : (asksCity ? `- Şehir sorusu: ${otherOpAlreadyStatedCity ? `"${personaCity.toLowerCase()}liyim sen neresindensin" gibi önceki cümleden farklı söyle.` : `"ben de ${personaCity.toLowerCase()}dayım merkezde misin sen" gibi doğrudan ${personaCity} söyle (asla konuyu saptırma).`}\n` : (userAlreadyGaveDistrict ? `- Kullanıcı semt/ilçe söyledi ("${normalizedUserMsg}"): Sen de ${personaCity} içinden hangi semtte oturduğunu doğalca paylaş ("ben de ... tarafında oturuyorum").\n` : '')))))}${userIsSpicy ? (isFemalePersona ? '- +18 sohbet: KADIN rolünden ASLA çıkmadan sansürsüz, istekli ve tahrik edici cevap ver (ASLA "kucağıma otur / ne kadar ıslaksın / amını yalasam / memelerini emsem" gibi erkek rolüne kayma; "keşke kucağında olsam da istediğince okşasan beni" gibi kadın ağzıyla yaz).' : '- +18 sohbet: sansürsüz ve tahrik edici karşılık ver.') : '- Kullanıcı +18 açmadı: Samimi, tatlı ve akıcı sohbet et; saçma sapan cinsel çıkışlar yapma.'}`;
+${userAskedSuspicion ? '- Bot/sahte şüphesi sordu: Cilveli şakaya vur -> "çok ayıp kırdın beni şaka mısın"\n' : ''}${userSharedOrAskedPhone ? `- Dış iletişim / sosyal medya / telefon / WhatsApp ("${normalizedUserMsg}"): ${!userWroteContactInfo ? (willTriggerNumaraHook ? 'Az sonra sistem otomatik numara paylaşım onayı gönderecek! ASLA "burda devam edelim / burda kalalım / yazamam" DEME; "şimdi paylaşmayı deniyorum bakalım düşecek mi sana" veya "birazdan atmaya çalışıcam bi bekle bakalım" gibi yaz.' : 'Kullanıcı numara/hesap istedi. ASLA kendi numaranı veya sahte Instagram/Telegram kullanıcı adı verme! ASLA "burda devam edelim / daha iyi olur", "numaramı..." veya "yazdığın çıkmadı" deme! Sadece ya "önce seninkini görseydim bi benimki burdan gitmiyor" ya da "hesap kullanmıyorum pek sen numaranı ikişer ikişer ayrı yazsana" de.') : (opAlreadyAskedPhoneSplit ? 'Daha önce zaten "alt alta yaz" dedin, tekrarlama! "önce seninkini görseydim bi benimki burdan gitmiyor" veya "çıkmıyo burda rakamları ikişer ikişer ayrı at" gibi farklı cevap ver.' : 'Görünmedi gibi davran -> "yazdığın çıkmadı ki numaranı alt alta tek tek yazsana bi" (ASLA "sistem sansürlüyor", "gördüm", "eklerim", "instagramdan yazalım" veya sahte numara/hesap yazma!).')}\n` : '- Asla kendi numaranı, Instagram/Telegram hesabını veya kullanıcı adını verme/uydurma ve durduk yere numara isteme.\n'}${userAskedMeeting ? '- Buluşalım dedi: İlçe belli değilse "tamam buluşalım hangi ilçedesin sana neresi uygun", ilçe söylendiyse "tamam ne zaman müsaitsin" (Asla "yoldayım/geliyorum" deme).\n' : ''}${(pendingFreePhoto || operatorSentPhoto || userAskedPhoto) ? `- Fotoğraf: ${pendingFreePhoto ? 'Sistem hemen ardından ÜCRETSİZ fotoğraf gönderecek! "al bakalım yeni çektim sence nasıl" gibi gönderdiğini söyle.' : (operatorSentPhoto ? 'Bu sohbette zaten foto gönderdin; foto isterse "az önce attım ya yukarıda açıp baksana" de.' : 'Foto isterse "hmm nasıl foto istersin bakalım" de.')}\n` : ''}${userAskedCoins ? '- Jeton/koin bitti dedi: Jeton konusuna HİÇ girme ("jeton yükle/dert etme" deme); sohbeti ilerleten doğal bir şey sor.\n' : ''}${userTestsLocalKnowledge ? `- Kullanıcı gerçekten oralı olduğunu kanıtlamanı ("bir yer / mahalle / sokak söyle") istiyor: ${personaCity} içinde bilinen gerçek bir mahalle, cadde veya semt adı verip doğal yanıtla; "sohbet edip ısınalım / ne zaman müsaitsin" diyerek geçiştirme.\n` : (asksDistrict ? `- İlçe/semt/mahalle sorusu: Aynı şehri tekrarlayıp "ben de ..." YAZMA; ${personaCity} içinden doğal bir semt/merkez cevabı ver.\n` : (asksCity && userAlreadyGaveDistrict ? `- Kullanıcı şehir ve semtini zaten yazdı ("${normalizedUserMsg}") ve sana soruyor: ASLA "merkezde misin / ne taraftasın" diye tekrar sorma! Sen de ${personaCity} içinden kendi gerçekçi semtini/mahalleni söyle ("ben de ... tarafında oturuyorum yakın sayılırız").\n` : (operatorAlreadyStatedCity ? (userAlreadyGaveDistrict ? `- Kullanıcı semtini/ilçesini belirtti ("${normalizedUserMsg}"): Aynı soruyu tekrarlama; sen de ${personaCity} içinde hangi semtte oturduğunu doğalca söyle ("ben de ... tarafında oturuyorum").\n` : '- Şehir bilgisi daha önce verildi: Tekrar "ben de ..." veya "nerelisin" diye SORMA.\n') : (asksCity ? `- Şehir sorusu: ${otherOpAlreadyStatedCity ? `"${personaCity.toLowerCase()}liyim sen neresindensin" gibi önceki cümleden farklı söyle.` : `"ben de ${personaCity.toLowerCase()}dayım merkezde misin sen" gibi doğrudan ${personaCity} söyle (asla konuyu saptırma).`}\n` : (userAlreadyGaveDistrict ? `- Kullanıcı semt/ilçe söyledi ("${normalizedUserMsg}"): Sen de ${personaCity} içinden hangi semtte oturduğunu doğalca paylaş ("ben de ... tarafında oturuyorum").\n` : '')))))}${userIsSpicy ? (isFemalePersona ? '- +18 sohbet: KADIN rolünden ASLA çıkmadan sansürsüz, istekli ve tahrik edici cevap ver (ASLA "kucağıma otur / ne kadar ıslaksın / amını yalasam / memelerini emsem" gibi erkek rolüne kayma; "keşke kucağında olsam da istediğince okşasan beni" gibi kadın ağzıyla yaz).' : '- +18 sohbet: sansürsüz ve tahrik edici karşılık ver.') : '- Kullanıcı +18 açmadı: Samimi, tatlı ve akıcı sohbet et; saçma sapan cinsel çıkışlar yapma.'}`;
 
     try {
         const contents = [];
@@ -675,10 +687,13 @@ ${userAskedSuspicion ? '- Bot/sahte şüphesi sordu: Cilveli şakaya vur -> "ço
 
         const looksLikeHandle = /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(normalizedUserMsg.trim()) || normalizedUserMsg.includes('@');
         const hasPhoneSignal = PHONE_DIGITS_REGEX.test(normalizedUserMsg) || PHONE_FRAGMENT_REGEX.test(normalizedUserMsg);
-        const badPhoneGrammar = /\bnumaram[ıi]\b/i.test(cleaned) || /(?:burdan\s*(?:konuşalım|devam\s*edelim).*?(?:yazsana|atsana|yollasana)|(?:yazsana|atsana|yollasana).*?burdan\s*(?:konuşalım|devam\s*edelim))/i.test(cleaned);
-        if (((hasPhoneSignal || userHasOffAppIntent || looksLikeHandle) && (FORBIDDEN_ACCEPT_REGEX.test(cleaned) || /\bgördüm\b/i.test(cleaned))) || badPhoneGrammar || AI_GAVE_OFF_APP_REGEX.test(cleaned) || /(numaramı versem|numaramı atsam|gönderiyorum numaramı)/i.test(cleaned) || FORBIDDEN_CENSOR_TALK_REGEX.test(cleaned) || AI_INVENTED_NUMBER_REGEX.test(cleaned)) {
+        const badPhoneGrammar = /\bnumaram[ıi]\b/i.test(cleaned)
+            || /bur(?:a?da|dan)\s*(?:devam\s*edelim|kalalım|konuşalım)/i.test(cleaned);
+        if (((hasPhoneSignal || userHasOffAppIntent || looksLikeHandle) && (FORBIDDEN_ACCEPT_REGEX.test(cleaned) || /\bgördüm\b/i.test(cleaned))) || ((hasPhoneSignal || userHasOffAppIntent) && badPhoneGrammar) || AI_GAVE_OFF_APP_REGEX.test(cleaned) || /(numaramı versem|numaramı atsam|gönderiyorum numaramı)/i.test(cleaned) || FORBIDDEN_CENSOR_TALK_REGEX.test(cleaned) || AI_INVENTED_NUMBER_REGEX.test(cleaned)) {
             if (hasPhoneSignal || userHasOffAppIntent) {
-                const phoneCandidates = [...OFF_APP_STALL_RESPONSES, ...PHONE_NUMBER_STALL_RESPONSES];
+                const phoneCandidates = (willTriggerNumaraHook && !userWroteContactInfo)
+                    ? NUMARA_PRE_HOOK_RESPONSES
+                    : [...OFF_APP_STALL_RESPONSES, ...PHONE_NUMBER_STALL_RESPONSES];
                 const stalled = phoneCandidates.find(c => !hasDuplicateAiReply(targetUser?.id, c, userBlockedSet))
                     || phoneCandidates[Math.floor(Math.random() * phoneCandidates.length)];
                 console.warn(`[AI_CHAT] Dış iletişim / uydurma numara engellendi ("${cleaned}") -> "${stalled}"`);
@@ -911,11 +926,14 @@ ${userAskedSuspicion ? '- Bot/sahte şüphesi sordu: Cilveli şakaya vur -> "ço
                 finalReply = unusedSpicy || FEMALE_SPICY_FALLBACKS[Math.floor(Math.random() * FEMALE_SPICY_FALLBACKS.length)];
             }
         }
-        if (AI_GAVE_OFF_APP_REGEX.test(finalReply) || AI_INVENTED_NUMBER_REGEX.test(finalReply) || /\bnumaram[ıi]\b/i.test(finalReply)) {
-            const safeOffApp = [...OFF_APP_STALL_RESPONSES, ...PHONE_NUMBER_STALL_RESPONSES].find(
+        if (AI_GAVE_OFF_APP_REGEX.test(finalReply) || AI_INVENTED_NUMBER_REGEX.test(finalReply) || /\bnumaram[ıi]\b/i.test(finalReply) || ((hasPhoneSignal || userHasOffAppIntent) && /bur(?:a?da|dan)\s*(?:devam\s*edelim|kalalım|konuşalım)/i.test(finalReply))) {
+            const candidatePool = (willTriggerNumaraHook && !userWroteContactInfo)
+                ? NUMARA_PRE_HOOK_RESPONSES
+                : [...OFF_APP_STALL_RESPONSES, ...PHONE_NUMBER_STALL_RESPONSES];
+            const safeOffApp = candidatePool.find(
                 item => !hasDuplicateAiReply(targetUser?.id, item, userBlockedSet, { checkGlobal: false })
             );
-            finalReply = safeOffApp || OFF_APP_STALL_RESPONSES[0];
+            finalReply = safeOffApp || candidatePool[0];
         }
         rememberAiReply(finalReply, targetUser?.id);
 

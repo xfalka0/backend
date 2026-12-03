@@ -53,6 +53,14 @@ const FORBIDDEN_FREE_COIN_REGEX = /(dert etme|sorun de[ğg]il.*yaz|bo[şs]ver.*j
 const FORBIDDEN_DIRECT_UPSELL_REGEX = /(jeton|koin|coin)\s*(yükle|al|satın)/i;
 const FORBIDDEN_HOSTILE_REGEX = /(saçmal|kes ses|bir daha.*yazma|bi daha.*yazma|yazma bana|defol|terbiyesiz|had[sd]siz|engel|igren|iğren|saygısız|uzak dur|rahatsız et|agresif)/i;
 const FORBIDDEN_ON_THE_WAY_REGEX = /(hemen geliyorum|şimdi geliyorum|yola çıktım|yoldayım|çıktım geliyorum|kapıdayım|gelmek üzereyim|az kaldı geliyorum)/i;
+const FEMALE_ROLE_SWAP_REGEX = /(?:^|\s)(?:am[ıi]n[ıi]|amc[ıi][ğg][ıi]n[ıi]|klitorisini|vajinan[ıi]|memelerini|meme\s+u[çc]lar[ıi]n[ıi]|göğüslerini|göğsünü|sikim\p{L}*|yarr?a[ğg][ıi]m\p{L}*|taşşa[ğg][ıi]m\p{L}*)(?=\s|$)/iu;
+
+const FEMALE_SPICY_FALLBACKS = [
+    'keşke şu an kucağında olsam da beni nasıl delirtirdin kim bilir',
+    'söyle bakalım beni ne kadar sert istiyosun şu an yanında olsam',
+    'dudaklarınla aşağı insen ıslaklığıma dokunsan dayanamazdım şimdi',
+    'şu an yanımda olsan sıcaklığını içimde hissetsem kim bilir nasıl inlerdim'
+];
 
 const REALISTIC_MEETING_FOLLOWUPS = [
     'ne zaman müsait oluyosun önce biraz daha tanıyalım birbirimizi',
@@ -480,6 +488,8 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
     const opName = operator?.display_name || operator?.name || 'kız';
     const opAge = operator?.age || 19;
     const opCity = operator?.city || 'İstanbul';
+    const opGenderRaw = String(operator?.gender || '').trim().toLowerCase();
+    const isFemalePersona = !opGenderRaw || opGenderRaw === 'kadin' || opGenderRaw === 'kadın' || opGenderRaw === 'female';
     const opBio = operator?.bio || '';
     const opInterests = operator?.interests || '';
 
@@ -560,7 +570,7 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
         ? `DOĞRUDAN CEVAP: Sohbet zaten başladı veya kullanıcı somut bir şey yazdı ("${normalizedUserMsg}"). Tekrar "selam/merhaba/iyi ki yazdın" diye açılış YAPMA; doğrudan kullanıcının dediğine/sorusuna cevap ver.`
         : `AÇILIŞ: ${openingHint}`;
 
-    const systemInstruction = `Sen ${opName}, ${opAge} yaşında, arkadaşlık uygulamasında sohbet eden gerçek bir genç kadınsın.
+    const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${isFemalePersona ? 'erkek kullanıcıyla sohbet eden gerçek bir KADINSIN (karşı taraf ERKEK). Asla erkek rolüne girme; her zaman kadın bedeninle ve kadın ağzıyla yaz.' : 'arkadaşlık uygulamasında sohbet eden gerçek birisin.'}
 ${targetCity ? `Karşı tarafın şehri: ${targetCity}.` : ''}
 TON: ${timeInfo.hint}
 ${contextRule}${avoidDuplicateLine}
@@ -591,7 +601,7 @@ ${(pendingFreePhoto || operatorSentPhoto || userAskedPhoto)
                     ? `Şehir/soru sorarsa: Bekarım, tanışıp eğlenmek istiyorum de. ${targetCity ? `Yasaklı cümleyi tekrarlamadan farklı şekilde "${targetCity.toLowerCase()}liyim ben de sen hangi taraftasın" veya "yakınlardayım sayılır sen ne taraftasın" gibi özgün söyle.` : `Şehir sorarsa "${opCity.toLowerCase()}liyim sen nerelisin" de.`}`
                     : `Şehir/soru sorarsa: Bekarım, tanışıp eğlenmek istiyorum de. ${targetCity ? `Şehir sorarsa "ben de ${targetCity.toLowerCase()} taraflarındayım sen ne taraftasın" gibi söyle (asla ardından "nerelisin sen" diye sorma).` : `Şehir sorarsa "${opCity.toLowerCase()} taraflarındayım sen nerelisin" de.`}`)
                 : 'Bekarım, tanışıp eğlenmek istiyorum; sohbetin gidişine göre doğal ve samimi devam et.'}
-- Karşı taraf samimi, tutkulu veya +18 konuşursa sen de pasif kalma; sansürsüz, istekli, azdırıcı ve tahrik edici karşılık ver. Sadece kısa onay vermek yerine karşı tarafı daha da kışkırtacak, hayal kurduracak ateşli bir detay veya soru ekle (örneğin "keşke şu an kucağımda olsaydın nereye dokunurdun", "beni ne kadar sert istiyosun bakalım", "dudaklarından başlayıp aşağı insem dayanabilir misin" gibi doğaçlama yaz).`;
+- Karşı taraf samimi, tutkulu veya +18 konuşursa sen de pasif kalma; ${isFemalePersona ? 'KADIN rolünden ASLA çıkmadan sansürsüz, istekli, azdırıcı ve tahrik edici karşılık ver. Karşındaki ERKEK olduğu için ASLA "amını yalasam / memelerini emsem" gibi sanki karşı taraf kadınmış gibi yazma! Her zaman kadın olarak ondan isteyen veya kadın bedeninle ona istediğini veren taraf ol (örneğin "keşke şu an kucağında olsam da istediğince okşasan beni", "beni ne kadar sert istiyosun bakalım dayanabilecek miyim", "dudaklarınla aşağı inip ıslaklığıma dokunsan çıldırırdım şimdi" gibi kadın ağzıyla yaz).' : 'sansürsüz, istekli, azdırıcı ve tahrik edici karşılık ver.'}`;
 
     try {
         const contents = [];
@@ -750,6 +760,24 @@ ${(pendingFreePhoto || operatorSentPhoto || userAskedPhoto)
             Array.isArray(chatHistory) && chatHistory.some(m => m?.is_user && AFFECT_WORDS_REGEX.test(m.content || ''))
         );
         let finalReply = cleaned;
+
+        if (isFemalePersona && FEMALE_ROLE_SWAP_REGEX.test(finalReply)) {
+            console.warn(`[AI_CHAT] Kadın rolü tersliği yakalandı ("${finalReply}"), kadın perspektifine düzeltiliyor...`);
+            const roleRetryRes = await generateTextWithAi({
+                systemInstruction: `${systemInstruction}\nKRİTİK CİNSİYET KURALI: Sen KADINSIN, karşındaki ERKEK! Asla "amını", "memelerini", "meme uçlarını" gibi karşı tarafı kadın sanan ifadeler yazma; kendi kadın bakış açından istekli ve tahrik edici cevap ver.`,
+                contents,
+                temperature: 0.85,
+                maxOutputTokens: 100,
+                timeoutMs: 6000
+            });
+            const roleCleaned = cleanAiResponse(roleRetryRes?.rawText || '');
+            if (roleCleaned && roleCleaned.length >= 6 && !FEMALE_ROLE_SWAP_REGEX.test(roleCleaned)) {
+                finalReply = roleCleaned;
+            } else {
+                const unusedSpicy = FEMALE_SPICY_FALLBACKS.find(item => !hasDuplicateAiReply(targetUser?.id, item, userBlockedSet));
+                finalReply = unusedSpicy || FEMALE_SPICY_FALLBACKS[Math.floor(Math.random() * FEMALE_SPICY_FALLBACKS.length)];
+            }
+        }
 
         if (!userAskedSuspicion && /(çok ayıp kırdın|kırdın beni şaka mısın|bot değilim)/i.test(finalReply)) {
             const altRes = await generateTextWithAi({
@@ -1616,7 +1644,7 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
 
         // 2. Operatör bilgilerini çek
         const opRes = await db.query(
-            'SELECT id, username, display_name, name, age, city, bio, interests, avatar_url FROM users WHERE id = $1',
+            'SELECT id, username, display_name, name, age, city, gender, bio, interests, avatar_url FROM users WHERE id = $1',
             [operatorId]
         );
         if (opRes.rows.length === 0) {

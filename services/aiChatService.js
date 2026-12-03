@@ -40,10 +40,12 @@ const COIN_STALL_RESPONSES = [
     'neyse boşver sen ne zaman müsaitsin buluşsak'
 ];
 
-const PHONE_DIGITS_REGEX = /(?:\+?\d[\s\-().]*){7,}/;
-const OFF_APP_REGEX = /(whatsapp|whatsap|watsap|\bwp\b|insta|instagram|telegram|\btlg\b|tlgram|snapchat|tiktok|numara|tel\b|telefon)/i;
+const PHONE_DIGITS_REGEX = /(?:\+?\d[\s\-().]*){6,}/;
+const PHONE_FRAGMENT_REGEX = /^\s*\d{2,5}(?:\s+\d{2,5})*\s*$/;
+const OFF_APP_REGEX = /(whatsapp|whatsap|watsap|vapsat|wapsat|\bwp\b|insta|instagram|telegram|\btlg\b|tlgram|snapchat|tiktok|numara|tel\b|telefon)/i;
 const FORBIDDEN_CENSOR_TALK_REGEX = /(sansür|engelliyo|gizliyo)/i;
-const COIN_EXHAUSTED_USER_REGEX = /(koinim bitti|coinim bitti|jetonum bitti|jetonum kalmad[ıi]|koin kalmad[ıi]|jeton yetmiyor|koin yetmiyor|coin yetmiyor|yazam[ıi]yorum|bakiye bitti|param bitti|paras[ıi]z)/i;
+const COIN_EXHAUSTED_USER_REGEX = /(koinim bitti|coinim bitti|jetonum bitti|jetonum kalmad[ıi]|koin kalmad[ıi]|jeton yetmiyor|koin yetmiyor|coin yetmiyor|yazam[ıi]yorum|bakiye bitti|param bitti|paras[ıi]z|mesaj\s*hak(?:k[ıi]m)?\s*(?:kald[ıi]|azald[ıi]|bit))/i;
+const AI_INVENTED_NUMBER_REGEX = /(?:\b0?5\d{2}\b|\b\d{4,}\b|\b(?:benimki|numaram)\s+(?:de\s+)?\d+)/i;
 const FORBIDDEN_ACCEPT_REGEX = /(kaydet|kayded|eklerim|ekliyorum|ekledim|yazarım|yazıyorum|geçelim|geçeriz|geliyorum|bakarız orada|ordan yaz|numaramı versem|numaramı atsam|gönderiyorum numaramı)/i;
 const FORBIDDEN_FREE_COIN_REGEX = /(dert etme|sorun de[ğg]il.*yaz|bo[şs]ver.*jeton|bo[şs]ver.*koin|paras[ıi]z yaz|ücretsiz yaz|buradan devam et bedava)/i;
 const FORBIDDEN_DIRECT_UPSELL_REGEX = /(jeton|koin|coin)\s*(yükle|al|satın)/i;
@@ -128,7 +130,7 @@ function pickFallbackResponse(userMessage = '', date = new Date(), chatHistory =
     if (SUSPICION_REGEX.test(msg)) {
         return SUSPICION_RESPONSES[Math.floor(Math.random() * SUSPICION_RESPONSES.length)];
     }
-    if (PHONE_DIGITS_REGEX.test(msg)) {
+    if (PHONE_DIGITS_REGEX.test(msg) || PHONE_FRAGMENT_REGEX.test(msg)) {
         return PHONE_NUMBER_STALL_RESPONSES[Math.floor(Math.random() * PHONE_NUMBER_STALL_RESPONSES.length)];
     }
     if (/(buluşalım|bir yer söyle|görüşelim|buluşsak)/i.test(msg)) {
@@ -495,7 +497,9 @@ YAZIM:
 
 ÖRNEK DURUMLAR (Buna göre doğal konuş):
 - Şüphe ("bot musun / site çalışanı mısın / kontür bitene kadar mı"): Cilveli şakaya vur -> "ayy çok ayıp kırdın beni şaka mısın"
-- Nick, Instagram, Telegram veya telefon yazarsa ("Saptali46ninja", "tlg yaz", "0532..."): Görünmedi gibi davran -> "yazdığın çıkmadı ki numaranı alt alta tek tek yazsana bi" (ASLA "sistem sansürlüyor", "gördüm" veya "eklerim" deme!)
+- Nick, Instagram, Telegram veya telefon yazarsa ("Saptali46ninja", "tlg yaz", "0532...", "531", "914"): Görünmedi gibi davran -> "yazdığın çıkmadı ki numaranı alt alta tek tek yazsana bi" (ASLA "sistem sansürlüyor", "gördüm", "eklerim" deme ve ASLA "benimki de 531" gibi sahte numara/rakam uydurma!)
+- Kullanıcı "sen numaranı yaz" derse: "önce seninkini göreyim alt alta tek tek yazsana bi" gibi nazlı cevap ver, kendi numaranı asla uydurma.
+- Kullanıcı sormadıkça durduk yere telefon numarası, WhatsApp veya Instagram İSTEME ("numaranı versene" DEME).
 - Buluşalım derse: İlçe belli değilse -> "tamam buluşalım hangi ilçedesin sana neresi uygun", ilçe zaten söylendiyse -> "tamam ne zaman müsaitsin" (Asla "yoldayım/geliyorum" deme).
 - Fotoğraf isterse: ${operatorSentPhoto ? 'Bu sohbette az önce zaten özel/kilitli fotoğraf gönderdin! Asla "nasıl foto istersin" diye sorma; "az önce attım ya yukarıda açıp baksana" veya "sana özel attım zaten açsana" de.' : 'Sadece sor -> "hmm nasıl foto istersin bakalım" (özelden atma sözü verme).'}
 - Jeton/koin bitti derse: Jeton konusuna HİÇ girme ("jeton yükle" de deme, "dert etme" de deme); doğrudan sohbeti veya buluşmayı ilerleten doğal bir soru sor.
@@ -555,10 +559,19 @@ YAZIM:
         }
 
         const looksLikeHandle = /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(normalizedUserMsg) || normalizedUserMsg.includes('@');
-        if (((PHONE_DIGITS_REGEX.test(normalizedUserMsg) || OFF_APP_REGEX.test(normalizedUserMsg) || looksLikeHandle) && (FORBIDDEN_ACCEPT_REGEX.test(cleaned) || /\bgördüm\b/i.test(cleaned))) || /(numaramı versem|numaramı atsam|gönderiyorum numaramı)/i.test(cleaned) || FORBIDDEN_CENSOR_TALK_REGEX.test(cleaned)) {
-            const stalled = 'yazdığın çıkmadı ki numaranı alt alta tek tek yazsana bi';
-            console.warn(`[AI_CHAT] Dış iletişim / nick tutarsızlığı engellendi ("${cleaned}") -> "${stalled}"`);
+        const hasPhoneSignal = PHONE_DIGITS_REGEX.test(normalizedUserMsg) || PHONE_FRAGMENT_REGEX.test(normalizedUserMsg);
+        if (((hasPhoneSignal || OFF_APP_REGEX.test(normalizedUserMsg) || looksLikeHandle) && (FORBIDDEN_ACCEPT_REGEX.test(cleaned) || /\bgördüm\b/i.test(cleaned))) || /(numaramı versem|numaramı atsam|gönderiyorum numaramı)/i.test(cleaned) || FORBIDDEN_CENSOR_TALK_REGEX.test(cleaned) || AI_INVENTED_NUMBER_REGEX.test(cleaned)) {
+            const stalled = hasPhoneSignal || OFF_APP_REGEX.test(normalizedUserMsg)
+                ? PHONE_NUMBER_STALL_RESPONSES[Math.floor(Math.random() * PHONE_NUMBER_STALL_RESPONSES.length)]
+                : pickFallbackResponse(normalizedUserMsg, new Date(), chatHistory);
+            console.warn(`[AI_CHAT] Dış iletişim / uydurma numara engellendi ("${cleaned}") -> "${stalled}"`);
             return stalled;
+        }
+
+        if (!hasPhoneSignal && !OFF_APP_REGEX.test(normalizedUserMsg) && /(numaran[ıi]\s*ver|numara\s*versene|numaran[ıi]\s*at|whatsapp[ıi]n[ıi]\s*ver)/i.test(cleaned)) {
+            const fallback = pickFallbackResponse(normalizedUserMsg, new Date(), chatHistory);
+            console.warn(`[AI_CHAT] Durduk yere numara isteme engellendi ("${cleaned}") -> "${fallback}"`);
+            return fallback;
         }
 
         if (FORBIDDEN_FREE_COIN_REGEX.test(cleaned) || FORBIDDEN_DIRECT_UPSELL_REGEX.test(cleaned)) {
@@ -1209,7 +1222,40 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
         const operator = opRes.rows[0];
         const opDisplayName = operator.display_name || operator.name || operator.username || 'Fiora';
 
-        // 3. Son mesaj geçmişini al (metin + fotoğraf/kilitli fotoğraf bağlamı dahil)
+        // 3. İnsansı bekleme ve "Yazıyor..." animasyonu (önce bekle, böylece arada atılan arka arkaya mesajlar tek cevaba birleşir)
+        const typingDelayMs = Math.floor(Math.random() * 5000) + 5000; // 5.000 - 10.000 ms (5-10 sn)
+        const totalReplyDelayMs = Math.floor(Math.random() * 8000) + 16000; // 16.000 - 24.000 ms
+
+        const typingTimer = setTimeout(() => {
+            if (Date.now() < aiAutoPausedUntil) return;
+            if (io) {
+                io.to(chatIdStr).emit('display_typing', {
+                    userId: opIdStr,
+                    chatId: chatIdStr
+                });
+            }
+        }, typingDelayMs);
+
+        await new Promise((resolve) => setTimeout(resolve, totalReplyDelayMs));
+        clearTimeout(typingTimer);
+
+        // Bekleme süresinde gelen ek kullanıcı mesajları bu yanıtta birleştirileceği için kuyruğu temizle
+        const pendingBounce = pendingAiDebounces.get(chatIdStr);
+        if (pendingBounce) {
+            clearTimeout(pendingBounce.timer);
+            pendingAiDebounces.delete(chatIdStr);
+        }
+        queuedAiReplyArgs.delete(chatIdStr);
+
+        if (Date.now() < aiAutoPausedUntil) {
+            if (io) {
+                io.to(chatIdStr).emit('hide_typing', { userId: opIdStr, chatId: chatIdStr });
+            }
+            releaseAiChatLockAndRunNext(chatIdStr, userIdStr);
+            return;
+        }
+
+        // 4. Güncel mesaj geçmişini al (bekleme sırasında atılan tüm balonlar dahil)
         const historyRes = await db.query(
             `SELECT sender_id, content, content_type FROM messages
              WHERE chat_id = $1
@@ -1238,6 +1284,15 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
             };
         });
 
+        // Bekleme sırasında insan operatör araya girip cevap verdiyse AI tekrar cevap atmasın
+        if (chatHistory.length > 0 && !chatHistory[chatHistory.length - 1].is_user) {
+            if (io) {
+                io.to(chatIdStr).emit('hide_typing', { userId: opIdStr, chatId: chatIdStr });
+            }
+            releaseAiChatLockAndRunNext(chatIdStr, userIdStr);
+            return;
+        }
+
         // Arka arkaya atılan son kullanıcı balonlarını tek mesajda birleştir
         const trailingUserMsgs = [];
         for (let i = chatHistory.length - 1; i >= 0; i--) {
@@ -1250,22 +1305,7 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
 
         console.log(`[AI_CHAT] Yeni kullanıcı (${user.username}, Mesaj #${user.ai_messages_count + 1}) için AI yanıtı hazırlanıyor...`);
 
-        // 4. Doğallık için 5-10 saniye arasında "Yazıyor..." animasyonunu başlat
-        const startTime = Date.now();
-        const typingDelayMs = Math.floor(Math.random() * 5000) + 5000; // 5.000 - 10.000 ms (5-10 sn)
-        const totalReplyDelayMs = Math.floor(Math.random() * 10000) + 20000; // 20.000 - 30.000 ms (20-30 sn)
-
-        const typingTimer = setTimeout(() => {
-            if (Date.now() < aiAutoPausedUntil) return;
-            if (io) {
-                io.to(chatIdStr).emit('display_typing', {
-                    userId: opIdStr,
-                    chatId: chatIdStr
-                });
-            }
-        }, typingDelayMs);
-
-        // 5. AI yanıtını üret (arka planda)
+        // 5. AI yanıtını üret
         let aiReplyText;
         try {
             aiReplyText = await generateAiReply({
@@ -1275,14 +1315,14 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
                 chatHistory: chatHistory
             });
         } catch (genErr) {
-            clearTimeout(typingTimer);
+            if (io) {
+                io.to(chatIdStr).emit('hide_typing', { userId: opIdStr, chatId: chatIdStr });
+            }
             releaseAiChatLockAndRunNext(chatIdStr, userIdStr);
             throw genErr;
         }
 
-        // Tüm API anahtarlarının kotası dolduysa sabit fallback mesajı atmadan AI'ı geçici devre dışı bırak
         if (Date.now() < aiAutoPausedUntil) {
-            clearTimeout(typingTimer);
             if (io) {
                 io.to(chatIdStr).emit('hide_typing', { userId: opIdStr, chatId: chatIdStr });
             }
@@ -1290,97 +1330,82 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
             return;
         }
 
-        // 6. Cevabı 20-30 saniye aralığında gönder (insansı bekleme ve yazma hissi)
-        const elapsed = Date.now() - startTime;
-        const remainingDelay = Math.max(0, totalReplyDelayMs - elapsed);
+        // 6. Cevabı kaydet ve gönder
+        if (io) {
+            io.to(chatIdStr).emit('hide_typing', {
+                userId: opIdStr,
+                chatId: chatIdStr
+            });
+        }
 
-        setTimeout(async () => {
-            try {
-                if (io) {
-                    io.to(chatIdStr).emit('hide_typing', {
-                        userId: opIdStr,
-                        chatId: chatIdStr
-                    });
-                }
+        const msgRes = await db.query(
+            'INSERT INTO messages (chat_id, sender_id, content, content_type, is_read, created_at) VALUES ($1, $2, $3, $4, false, NOW()) RETURNING *',
+            [chatId, operatorId, aiReplyText, 'text']
+        );
+        const savedMsg = msgRes.rows[0];
 
-                // Mesajı veritabanına kaydet
-                const msgRes = await db.query(
-                    'INSERT INTO messages (chat_id, sender_id, content, content_type, is_read, created_at) VALUES ($1, $2, $3, $4, false, NOW()) RETURNING *',
-                    [chatId, operatorId, aiReplyText, 'text']
-                );
-                const savedMsg = msgRes.rows[0];
+        await db.query(
+            'UPDATE chats SET last_message = $1, last_message_at = NOW() WHERE id = $2',
+            [aiReplyText, chatId]
+        );
 
-                // Sohbeti güncelle
-                await db.query(
-                    'UPDATE chats SET last_message = $1, last_message_at = NOW() WHERE id = $2',
-                    [aiReplyText, chatId]
-                );
+        const msgToEmit = {
+            ...savedMsg,
+            chat_id: chatIdStr,
+            type: savedMsg.content_type || 'text',
+            sender_id: opIdStr,
+            sender_name: opDisplayName,
+            sender_username: operator.username,
+            sender_avatar: operator.avatar_url,
+            created_at: savedMsg.created_at || new Date().toISOString()
+        };
 
-                const msgToEmit = {
-                    ...savedMsg,
-                    chat_id: chatIdStr,
-                    type: savedMsg.content_type || 'text',
-                    sender_id: opIdStr,
-                    sender_name: opDisplayName,
-                    sender_username: operator.username,
-                    sender_avatar: operator.avatar_url,
-                    created_at: savedMsg.created_at || new Date().toISOString()
-                };
+        if (io) {
+            io.to(chatIdStr).emit('receive_message', msgToEmit);
+            io.to(userIdStr).emit('new_message', msgToEmit);
+            io.to(userIdStr).emit('chat_updated', {
+                chatId: chatIdStr,
+                last_message: aiReplyText,
+                last_message_at: new Date()
+            });
+        }
 
-                // Socket bildirimleri
-                if (io) {
-                    io.to(chatIdStr).emit('receive_message', msgToEmit);
-                    io.to(userIdStr).emit('new_message', msgToEmit);
-                    io.to(userIdStr).emit('chat_updated', {
-                        chatId: chatIdStr,
-                        last_message: aiReplyText,
-                        last_message_at: new Date()
-                    });
-                }
-
-                // Push bildirimi
-                sendPushNotification(userId, {
-                    title: opDisplayName,
-                    body: aiReplyText,
-                    data: {
-                        chatId: chatIdStr,
-                        senderId: opIdStr,
-                        senderName: opDisplayName,
-                        senderAvatar: operator.avatar_url,
-                        type: 'message'
-                    }
-                }).catch(() => { });
-
-                // Kullanıcının AI sayaç değerini artır
-                const updatedUserRes = await db.query(
-                    'UPDATE users SET ai_messages_count = COALESCE(ai_messages_count, 0) + 1 WHERE id = $1 RETURNING ai_messages_count, balance, ai_hook_sent',
-                    [userId]
-                );
-                const updatedUser = updatedUserRes.rows[0];
-                const currentCount = updatedUser?.ai_messages_count || 0;
-                const currentBalance = parseFloat(updatedUser?.balance || 0);
-
-                console.log(`[AI_CHAT] Yanıt gönderildi: [${operator.display_name} -> ${user.username}]: "${aiReplyText}" (Kullanılan AI Mesajı: ${currentCount}/5, Kalan Bakiye: ${currentBalance})`);
-
-                releaseAiChatLockAndRunNext(chatIdStr, userIdStr);
-
-                // 7. 5. MESAJ / COİN BİTTİĞİNDE OTOMATİK ONAY MESAJI (AI yanıtından tam 30 saniye sonra)
-                if ((currentCount >= 5 || currentBalance <= 0) && !updatedUser.ai_hook_sent) {
-                    console.log(`[AI_CHAT] Kullanıcının (${user.username}) 5 hakkı/coini bitti! 30 saniye sonra Numara Onay mesajı atılacak...`);
-                    await scheduleAiNumaraHook({
-                        io,
-                        userId,
-                        chatId,
-                        operatorId,
-                        delayMs: HOOK_DELAY_MS,
-                        forceResetDue: true
-                    });
-                }
-            } catch (innerErr) {
-                releaseAiChatLockAndRunNext(chatIdStr, userIdStr);
-                console.error('[AI_CHAT] Mesaj gönderme iç hatası:', innerErr.message);
+        sendPushNotification(userId, {
+            title: opDisplayName,
+            body: aiReplyText,
+            data: {
+                chatId: chatIdStr,
+                senderId: opIdStr,
+                senderName: opDisplayName,
+                senderAvatar: operator.avatar_url,
+                type: 'message'
             }
-        }, remainingDelay);
+        }).catch(() => { });
+
+        const updatedUserRes = await db.query(
+            'UPDATE users SET ai_messages_count = COALESCE(ai_messages_count, 0) + 1 WHERE id = $1 RETURNING ai_messages_count, balance, ai_hook_sent',
+            [userId]
+        );
+        const updatedUser = updatedUserRes.rows[0];
+        const currentCount = updatedUser?.ai_messages_count || 0;
+        const currentBalance = parseFloat(updatedUser?.balance || 0);
+
+        console.log(`[AI_CHAT] Yanıt gönderildi: [${operator.display_name} -> ${user.username}]: "${aiReplyText}" (Kullanılan AI Mesajı: ${currentCount}/5, Kalan Bakiye: ${currentBalance})`);
+
+        releaseAiChatLockAndRunNext(chatIdStr, userIdStr);
+
+        // 7. 5. MESAJ / COİN BİTTİĞİNDE OTOMATİK ONAY MESAJI (AI yanıtından tam 30 saniye sonra)
+        if ((currentCount >= 5 || currentBalance <= 0) && !updatedUser.ai_hook_sent) {
+            console.log(`[AI_CHAT] Kullanıcının (${user.username}) 5 hakkı/coini bitti! 30 saniye sonra Numara Onay mesajı atılacak...`);
+            await scheduleAiNumaraHook({
+                io,
+                userId,
+                chatId,
+                operatorId,
+                delayMs: HOOK_DELAY_MS,
+                forceResetDue: true
+            });
+        }
 
     } catch (err) {
         releaseAiChatLockAndRunNext(chatIdStr, userIdStr);

@@ -225,9 +225,9 @@ async function callOpenRouterWithFallback({ apiKeys, systemInstruction, contents
 
     const configuredModel = String(process.env.OPENROUTER_MODEL || '').trim();
     const defaultModels = [
-        'cognitivecomputations/dolphin-mistral-24b-venice-edition',
-        'nousresearch/hermes-4-405b',
-        'mistralai/mistral-small-3.2-24b-instruct'
+        'x-ai/grok-4.20',
+        'mistralai/mistral-small-2603',
+        'nousresearch/hermes-4-405b'
     ];
     const models = configuredModel
         ? [configuredModel, ...defaultModels.filter(m => m !== configuredModel)]
@@ -375,9 +375,11 @@ async function callGeminiWithFallback({ apiKeys, apiKey, requestBody, timeoutMs 
     return { ok: false, quotaExhausted: sawQuotaOrAuthError, data: null };
 }
 
+const isGeminiChatEnabled = () => process.env.GEMINI_CHAT_ENABLED === 'true';
+
 async function generateTextWithAi({ systemInstruction, contents, temperature = 0.8, maxOutputTokens = 100, timeoutMs = 6000 }) {
     const openRouterKeys = getOpenRouterApiKeys();
-    const geminiKeys = getGeminiApiKeys();
+    const geminiKeys = isGeminiChatEnabled() ? getGeminiApiKeys() : [];
     let sawQuotaOrAuthError = false;
 
     if (openRouterKeys.length > 0) {
@@ -438,9 +440,9 @@ async function generateTextWithAi({ systemInstruction, contents, temperature = 0
 
 async function generateAiReply({ operator, targetUser = null, userMessage, chatHistory = [] }) {
     const openRouterKeys = getOpenRouterApiKeys();
-    const apiKeys = getGeminiApiKeys();
+    const apiKeys = isGeminiChatEnabled() ? getGeminiApiKeys() : [];
     if (openRouterKeys.length === 0 && apiKeys.length === 0) {
-        console.warn('[AI_CHAT] OPENROUTER_API_KEY / GEMINI_API_KEY eksik, fallback yanıt kullanılıyor.');
+        console.warn('[AI_CHAT] OPENROUTER_API_KEY eksik (Gemini sohbet kapalı), fallback yanıt kullanılıyor.');
         return pickFallbackResponse(userMessage, new Date(), chatHistory);
     }
 
@@ -647,10 +649,10 @@ YAZIM:
         }
         rememberAiReply(finalReply);
 
-        console.log(`[AI_CHAT] Gemini yanıt üretti (finishReason=${candidate?.finishReason || 'unknown'}): "${finalReply}"`);
+        console.log(`[AI_CHAT] ${provider || 'AI'} (${model}) yanıt üretti: "${finalReply}"`);
         return finalReply;
     } catch (err) {
-        console.error(`[AI_CHAT] Gemini API Hatası (${err.name || 'Error'}):`, err.message);
+        console.error(`[AI_CHAT] AI API Hatası (${err.name || 'Error'}):`, err.message);
         return pickFallbackResponse(userMessage);
     }
 }
@@ -719,7 +721,8 @@ async function generateNumaraFollowup({ chatId, userId }) {
     const userUsedAffection = historyMessages.some(m => m.is_user && AFFECT_WORDS_REGEX.test(m.content));
     const hasMeetingContext = MEETING_CONTEXT_REGEX.test(historyText);
 
-    if ((getOpenRouterApiKeys().length === 0 && getGeminiApiKeys().length === 0) || historyMessages.length === 0) {
+    const geminiChatKeys = isGeminiChatEnabled() ? getGeminiApiKeys() : [];
+    if ((getOpenRouterApiKeys().length === 0 && geminiChatKeys.length === 0) || historyMessages.length === 0) {
         return pickNumaraFollowupFallback(historyMessages);
     }
 
@@ -1388,7 +1391,7 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
 function getAiStatus() {
     const enabled = process.env.AI_AUTO_REPLY_ENABLED !== 'false';
     const openRouterKeyCount = getOpenRouterApiKeys().length;
-    const geminiKeyCount = getGeminiApiKeys().length;
+    const geminiKeyCount = isGeminiChatEnabled() ? getGeminiApiKeys().length : 0;
     const keyCount = openRouterKeyCount + geminiKeyCount;
     const now = Date.now();
     const paused = aiAutoPausedUntil > now;

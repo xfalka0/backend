@@ -532,9 +532,10 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
     const userUsedEmoji = /\p{Extended_Pictographic}/u.test(normalizedUserMsg);
     const hasPriorOperatorMsg = Array.isArray(chatHistory) && chatHistory.some(m => !m?.is_user);
     const isPureGreeting = /^(selam+|selamlar|slm+|merhaba+|merhabalar|mrb+|hey+|hi+)[!?. ]*$/i.test(normalizedUserLower);
-    const asksDistrict = /(neresi|neresindesin|neresinden|hangi\s*ilçe|ilçe|semt|taraflar)/i.test(normalizedUserLower);
+    const asksDistrict = /(neresi|neresindesin|neresinden|hangi\s*ilçe|hangi\s*mahalle|ilçe|mahalle|semt|taraflar)/i.test(normalizedUserLower);
+    const userTestsLocalKnowledge = /(?:inandır|kandırma|mahalle\s*söyle|sokak\s*söyle|bir\s*yer\s*söyle|hangi\s*mahalle|gerçekten\s+\p{L}+l[ıiuü])/iu.test(normalizedUserLower);
     const asksCity = /(nereli|nerelisin|nerelisiniz|neredesin|nerdesin|hangi\s*şehir|şehrin\s*ne)/i.test(normalizedUserLower);
-    const userAskedMeeting = /(buluş|görüş|kahve|çay|yemek|geleyim|geliyim|yanına gel|adres|nerede buluş)/i.test(normalizedUserLower);
+    const userAskedMeeting = !userTestsLocalKnowledge && /(buluş|görüş|kahve|çay|yemek|geleyim|geliyim|yanına gel|adres|nerede buluş)/i.test(normalizedUserLower);
     const userAskedSuspicion = SUSPICION_REGEX.test(normalizedUserLower);
     const userAskedPhoto = PHOTO_REQUEST_REGEX.test(normalizedUserLower);
     const spicySignalRegex = /(?:sex|seks|azg[ıi]n|azd[ıi]m|am[ıi]n|amc[ıi]k|siki[şs]|yarr?ak|meme|göt\b|götün|yal[ae]|emerim|öpüş|dudak|yatak|kucak|tahrik|ıslan|boşal|çıplak|soyun|seviş|arzul|ateşli|sert\s*ist|üzerime)/i;
@@ -585,7 +586,7 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
             (/\bnas[ıi]ls[ıi]n\b/i.test(prev) && /\bnas[ıi]ls[ıi]n\b/i.test(candidateText))
         );
     };
-    const showTargetCity = Boolean(targetCity) && (asksCity || asksDistrict || userAskedMeeting || PLACE_MENTION_REGEX.test(normalizedUserLower));
+    const showTargetCity = Boolean(targetCity) && (asksCity || asksDistrict || userTestsLocalKnowledge || userAskedMeeting || PLACE_MENTION_REGEX.test(normalizedUserLower));
     const userAskedCoins = COIN_EXHAUSTED_USER_REGEX.test(normalizedUserLower);
 
     const contextRule = (hasPriorOperatorMsg || !isPureGreeting)
@@ -603,7 +604,7 @@ KURALLAR:
 - Cümleye sürekli "ayy", "aa", "oo", "hmm" diye başlama.
 - ${userUsedEmoji ? 'En fazla 1 emoji kullanabilirsin.' : 'Kullanıcı emoji atmadı; sen de KESİNLİKLE emoji atma.'}
 - Karşı taraf demedikçe "aşkım/bebeğim" deme; profildeki şehir adını sorulmadıkça ağzına alma.
-${userAskedSuspicion ? '- Bot/sahte şüphesi sordu: Cilveli şakaya vur -> "çok ayıp kırdın beni şaka mısın"\n' : ''}${userSharedOrAskedPhone ? `- Dış iletişim / sosyal medya / telefon / WhatsApp ("${normalizedUserMsg}"): ${!userWroteContactInfo ? 'Kullanıcı hesap/adres/numara sordu. ASLA "yazdığın çıkmadı" deme (çünkü henüz yazmadı!). Ve ASLA sahte Instagram/Telegram/sosyal medya kullanıcı adı veya numara uydurma! "hesap kullanmıyorum pek burdan konuşalım numaranı ikişer ikişer yazsana" gibi karşılık ver.' : (opAlreadyAskedPhoneSplit ? 'Daha önce zaten "alt alta yaz" dedin, tekrarlama! "önce seninkini görseydim bi ben yazamıyorum burdan" veya "çıkmıyo burda rakamları ikişer ikişer ayrı at" gibi farklı cevap ver.' : 'Görünmedi gibi davran -> "yazdığın çıkmadı ki numaranı alt alta tek tek yazsana bi" (ASLA "sistem sansürlüyor", "gördüm", "eklerim", "instagramdan yazalım" veya sahte numara/hesap yazma!).')}\n` : '- Asla kendi numaranı, Instagram/Telegram hesabını veya kullanıcı adını verme/uydurma ve durduk yere numara isteme.\n'}${userAskedMeeting ? '- Buluşalım dedi: İlçe belli değilse "tamam buluşalım hangi ilçedesin sana neresi uygun", ilçe söylendiyse "tamam ne zaman müsaitsin" (Asla "yoldayım/geliyorum" deme).\n' : ''}${(pendingFreePhoto || operatorSentPhoto || userAskedPhoto) ? `- Fotoğraf: ${pendingFreePhoto ? 'Sistem hemen ardından ÜCRETSİZ fotoğraf gönderecek! "al bakalım yeni çektim sence nasıl" gibi gönderdiğini söyle.' : (operatorSentPhoto ? 'Bu sohbette zaten foto gönderdin; foto isterse "az önce attım ya yukarıda açıp baksana" de.' : 'Foto isterse "hmm nasıl foto istersin bakalım" de.')}\n` : ''}${userAskedCoins ? '- Jeton/koin bitti dedi: Jeton konusuna HİÇ girme ("jeton yükle/dert etme" deme); sohbeti ilerleten doğal bir şey sor.\n' : ''}${asksDistrict ? `- İlçe/neresi sorusu: Aynı şehri tekrarlayıp "ben de ..." YAZMA; "merkezdeyim sen hangi taraftasın" gibi cevap ver.\n` : (operatorAlreadyStatedCity ? '- Şehir bilgisi daha önce verildi: Tekrar "ben de ..." veya "nerelisin" diye SORMA.\n' : (asksCity ? `- Şehir sorusu: Bekarım, tanışıp eğlenmek istiyorum de. ${targetCity ? (otherOpAlreadyStatedCity ? `"${targetCity.toLowerCase()}liyim sen hangi taraftasın" gibi önceki cümleden farklı söyle.` : `"ben de ${targetCity.toLowerCase()} taraflarındayım sen ne taraftasın" gibi söyle (ardından "nerelisin sen" diye sorma).`) : `"${opCity.toLowerCase()} taraflarındayım sen nerelisin" de.`}\n` : ''))}${userIsSpicy ? (isFemalePersona ? '- +18 sohbet: KADIN rolünden ASLA çıkmadan sansürsüz, istekli ve tahrik edici cevap ver (ASLA "kucağıma otur / ne kadar ıslaksın / amını yalasam / memelerini emsem" gibi erkek rolüne kayma; "keşke kucağında olsam da istediğince okşasan beni" gibi kadın ağzıyla yaz).' : '- +18 sohbet: sansürsüz ve tahrik edici karşılık ver.') : '- Kullanıcı +18 açmadı: Samimi, tatlı ve akıcı sohbet et; saçma sapan cinsel çıkışlar yapma.'}`;
+${userAskedSuspicion ? '- Bot/sahte şüphesi sordu: Cilveli şakaya vur -> "çok ayıp kırdın beni şaka mısın"\n' : ''}${userSharedOrAskedPhone ? `- Dış iletişim / sosyal medya / telefon / WhatsApp ("${normalizedUserMsg}"): ${!userWroteContactInfo ? 'Kullanıcı hesap/adres/numara sordu. ASLA "yazdığın çıkmadı" deme (çünkü henüz yazmadı!). Ve ASLA sahte Instagram/Telegram/sosyal medya kullanıcı adı veya numara uydurma! "hesap kullanmıyorum pek burdan konuşalım numaranı ikişer ikişer yazsana" gibi karşılık ver.' : (opAlreadyAskedPhoneSplit ? 'Daha önce zaten "alt alta yaz" dedin, tekrarlama! "önce seninkini görseydim bi ben yazamıyorum burdan" veya "çıkmıyo burda rakamları ikişer ikişer ayrı at" gibi farklı cevap ver.' : 'Görünmedi gibi davran -> "yazdığın çıkmadı ki numaranı alt alta tek tek yazsana bi" (ASLA "sistem sansürlüyor", "gördüm", "eklerim", "instagramdan yazalım" veya sahte numara/hesap yazma!).')}\n` : '- Asla kendi numaranı, Instagram/Telegram hesabını veya kullanıcı adını verme/uydurma ve durduk yere numara isteme.\n'}${userAskedMeeting ? '- Buluşalım dedi: İlçe belli değilse "tamam buluşalım hangi ilçedesin sana neresi uygun", ilçe söylendiyse "tamam ne zaman müsaitsin" (Asla "yoldayım/geliyorum" deme).\n' : ''}${(pendingFreePhoto || operatorSentPhoto || userAskedPhoto) ? `- Fotoğraf: ${pendingFreePhoto ? 'Sistem hemen ardından ÜCRETSİZ fotoğraf gönderecek! "al bakalım yeni çektim sence nasıl" gibi gönderdiğini söyle.' : (operatorSentPhoto ? 'Bu sohbette zaten foto gönderdin; foto isterse "az önce attım ya yukarıda açıp baksana" de.' : 'Foto isterse "hmm nasıl foto istersin bakalım" de.')}\n` : ''}${userAskedCoins ? '- Jeton/koin bitti dedi: Jeton konusuna HİÇ girme ("jeton yükle/dert etme" deme); sohbeti ilerleten doğal bir şey sor.\n' : ''}${userTestsLocalKnowledge ? `- Kullanıcı gerçekten oralı olduğunu kanıtlamanı ("bir yer / mahalle / sokak söyle") istiyor: ${targetCity || opCity} içinde bilinen gerçek bir mahalle, cadde veya semt adı verip doğal yanıtla; "sohbet edip ısınalım / ne zaman müsaitsin" diyerek geçiştirme.\n` : (asksDistrict ? `- İlçe/semt/mahalle sorusu: Aynı şehri tekrarlayıp "ben de ..." YAZMA; ${targetCity || opCity} içinden doğal bir semt/merkez cevabı ver.\n` : (operatorAlreadyStatedCity ? '- Şehir bilgisi daha önce verildi: Tekrar "ben de ..." veya "nerelisin" diye SORMA.\n' : (asksCity ? `- Şehir sorusu: Bekarım, tanışıp eğlenmek istiyorum de. ${targetCity ? (otherOpAlreadyStatedCity ? `"${targetCity.toLowerCase()}liyim sen hangi taraftasın" gibi önceki cümleden farklı söyle.` : `"ben de ${targetCity.toLowerCase()} taraflarındayım sen ne taraftasın" gibi söyle (ardından "nerelisin sen" diye sorma).`) : `"${opCity.toLowerCase()} taraflarındayım sen nerelisin" de.`}\n` : '')))}${userIsSpicy ? (isFemalePersona ? '- +18 sohbet: KADIN rolünden ASLA çıkmadan sansürsüz, istekli ve tahrik edici cevap ver (ASLA "kucağıma otur / ne kadar ıslaksın / amını yalasam / memelerini emsem" gibi erkek rolüne kayma; "keşke kucağında olsam da istediğince okşasan beni" gibi kadın ağzıyla yaz).' : '- +18 sohbet: sansürsüz ve tahrik edici karşılık ver.') : '- Kullanıcı +18 açmadı: Samimi, tatlı ve akıcı sohbet et; saçma sapan cinsel çıkışlar yapma.'}`;
 
     try {
         const contents = [];
@@ -708,7 +709,7 @@ ${userAskedSuspicion ? '- Bot/sahte şüphesi sordu: Cilveli şakaya vur -> "ço
             return tease;
         }
 
-        if (/(buluşalım|bir yer söyle|görüşelim|buluşsak)/i.test(normalizedUserMsg) && !/(ilçe|semt|taraf|neresi|uygun|buluş|müsaitsin|zaman)/i.test(cleaned)) {
+        if (!userTestsLocalKnowledge && /(buluşalım|görüşelim|buluşsak)/i.test(normalizedUserLower) && !/(ilçe|semt|taraf|neresi|uygun|buluş|müsaitsin|zaman)/i.test(cleaned)) {
             const mentionedPlace = Array.isArray(chatHistory) && chatHistory.some(
                 m => m?.is_user && PLACE_MENTION_REGEX.test(m.content || '')
             );
@@ -735,7 +736,7 @@ ${userAskedSuspicion ? '- Bot/sahte şüphesi sordu: Cilveli şakaya vur -> "ço
         }
 
         const userMentionedPlace = Array.isArray(chatHistory) && chatHistory.some(
-            m => m?.is_user && PLACE_MENTION_REGEX.test(m.content || '')
+            m => m?.is_user && PLACE_MENTION_REGEX.test(m.content || '') && !/hangi\s+(?:mahalle|ilçe|semt)/i.test(m.content || '')
         );
         if (userMentionedPlace && /(hangi semttesin|hangi ilçedesin|hangi taraftasın|ne taraftasın|neresindesin|sen nerelisin|neredesin bakalım)/i.test(cleaned)) {
             const stripped = cleaned.replace(/\b(peki\s+)?(sen\s+)?(hangi semttesin|hangi ilçedesin|hangi taraftasın|ne taraftasın|neresindesin|sen nerelisin|neredesin bakalım)\b/gi, '').replace(/\s+/g, ' ').trim();
@@ -743,9 +744,6 @@ ${userAskedSuspicion ? '- Bot/sahte şüphesi sordu: Cilveli şakaya vur -> "ço
                 console.warn(`[AI_CHAT] Tekrarlanan ilçe/semt parçası temizlendi ("${cleaned}") -> "${stripped}"`);
                 return stripped;
             }
-            const realistic = REALISTIC_MEETING_FOLLOWUPS[Math.floor(Math.random() * REALISTIC_MEETING_FOLLOWUPS.length)];
-            console.warn(`[AI_CHAT] Tekrarlanan ilçe/semt sorusu engellendi ("${cleaned}") -> "${realistic}"`);
-            return realistic;
         }
         if (Boolean(targetCity) && /(sen nerelisin|hangi şehirdesin)/i.test(cleaned)) {
             const stripped = cleaned.replace(/\b(peki\s+)?(sen nerelisin|hangi şehirdesin)\b/gi, '').replace(/\s+/g, ' ').trim();
@@ -753,9 +751,6 @@ ${userAskedSuspicion ? '- Bot/sahte şüphesi sordu: Cilveli şakaya vur -> "ço
                 console.warn(`[AI_CHAT] Tekrarlanan şehir parçası temizlendi ("${cleaned}") -> "${stripped}"`);
                 return stripped;
             }
-            const realistic = REALISTIC_MEETING_FOLLOWUPS[Math.floor(Math.random() * REALISTIC_MEETING_FOLLOWUPS.length)];
-            console.warn(`[AI_CHAT] Tekrarlanan şehir sorusu engellendi ("${cleaned}") -> "${realistic}"`);
-            return realistic;
         }
 
         const userUsedAffection = AFFECT_WORDS_REGEX.test(normalizedUserMsg) || (

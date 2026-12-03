@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import axios from 'axios';
 import io from 'socket.io-client';
 import { Link } from 'react-router-dom';
@@ -140,6 +140,10 @@ const Chats = () => {
     const fileInputRef = useRef(null);
     const selectedChatIdRef = useRef(null);
     const chatListRef = useRef(null);
+    const chatsRef = useRef([]);
+    const pendingChatListScrollRef = useRef(null);
+    const messagesContainerRef = useRef(null);
+    const skipNextAutoScrollRef = useRef(false);
     const popupsContainerRef = useRef(null);
     const isSendingTypingRef = useRef(false);
     const isFetchingChatsRef = useRef(false);
@@ -272,6 +276,17 @@ const Chats = () => {
     }, [selectedChat]);
 
     useEffect(() => {
+        chatsRef.current = chats;
+    }, [chats]);
+
+    useLayoutEffect(() => {
+        if (pendingChatListScrollRef.current !== null && chatListRef.current) {
+            chatListRef.current.scrollTop = pendingChatListScrollRef.current;
+            pendingChatListScrollRef.current = null;
+        }
+    }, [chats]);
+
+    useEffect(() => {
         if (!token) return;
 
         fetchChats();
@@ -333,6 +348,28 @@ const Chats = () => {
         });
 
         socketRef.current.on('admin_notification', (msg) => {
+            const existingChat = msg?.chat_id
+                ? chatsRef.current.find(c => c.id == msg.chat_id)
+                : null;
+            const isOperatorReply = Boolean(
+                existingChat &&
+                msg?.sender_id != null &&
+                existingChat.operator_id == msg.sender_id
+            );
+
+            if (isOperatorReply) {
+                if (chatListRef.current && chatListRef.current.scrollTop > 0) {
+                    pendingChatListScrollRef.current = chatListRef.current.scrollTop;
+                }
+                setChats(prev => prev.map(c => c.id == msg.chat_id ? {
+                    ...c,
+                    last_message: msg.content ?? c.last_message,
+                    last_message_sender_id: msg.sender_id,
+                    last_message_at: msg.created_at || c.last_message_at,
+                    unread_count: 0
+                } : c));
+                return;
+            }
             fetchChats();
         });
 
@@ -386,11 +423,20 @@ const Chats = () => {
     }, []);
 
     useEffect(() => {
+        if (skipNextAutoScrollRef.current) {
+            skipNextAutoScrollRef.current = false;
+            return;
+        }
         scrollToBottom();
     }, [messages, isTyping]);
 
     const scrollToBottom = () => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+        const container = messagesContainerRef.current;
+        if (container) {
+            container.scrollTop = container.scrollHeight;
+        } else {
+            messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+        }
     };
 
     const handleChatListScroll = (e) => {
@@ -421,18 +467,24 @@ const Chats = () => {
             const list = chatListRef.current;
             const currentScroll = list ? list.scrollTop : 0;
 
-            const limit = 50;
+            const limit = isLoadMore ? 50 : Math.max(50, chatsRef.current.length || 50);
             const res = await axios.get(`${API_URL}/api/chats/admin?limit=${limit}&offset=${offsetVal}`, {
                 headers: { Authorization: `Bearer ${token}` }
             });
 
             if (isLoadMore) {
+                if (list && currentScroll > 0) {
+                    pendingChatListScrollRef.current = currentScroll;
+                }
                 setChats(prev => {
                     const existingIds = new Set(prev.map(c => c.id));
                     const newChats = res.data.filter(c => !existingIds.has(c.id));
                     return [...prev, ...newChats];
                 });
             } else {
+                if (list && currentScroll > 0) {
+                    pendingChatListScrollRef.current = currentScroll;
+                }
                 setChats(res.data);
                 // Auto-restore last selected chat on desktop reload only; on phones start on the Sohbetler list
                 const isDesktop = !isPhoneDevice();
@@ -443,14 +495,6 @@ const Chats = () => {
                         fetchMessages(matched);
                     }
                 }
-            }
-
-            if (list && !isLoadMore) {
-                requestAnimationFrame(() => {
-                    if (chatListRef.current) {
-                        chatListRef.current.scrollTop = currentScroll;
-                    }
-                });
             }
         } catch (err) {
             console.error('Error fetching chats:', err);
@@ -518,7 +562,17 @@ const Chats = () => {
             });
 
             if (isLoadMore) {
+                const container = messagesContainerRef.current;
+                const prevScrollHeight = container ? container.scrollHeight : 0;
+                const prevScrollTop = container ? container.scrollTop : 0;
+                skipNextAutoScrollRef.current = true;
                 setMessages(prev => [...res.data, ...prev]);
+                requestAnimationFrame(() => {
+                    if (messagesContainerRef.current) {
+                        const heightDiff = messagesContainerRef.current.scrollHeight - prevScrollHeight;
+                        messagesContainerRef.current.scrollTop = prevScrollTop + heightDiff;
+                    }
+                });
             } else {
                 setMessages(res.data);
                 await axios.put(`${API_URL}/api/chats/${chat.id}/read`, {
@@ -526,6 +580,9 @@ const Chats = () => {
                 }, {
                     headers: { Authorization: `Bearer ${token}` }
                 });
+                if (chatListRef.current && chatListRef.current.scrollTop > 0) {
+                    pendingChatListScrollRef.current = chatListRef.current.scrollTop;
+                }
                 setChats(prev => prev.map(c => c.id === chat.id ? { ...c, unread_count: 0 } : c));
             }
         } catch (err) {
@@ -1147,7 +1204,11 @@ const Chats = () => {
                             </button>
                         </div>
 
-                        <div className="flex-1 overflow-y-auto p-3.5 md:p-6 space-y-4 md:space-y-5 relative scrollbar-thin scrollbar-thumb-slate-700 scrollbar-track-transparent">
+                        <div
+                            ref={messagesContainerRef}
+                            className="flex-1 overflow-y-auto p-3.5 md:p-6 space-y-4 md:space-y-5 relative scrollbar-thin scrollbar-thumb-slate-700 scrollbar-track-transparent"
+                            style={{ overflowAnchor: 'none' }}
+                        >
                             {/* Load More Button */}
                             <div className="flex justify-center mb-4">
                                 <button

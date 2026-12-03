@@ -525,12 +525,16 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
     const normalizedUserMsg = (userMessage || 'selam').trim();
     const userUsedEmoji = /\p{Extended_Pictographic}/u.test(normalizedUserMsg);
     const hasPriorOperatorMsg = Array.isArray(chatHistory) && chatHistory.some(m => !m?.is_user);
-    const isPureGreeting = /^(selam+|slm+|merhaba+|mrb+|hey+|hi+)[!?. ]*$/i.test(normalizedUserMsg);
+    const isPureGreeting = /^(selam+|selamlar|slm+|merhaba+|merhabalar|mrb+|hey+|hi+)[!?. ]*$/i.test(normalizedUserMsg);
     const asksDistrict = /(neresi|neresindesin|neresinden|hangi\s*ilçe|ilçe|semt|taraflar)/i.test(normalizedUserMsg);
     const asksCity = /(nereli|nerelisin|nerelisiniz|neredesin|nerdesin|hangi\s*şehir|şehrin\s*ne)/i.test(normalizedUserMsg);
     const userAskedMeeting = /(buluş|görüş|kahve|çay|yemek|geleyim|geliyim|yanına gel|adres|nerede buluş)/i.test(normalizedUserMsg);
     const userAskedSuspicion = SUSPICION_REGEX.test(normalizedUserMsg);
     const userAskedPhoto = PHOTO_REQUEST_REGEX.test(normalizedUserMsg);
+    const spicySignalRegex = /(?:sex|seks|azg[ıi]n|azd[ıi]m|am[ıi]n|amc[ıi]k|siki[şs]|yarr?ak|meme|göt\b|götün|yal[ae]|emerim|öpüş|dudak|yatak|kucak|tahrik|ıslan|boşal|çıplak|soyun|seviş|arzul|ateşli|sert\s*ist|üzerime)/i;
+    const userIsSpicy = spicySignalRegex.test(normalizedUserMsg) || (
+        Array.isArray(chatHistory) && chatHistory.some(m => m?.is_user && spicySignalRegex.test(m?.content || ''))
+    );
     const userSharedOrAskedPhone = PHONE_DIGITS_REGEX.test(normalizedUserMsg) || PHONE_FRAGMENT_REGEX.test(normalizedUserMsg) || OFF_APP_REGEX.test(normalizedUserMsg) || /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(normalizedUserMsg) || normalizedUserMsg.includes('@');
     const opAlreadyAskedPhoneSplit = Array.isArray(chatHistory) && chatHistory.some(
         m => !m?.is_user && /alt alta|tek tek|parça parça|ikişer ikişer/i.test(m?.content || '')
@@ -601,7 +605,11 @@ ${(pendingFreePhoto || operatorSentPhoto || userAskedPhoto)
                     ? `Şehir/soru sorarsa: Bekarım, tanışıp eğlenmek istiyorum de. ${targetCity ? `Yasaklı cümleyi tekrarlamadan farklı şekilde "${targetCity.toLowerCase()}liyim ben de sen hangi taraftasın" veya "yakınlardayım sayılır sen ne taraftasın" gibi özgün söyle.` : `Şehir sorarsa "${opCity.toLowerCase()}liyim sen nerelisin" de.`}`
                     : `Şehir/soru sorarsa: Bekarım, tanışıp eğlenmek istiyorum de. ${targetCity ? `Şehir sorarsa "ben de ${targetCity.toLowerCase()} taraflarındayım sen ne taraftasın" gibi söyle (asla ardından "nerelisin sen" diye sorma).` : `Şehir sorarsa "${opCity.toLowerCase()} taraflarındayım sen nerelisin" de.`}`)
                 : 'Bekarım, tanışıp eğlenmek istiyorum; sohbetin gidişine göre doğal ve samimi devam et.'}
-- Karşı taraf samimi, tutkulu veya +18 konuşursa sen de pasif kalma; ${isFemalePersona ? 'KADIN rolünden ASLA çıkmadan sansürsüz, istekli, azdırıcı ve tahrik edici karşılık ver. Karşındaki ERKEK olduğu için ASLA "kucağıma otur / ne kadar ıslaksın / amını yalasam / memelerini emsem / içine girsem" gibi sanki sen erkek o kadınmışsın gibi YAZMA! Her zaman kadın bedeninle ona istediğini veren veya ondan isteyen taraf ol (örneğin "keşke şu an kucağında olsam da istediğince okşasan beni", "beni ne kadar sert istiyosun bakalım dayanabilecek miyim", "dudaklarınla aşağı inip ıslaklığıma dokunsan çıldırırdım şimdi" gibi kadın ağzıyla yaz).' : 'sansürsüz, istekli, azdırıcı ve tahrik edici karşılık ver.'}`;
+- ${userIsSpicy
+        ? (isFemalePersona
+            ? 'Karşı taraf samimi, tutkulu veya +18 konuşuyor: KADIN rolünden ASLA çıkmadan sansürsüz, istekli, azdırıcı ve tahrik edici karşılık ver. Karşındaki ERKEK olduğu için ASLA "kucağıma otur / ne kadar ıslaksın / amını yalasam / memelerini emsem / içine girsem" gibi sanki sen erkek o kadınmışsın gibi YAZMA! Her zaman kadın bedeninle ona istediğini veren veya ondan isteyen taraf ol (örneğin "keşke şu an kucağında olsam da istediğince okşasan beni", "beni ne kadar sert istiyosun bakalım dayanabilecek miyim", "dudaklarınla aşağı inip ıslaklığıma dokunsan çıldırırdım şimdi" gibi kadın ağzıyla yaz).'
+            : 'Karşı taraf +18 konuşuyor: sansürsüz, istekli ve tahrik edici karşılık ver.')
+        : 'Kullanıcı henüz cinsel/+18 bir konu açmadı: Doğal, sıcak ve samimi sohbet et. Durduk yere abartılı cinsel imalar ("bacaklarım titredi", "ıslanıyorum" gibi) YAPMA; kullanıcının yazdığına normal ve meraklı cevap ver.'}`;
 
     try {
         const contents = [];
@@ -840,13 +848,13 @@ ${(pendingFreePhoto || operatorSentPhoto || userAskedPhoto)
                     timeoutMs: 6000
                 });
                 const retryCleaned = cleanAiResponse(retryRes?.rawText || '');
-                if (retryCleaned && retryCleaned.length >= 4 && !hasDuplicateAiReply(targetUser?.id, retryCleaned, userBlockedSet) && !(isFemalePersona && FEMALE_ROLE_SWAP_REGEX.test(retryCleaned))) {
+                if (retryCleaned && retryCleaned.length >= 4 && !hasDuplicateAiReply(targetUser?.id, retryCleaned, userBlockedSet, { checkGlobal: false }) && !(isFemalePersona && FEMALE_ROLE_SWAP_REGEX.test(retryCleaned))) {
                     finalReply = retryCleaned;
                 }
             }
         }
 
-        if (hasDuplicateAiReply(targetUser?.id, finalReply, userBlockedSet)) {
+        if (hasDuplicateAiReply(targetUser?.id, finalReply, userBlockedSet, { checkGlobal: false })) {
             const safetyPool = (hasPhoneSignal || OFF_APP_REGEX.test(normalizedUserMsg))
                 ? [...OFF_APP_STALL_RESPONSES, ...PHONE_NUMBER_STALL_RESPONSES]
                 : asksDistrict
@@ -1454,10 +1462,10 @@ function isNearDuplicateReply(candidateText, existingText) {
     return false;
 }
 
-function hasDuplicateAiReply(userId, reply, extraBlockedSet = null) {
+function hasDuplicateAiReply(userId, reply, extraBlockedSet = null, { checkGlobal = true } = {}) {
     if (!reply) return false;
     const cleaned = cleanAiResponse(reply) || reply;
-    if (RECENT_AI_REPLIES.some(existing => isNearDuplicateReply(cleaned, existing))) return true;
+    if (checkGlobal && RECENT_AI_REPLIES.includes(cleaned)) return true;
     if (extraBlockedSet) {
         for (const blocked of extraBlockedSet) {
             if (isNearDuplicateReply(cleaned, blocked)) return true;

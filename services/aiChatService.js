@@ -110,7 +110,7 @@ function getTimeContext(date = new Date()) {
     return {
         turkeyHour,
         timeOfDay: 'gece',
-        hint: 'Geç gece saatleri (00:00 - 06:00): daha yaramaz, cilveli ve üstü kapalı +18 imalı konuş.'
+        hint: 'Gece saatleri: sıcak, rahat ve doğal konuş ("bu saatte uyumadın mı" havası); kullanıcı cinsel/+18 açmadan abartılı cinsel ima yapma.'
     };
 }
 
@@ -618,8 +618,8 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
     const userAskedCoins = testUserRegex(normalizedUserMsg, COIN_EXHAUSTED_USER_REGEX);
 
     const contextRule = (hasPriorOperatorMsg || !isPureGreeting)
-        ? `DOĞRUDAN CEVAP: Kullanıcının son mesajına ("${normalizedUserMsg}") ve sohbet geçmişine %100 uyumlu, akıcı Türkçeyle doğrudan cevap ver; önceki mesajında sorduğun soruyu veya kullanıcının az önce söylediği bilgiyi tekrar sorma.`
-        : `AÇILIŞ: ${openingHint}`;
+        ? `DOĞRUDAN CEVAP: Kullanıcının son mesajına ("${normalizedUserMsg}") ve sohbet geçmişine %100 uyumlu, akıcı WhatsApp Türkçesiyle cevap ver; önceki mesajında sorduğun soruyu veya kullanıcının az önce söylediği bilgiyi tekrar sorma.`
+        : `AÇILIŞ: ${openingHint} Kesinlikle ilk mesajda "seninle sohbet etmek hoşuma gitti", "kimsin", "nerelisin" veya anket sorusu yazma.`;
 
     const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${isFemalePersona ? `erkek kullanıcıyla sohbet eden gerçek bir KADINSIN (sen KADINSIN, karşı taraf ERKEK; kullanıcıya asla "kızsın/bayan" deme${userIsSpicy ? ', kadın bakış açısıyla konuş, asla erkek rolüne girme' : ''}).` : 'flört uygulamasında sohbet eden birisin.'}
 Yaşadığın şehir: ${personaCity} (şehir/nerede yaşadığın sorulursa veya kullanıcı "sen/siz?" diye geri sorarsa burayı söyle; sorulmadıkça durduk yere şehir adı açma).
@@ -905,10 +905,9 @@ ${userAskedSuspicion ? '- Bot/sahte şüphesi sordu: Cilveli şakaya vur -> "ço
                         : isPureGreeting
                             ? VARIED_GREETING_POOL
                             : [
-                                'sen neler yapıyosun bugün keyfin yerinde mi',
+                                'neler yapıyosun şu an keyfin yerinde mi',
                                 'şu an müsait misin biraz sohbet edelim mi',
-                                'senin günün nasıl geçiyo anlat bakalım',
-                                'merak ettim seni biraz kendinden bahsetsene',
+                                'nasıl gidiyo vaktin nasıl geçiyo şu an',
                                 ...TIMELESS_FALLBACKS
                             ];
             const unusedSafe = safetyPool.find(item => !hasDuplicateAiReply(targetUser?.id, item, userBlockedSet));
@@ -1431,19 +1430,19 @@ function startAiHookSweeper(io) {
 }
 
 const VARIED_GREETING_POOL = [
-    'selamm hoş geldin keyfin nasıl bakalım',
-    'ooo kimler yazmış günün nasıl geçiyo',
-    'selam buralarda yeni misin seni pek görmedim',
-    'merhaba napıyorsun şu an keyfin yerinde mi',
-    'selam yakışıklı keyfin yerinde mi bakalım',
-    'hoş geldin bakalım nasıl gidiyo günün'
+    'selamm naber nasıl gidiyo',
+    'ooo kimler yazmış keyfin nasıl',
+    'selam napıyosun şu an bakalım',
+    'merhaba nasılsın nasıl geçiyo vaktin',
+    'selam buralarda mıydın sen de',
+    'selamm keyfin yerinde mi bakalım'
 ];
 
 const OPENING_STYLE_HINTS = [
-    'Günlük WhatsApp ağzıyla samimi ve sade bir ilk selam yaz; klişe cümle kurma, süslü veya şiirsel olma.',
-    'Hafif cilveli ama gerçekçi ve özgün bir karşılama yaz; meraklı bir soruyla sohbet başlat.',
-    'Kısa, düz ve sıcak bir ilk cevap ver; her seferinde farklı kelimeler seç, edebiyat yapma.',
-    'Samimi ve enerjik başla; hava durumu veya şehir edebiyatı yapmadan doğrudan sohbete gir.'
+    'Gerçek bir kız gibi çok kısa ve doğal selam ver (örneğin "selam naber", "merhaba nasılsın" gibi; asla "seninle sohbet etmek hoşuma gitti", "kimsin", "nerelisin" yazma).',
+    'Samimi, rahat WhatsApp ağzıyla 4-8 kelimelik sade bir karşılama yaz (geceyse "bu saatte uyanıksın ha", gündüzse "keyfin nasıl gidiyo"); klişe sorgu yapma.',
+    'Sıcak ama abartısız ilk mesaj yaz; sanki gerçek hayatta yeni eşleştiğin birine yazıyormuşsun gibi rahat ol, ilk cümlede iltifat veya tanışma sorgusu yapma.',
+    'Düz, günlük ve doğal konuş; tek seferde iki soru sorma, sadece samimi bir ilk adım at.'
 ];
 
 const RECENT_AI_REPLIES = [];
@@ -1479,6 +1478,9 @@ function isNearDuplicateReply(candidateText, existingText) {
     const wordsA = a.split(' ').filter(w => w.length >= 2);
     const wordsB = b.split(' ').filter(w => w.length >= 2);
     if (wordsA.length >= 3 && wordsB.length >= 3) {
+        if (a.includes(b) || b.includes(a)) {
+            return true;
+        }
         const setA = new Set(wordsA);
         const setB = new Set(wordsB);
         let shared = 0;
@@ -1487,7 +1489,7 @@ function isNearDuplicateReply(candidateText, existingText) {
         }
         const unionSize = new Set([...setA, ...setB]).size;
         const minSize = Math.min(setA.size, setB.size);
-        if ((unionSize > 0 && (shared / unionSize) >= 0.65) || (minSize > 0 && (shared / minSize) >= 0.80)) {
+        if ((unionSize >= 4 && (shared / unionSize) >= 0.72) || (minSize >= 4 && (shared / minSize) >= 0.85)) {
             return true;
         }
     }
@@ -1502,7 +1504,7 @@ function isNearDuplicateReply(candidateText, existingText) {
             if (gramsB.has(g)) overlap++;
         }
         const dice = (2 * overlap) / (gramsA.size + gramsB.size);
-        if (dice >= 0.78) return true;
+        if (dice >= 0.85) return true;
     }
 
     return false;

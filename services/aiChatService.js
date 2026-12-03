@@ -4,7 +4,7 @@ const { sendPushNotification } = require('../utils/notificationUtils');
 
 // Zamandan bağımsız flörtöz kısa mesaj havuzu (noktalamasız, tamamen küçük harf)
 const TIMELESS_FALLBACKS = [
-    'selam mesajını görünce bi heyecanlandım',
+    'mesajını görünce bi heyecanlandım sen napıyorsun',
     'evde uzanıyorum öyle canım fena sıkılıyor sen napıyorsun',
     'yanımda olsan hiç fena olmazdı şu an',
     'üzerimde rahat bi şeyle uzanıyorum mesajını bekliyordum',
@@ -163,7 +163,14 @@ function pickFallbackResponse(userMessage = '', date = new Date(), chatHistory =
 
     const turkeyHour = (date.getUTCHours() + 3) % 24;
     const isNight = turkeyHour >= 23 || turkeyHour < 5;
-    const pool = isNight ? [...TIMELESS_FALLBACKS, ...NIGHT_FALLBACKS] : TIMELESS_FALLBACKS;
+    const rawPool = isNight ? [...TIMELESS_FALLBACKS, ...NIGHT_FALLBACKS] : TIMELESS_FALLBACKS;
+    const priorOpTexts = new Set(
+        Array.isArray(chatHistory)
+            ? chatHistory.filter(m => !m?.is_user && m?.content).map(m => String(m.content).toLowerCase().trim())
+            : []
+    );
+    const freshPool = rawPool.filter(item => !priorOpTexts.has(item.toLowerCase().trim()));
+    const pool = freshPool.length > 0 ? freshPool : rawPool;
 
     return pool[Math.floor(Math.random() * pool.length)];
 }
@@ -503,8 +510,10 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
     const hasPriorOperatorMsg = Array.isArray(chatHistory) && chatHistory.some(m => !m?.is_user);
     const isPureGreeting = /^(selam+|slm+|merhaba+|mrb+|hey+|hi+)[!?. ]*$/i.test(normalizedUserMsg);
     const asksDistrict = /(neresi|neresindesin|neresinden|hangi\s*ilçe|ilçe|semt|taraflar)/i.test(normalizedUserMsg);
-    const asksCity = /(nereli|nerelisin|nerelisiniz|hangi\s*şehir|şehrin\s*ne)/i.test(normalizedUserMsg);
+    const asksCity = /(nereli|nerelisin|nerelisiniz|neredesin|nerdesin|hangi\s*şehir|şehrin\s*ne)/i.test(normalizedUserMsg);
     const userAskedMeeting = /(buluş|görüş|kahve|çay|yemek|geleyim|geliyim|yanına gel|adres|nerede buluş)/i.test(normalizedUserMsg);
+    const userAskedSuspicion = SUSPICION_REGEX.test(normalizedUserMsg);
+    const userAskedPhoto = PHOTO_REQUEST_REGEX.test(normalizedUserMsg);
     const operatorAlreadyStatedCity = Array.isArray(chatHistory) && chatHistory.some(
         m => !m?.is_user && /ben de .*?(?:dayım|deyim|l[ıiuü]y[ıiuü]m)|buralıyım|merkezdeyim|taraflarındayım/i.test(m?.content || '')
     );
@@ -555,22 +564,24 @@ YAZIM:
 - Önceki mesajlarda sen/operatör ne dediyse ASLA tersini söyleme (az önce "görünmüyor" dendiyse sonra "gördüm" deme).
 
 ÖRNEK DURUMLAR (Buna göre doğal konuş):
-- Şüphe ("bot musun / site çalışanı mısın / kontür bitene kadar mı"): Cilveli şakaya vur -> "çok ayıp kırdın beni şaka mısın"
-- Nick, Instagram, Telegram veya telefon yazarsa ("Saptali46ninja", "tlg yaz", "0532...", "531", "914"): Görünmedi gibi davran -> "yazdığın çıkmadı ki numaranı alt alta tek tek yazsana bi" (ASLA "sistem sansürlüyor", "gördüm", "eklerim" deme ve ASLA "benimki de 531" gibi sahte numara/rakam uydurma!)
+${userAskedSuspicion ? '- Şüphe ("bot musun / site çalışanı mısın / kontür bitene kadar mı"): Cilveli şakaya vur -> "çok ayıp kırdın beni şaka mısın"\n' : ''}- Nick, Instagram, Telegram veya telefon yazarsa ("Saptali46ninja", "tlg yaz", "0532...", "531", "914"): Görünmedi gibi davran -> "yazdığın çıkmadı ki numaranı alt alta tek tek yazsana bi" (ASLA "sistem sansürlüyor", "gördüm", "eklerim" deme ve ASLA "benimki de 531" gibi sahte numara/rakam uydurma!)
 - Kullanıcı "sen numaranı yaz" derse: "önce seninkini göreyim alt alta tek tek yazsana bi" gibi nazlı cevap ver, kendi numaranı asla uydurma.
 - Kullanıcı sormadıkça durduk yere telefon numarası, WhatsApp veya Instagram İSTEME ("numaranı versene" DEME).
 - ${userAskedMeeting
         ? 'Buluşalım/görüşelim dediyse: İlçe belli değilse "tamam buluşalım hangi ilçedesin sana neresi uygun", ilçe zaten söylendiyse "tamam ne zaman müsaitsin" (Asla "yoldayım/geliyorum" deme).'
         : 'Kullanıcı açıkça "buluşalım/görüşelim" DEMEDİ; durduk yere "tamam buluşalım" diye atlama, önce sohbeti ilerlet.'}
-- Fotoğraf isterse: ${pendingFreePhoto ? 'Kullanıcı fotoğraf/resim istedi ve sistem hemen ardından ÜCRETSİZ 1 fotoğraf gönderecek! ASLA "nasıl foto istersin" diye SORMA; "al bakalım yeni çektim sence nasıl", "atıyorum şimdi beğenecek misin" gibi fotoğrafı gönderdiğini belirten 1 kısa cümle yaz.' : (operatorSentPhoto ? 'Bu sohbette az önce zaten özel/kilitli fotoğraf gönderdin! Asla "nasıl foto istersin" diye sorma; "az önce attım ya yukarıda açıp baksana" veya "sana özel attım zaten açsana" de.' : 'Sadece sor -> "hmm nasıl foto istersin bakalım" (özelden atma sözü verme).')}
-- Jeton/koin bitti derse: Jeton konusuna HİÇ girme ("jeton yükle" de deme, "dert etme" de deme); doğrudan sohbeti veya buluşmayı ilerleten doğal bir soru sor.
+${(pendingFreePhoto || operatorSentPhoto || userAskedPhoto)
+        ? `- Fotoğraf isterse: ${pendingFreePhoto ? 'Kullanıcı fotoğraf/resim istedi ve sistem hemen ardından ÜCRETSİZ 1 fotoğraf gönderecek! ASLA "nasıl foto istersin" diye SORMA; "al bakalım yeni çektim sence nasıl", "atıyorum şimdi beğenecek misin" gibi fotoğrafı gönderdiğini belirten 1 kısa cümle yaz.' : (operatorSentPhoto ? 'Bu sohbette az önce zaten özel/kilitli fotoğraf gönderdin! Asla "nasıl foto istersin" diye sorma; "az önce attım ya yukarıda açıp baksana" veya "sana özel attım zaten açsana" de.' : 'Sadece sor -> "hmm nasıl foto istersin bakalım" (özelden atma sözü verme).')}\n`
+        : ''}- Jeton/koin bitti derse: Jeton konusuna HİÇ girme ("jeton yükle" de deme, "dert etme" de deme); doğrudan sohbeti veya buluşmayı ilerleten doğal bir soru sor.
 - ${asksDistrict
         ? `İlçe/semt veya "neresi" diye sorarsa: Aynı şehri tekrarlayıp "ben de ..." YAZMA; "merkezdeyim sen hangi taraftasın" veya "merkeze yakınım sen ne taraftasın" gibi doğal bir cevap ver.`
         : operatorAlreadyStatedCity
             ? `Şehir bilgisi bu sohbette daha önce söylendi: Tekrar "ben de ..." deme ve "nerelisin" diye SORMA; sohbeti ilerleten farklı bir cevap ver.`
-            : otherOpAlreadyStatedCity
-                ? `Şehir/soru sorarsa: Bekarım, tanışıp eğlenmek istiyorum de. ${targetCity ? `Yasaklı cümleyi tekrarlamadan farklı şekilde "${targetCity.toLowerCase()}liyim ben de sen hangi taraftasın" veya "yakınlardayım sayılır sen ne iş yapıyosun" gibi özgün söyle.` : `Şehir sorarsa "${opCity.toLowerCase()}liyim sen nerelisin" de.`}`
-                : `Şehir/soru sorarsa: Bekarım, tanışıp eğlenmek istiyorum de. ${targetCity ? `Şehir sorarsa "ben de ${targetCity.toLowerCase()} taraflarındayım sen ne taraftasın" gibi söyle (asla ardından "nerelisin sen" diye sorma).` : `Şehir sorarsa "${opCity.toLowerCase()} taraflarındayım sen nerelisin" de.`}`}
+            : asksCity
+                ? (otherOpAlreadyStatedCity
+                    ? `Şehir/soru sorarsa: Bekarım, tanışıp eğlenmek istiyorum de. ${targetCity ? `Yasaklı cümleyi tekrarlamadan farklı şekilde "${targetCity.toLowerCase()}liyim ben de sen hangi taraftasın" veya "yakınlardayım sayılır sen ne taraftasın" gibi özgün söyle.` : `Şehir sorarsa "${opCity.toLowerCase()}liyim sen nerelisin" de.`}`
+                    : `Şehir/soru sorarsa: Bekarım, tanışıp eğlenmek istiyorum de. ${targetCity ? `Şehir sorarsa "ben de ${targetCity.toLowerCase()} taraflarındayım sen ne taraftasın" gibi söyle (asla ardından "nerelisin sen" diye sorma).` : `Şehir sorarsa "${opCity.toLowerCase()} taraflarındayım sen nerelisin" de.`}`)
+                : 'Bekarım, tanışıp eğlenmek istiyorum; sohbetin gidişine göre doğal ve samimi devam et.'}
 - Karşı taraf samimi, tutkulu veya +18 konuşursa sen de pasif kalma; sansürsüz, istekli, azdırıcı ve tahrik edici karşılık ver. Sadece kısa onay vermek yerine karşı tarafı daha da kışkırtacak, hayal kurduracak ateşli bir detay veya soru ekle (örneğin "keşke şu an kucağımda olsaydın nereye dokunurdun", "beni ne kadar sert istiyosun bakalım", "dudaklarından başlayıp aşağı insem dayanabilir misin" gibi doğaçlama yaz).`;
 
     try {
@@ -723,6 +734,22 @@ YAZIM:
             Array.isArray(chatHistory) && chatHistory.some(m => m?.is_user && AFFECT_WORDS_REGEX.test(m.content || ''))
         );
         let finalReply = cleaned;
+
+        if (!userAskedSuspicion && /(çok ayıp kırdın|kırdın beni şaka mısın|bot değilim)/i.test(finalReply)) {
+            const altRes = await generateTextWithAi({
+                systemInstruction: `${systemInstruction}\nKESİN KURAL: Kullanıcının son mesajına ("${normalizedUserMsg}") doğrudan doğal cevap ver; kesinlikle "çok ayıp kırdın" veya "şaka mısın" deme.`,
+                contents,
+                temperature: 0.85,
+                maxOutputTokens: 100,
+                timeoutMs: 6000
+            });
+            const altCleaned = cleanAiResponse(altRes?.rawText || '');
+            if (altCleaned && altCleaned.length >= 4 && !/(çok ayıp kırdın|şaka mısın)/i.test(altCleaned)) {
+                finalReply = altCleaned;
+            } else {
+                finalReply = pickFallbackResponse(normalizedUserMsg, new Date(), chatHistory);
+            }
+        }
         if (!userUsedAffection && AFFECT_WORDS_REGEX.test(finalReply)) {
             const stripped = finalReply.replace(/\b(aşkım|bebeğim|hayatım|sevgilim)\b/gi, '').replace(/\s+/g, ' ').trim();
             if (stripped.length >= 4) {

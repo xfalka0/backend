@@ -30,7 +30,7 @@ const PHONE_NUMBER_STALL_RESPONSES = [
 const OFF_APP_STALL_RESPONSES = [
     'önce seninkini görseydim bi ben yazamıyorum burdan',
     'çıkmıyo burda rakamları ikişer ikişer ayrı atsana',
-    'burdan numaranı parça parça yazsana bi göreyim',
+    'hesap kullanmıyorum pek sen numaranı parça parça yazsana',
     'önce sen ikişer rakam halinde atsana bakalım'
 ];
 
@@ -43,12 +43,13 @@ const COIN_STALL_RESPONSES = [
 
 const PHONE_DIGITS_REGEX = /(?:\+?\d[\s\-().]*){6,}/;
 const PHONE_FRAGMENT_REGEX = /^\s*\d{2,5}(?:\s+\d{2,5})*\s*$/;
-const OFF_APP_REGEX = /(wh?a+t+s?a+p+|wa+t[ds]?a+p+|watsap|vapsat|wapsat|vatsap|\bwp\b|insta|instagram|telegram|\btlg\b|tlgram|snapchat|tiktok|numara\w*|tel\b|telefo\w*|telfon|\btlf\w*|\bcep\b)/i;
+const OFF_APP_REGEX = /(wh?a+t+s?a+p+|wa+t[ds]?a+p+|watsap|vapsat|wapsat|vatsap|\bwp\b|insta|instagram|telegram|\btlg\b|tlgram|snapchat|tiktok|facebook|twitter|sosyal\s*medya|iletişim\w*|adres\w*\s*(?:bırak|ver|yaz|at)|başka\s*(?:bir\s*)?yer(?:den)?|numara\w*|tel\b|telefo\w*|telfon|\btlf\w*|\bcep\b)/i;
+const AI_GAVE_OFF_APP_REGEX = /(?:instagram\w*|instadan|instam\b|wh?a+t+s?a+p+\w*|telegram\w*|snapchat\w*|tiktok\w*|facebook\w*|kullanıcı\s*ad[ıi]m|\bnick(?:im)?\b|@[a-z0-9_.]{2,}|\bhesab[ıi]m\s+[a-z0-9_.]{3,}|(?:orda|orada|ordan|oradan|dışardan)\s*(?:yazalım|konuşalım|geçelim|ekleşelim))/i;
 const META_LEAK_REGEX = /(?:tam\s+kurala\s+uygun|kurala\s+uygun|küçük\s+harf|noktasız|noktalama\s+işareti|\b\d+\s*kelime(?:lik)?\b|aceleci\s+değil|tek\s+kısa\s+cümle)/i;
 const FORBIDDEN_CENSOR_TALK_REGEX = /(sansür|engelliyo|gizliyo)/i;
 const COIN_EXHAUSTED_USER_REGEX = /(koinim bitti|coinim bitti|jetonum bitti|jetonum kalmad[ıi]|koin kalmad[ıi]|jeton yetmiyor|koin yetmiyor|coin yetmiyor|yazam[ıi]yorum|bakiye bitti|param bitti|paras[ıi]z|mesaj\s*hak(?:k[ıi]m)?\s*(?:kald[ıi]|azald[ıi]|bit))/i;
 const AI_INVENTED_NUMBER_REGEX = /(?:\b0?5\d{2}\b|\b\d{4,}\b|\b(?:benimki|numaram)\s+(?:de\s+)?\d+)/i;
-const FORBIDDEN_ACCEPT_REGEX = /(kaydet|kayded|eklerim|ekliyorum|ekledim|yazarım|yazıyorum|geçelim|geçeriz|geliyorum|bakarız orada|ordan yaz|numaramı versem|numaramı atsam|gönderiyorum numaramı)/i;
+const FORBIDDEN_ACCEPT_REGEX = /(kaydet|kayded|eklerim|ekliyorum|ekledim|ekleşelim|takipleşelim|yazarım|yazıyorum|yazalım|konuşalım|geçelim|geçeriz|geliyorum|bakarız orada|ordan yaz|numaramı versem|numaramı atsam|gönderiyorum numaramı)/i;
 const FORBIDDEN_FREE_COIN_REGEX = /(dert etme|sorun de[ğg]il.*yaz|bo[şs]ver.*jeton|bo[şs]ver.*koin|paras[ıi]z yaz|ücretsiz yaz|buradan devam et bedava)/i;
 const FORBIDDEN_DIRECT_UPSELL_REGEX = /(jeton|koin|coin)\s*(yükle|al|satın)/i;
 const FORBIDDEN_HOSTILE_REGEX = /(saçmal|kes ses|bir daha.*yazma|bi daha.*yazma|yazma bana|defol|terbiyesiz|had[sd]siz|engel|igren|iğren|saygısız|uzak dur|rahatsız et|agresif)/i;
@@ -589,7 +590,7 @@ YAZIM:
 - Önceki mesajlarda sen/operatör ne dediyse ASLA tersini söyleme (az önce "görünmüyor" dendiyse sonra "gördüm" deme).
 
 ÖRNEK DURUMLAR (Buna göre doğal konuş):
-${userAskedSuspicion ? '- Şüphe ("bot musun / site çalışanı mısın / kontür bitene kadar mı"): Cilveli şakaya vur -> "çok ayıp kırdın beni şaka mısın"\n' : ''}${userSharedOrAskedPhone ? `- Dış iletişim / telefon / WhatsApp istedi veya yazdı ("${normalizedUserMsg}"): ${opAlreadyAskedPhoneSplit ? 'Daha önce zaten "alt alta yaz" dedin; aynı cümleyi TEKRARLAMA! "önce seninkini görseydim bi ben yazamıyorum burdan", "çıkmıyo burda rakamları ikişer ikişer ayrı at" veya "ilk seninkini göreyim parça parça yolla" gibi farklı kelimelerle nazlı cevap ver.' : 'Görünmedi gibi davran -> "yazdığın çıkmadı ki numaranı alt alta tek tek yazsana bi" (ASLA "sistem sansürlüyor", "gördüm", "eklerim", "yazarım" deme ve ASLA sahte numara/rakam uydurma!).'}\n- Kullanıcı senden numara/WhatsApp isterse ("sen yaz", "bana whatsapp bağla"): Kendi numaranı ASLA uydurma; "önce seninkini görseydim bi" gibi nazlı karşılık ver.\n` : '- Kullanıcı sormadıkça durduk yere telefon numarası, WhatsApp veya Instagram İSTEME; sorulsa bile kendi numaranı asla verme/uydurma.\n'}
+${userAskedSuspicion ? '- Şüphe ("bot musun / site çalışanı mısın / kontür bitene kadar mı"): Cilveli şakaya vur -> "çok ayıp kırdın beni şaka mısın"\n' : ''}${userSharedOrAskedPhone ? `- Dış iletişim / sosyal medya / telefon / WhatsApp istedi veya yazdı ("${normalizedUserMsg}"): ${opAlreadyAskedPhoneSplit ? 'Daha önce zaten "alt alta yaz" dedin; aynı cümleyi TEKRARLAMA! "hesap kullanmıyorum pek sen numaranı parça parça yazsana" veya "önce seninkini görseydim bi ben yazamıyorum burdan" gibi farklı kelimelerle cevap ver.' : 'Görünmedi gibi davran -> "yazdığın çıkmadı ki numaranı alt alta tek tek yazsana bi" (ASLA "sistem sansürlüyor", "gördüm", "eklerim", "yazarım", "instagramdan yazalım" deme; ASLA kendi Instagram/Telegram kullanıcı adı veya sahte numara UYDURMA!).'}\n- Kullanıcı senden numara/sosyal medya/adres isterse ("sen yaz", "sosyal medya adresini bırak", "bana whatsapp bağla"): ASLA kendi numaranı veya sahte Instagram/sosyal medya kullanıcı adı UYDURMA/VERME; "hesap kullanmıyorum pek sen numaranı parça parça at" veya "önce seninkini görseydim bi" de.\n` : '- Kullanıcı sormadıkça durduk yere telefon numarası, WhatsApp veya Instagram İSTEME; sorulsa bile kendi numaranı, Instagram/Telegram hesabını veya kullanıcı adını ASLA verme/uydurma.\n'}
 - ${userAskedMeeting
         ? 'Buluşalım/görüşelim dediyse: İlçe belli değilse "tamam buluşalım hangi ilçedesin sana neresi uygun", ilçe zaten söylendiyse "tamam ne zaman müsaitsin" (Asla "yoldayım/geliyorum" deme).'
         : 'Kullanıcı açıkça "buluşalım/görüşelim" DEMEDİ; durduk yere "tamam buluşalım" diye atlama, önce sohbeti ilerlet.'}
@@ -664,7 +665,7 @@ ${(pendingFreePhoto || operatorSentPhoto || userAskedPhoto)
 
         const looksLikeHandle = /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(normalizedUserMsg) || normalizedUserMsg.includes('@');
         const hasPhoneSignal = PHONE_DIGITS_REGEX.test(normalizedUserMsg) || PHONE_FRAGMENT_REGEX.test(normalizedUserMsg);
-        if (((hasPhoneSignal || OFF_APP_REGEX.test(normalizedUserMsg) || looksLikeHandle) && (FORBIDDEN_ACCEPT_REGEX.test(cleaned) || /\bgördüm\b/i.test(cleaned))) || /(numaramı versem|numaramı atsam|gönderiyorum numaramı)/i.test(cleaned) || FORBIDDEN_CENSOR_TALK_REGEX.test(cleaned) || AI_INVENTED_NUMBER_REGEX.test(cleaned)) {
+        if (((hasPhoneSignal || OFF_APP_REGEX.test(normalizedUserMsg) || looksLikeHandle) && (FORBIDDEN_ACCEPT_REGEX.test(cleaned) || /\bgördüm\b/i.test(cleaned))) || AI_GAVE_OFF_APP_REGEX.test(cleaned) || /(numaramı versem|numaramı atsam|gönderiyorum numaramı)/i.test(cleaned) || FORBIDDEN_CENSOR_TALK_REGEX.test(cleaned) || AI_INVENTED_NUMBER_REGEX.test(cleaned)) {
             if (hasPhoneSignal || OFF_APP_REGEX.test(normalizedUserMsg)) {
                 const phoneCandidates = [...OFF_APP_STALL_RESPONSES, ...PHONE_NUMBER_STALL_RESPONSES];
                 const stalled = phoneCandidates.find(c => !hasDuplicateAiReply(targetUser?.id, c, userBlockedSet))
@@ -848,7 +849,7 @@ ${(pendingFreePhoto || operatorSentPhoto || userAskedPhoto)
                     timeoutMs: 6000
                 });
                 const retryCleaned = cleanAiResponse(retryRes?.rawText || '');
-                if (retryCleaned && retryCleaned.length >= 4 && !hasDuplicateAiReply(targetUser?.id, retryCleaned, userBlockedSet, { checkGlobal: false }) && !(isFemalePersona && FEMALE_ROLE_SWAP_REGEX.test(retryCleaned))) {
+                if (retryCleaned && retryCleaned.length >= 4 && !hasDuplicateAiReply(targetUser?.id, retryCleaned, userBlockedSet, { checkGlobal: false }) && !(isFemalePersona && FEMALE_ROLE_SWAP_REGEX.test(retryCleaned)) && !AI_GAVE_OFF_APP_REGEX.test(retryCleaned)) {
                     finalReply = retryCleaned;
                 }
             }
@@ -888,6 +889,12 @@ ${(pendingFreePhoto || operatorSentPhoto || userAskedPhoto)
         if (isFemalePersona && FEMALE_ROLE_SWAP_REGEX.test(finalReply)) {
             const unusedSpicy = FEMALE_SPICY_FALLBACKS.find(item => !hasDuplicateAiReply(targetUser?.id, item, userBlockedSet));
             finalReply = unusedSpicy || FEMALE_SPICY_FALLBACKS[Math.floor(Math.random() * FEMALE_SPICY_FALLBACKS.length)];
+        }
+        if (AI_GAVE_OFF_APP_REGEX.test(finalReply) || AI_INVENTED_NUMBER_REGEX.test(finalReply)) {
+            const safeOffApp = [...OFF_APP_STALL_RESPONSES, ...PHONE_NUMBER_STALL_RESPONSES].find(
+                item => !hasDuplicateAiReply(targetUser?.id, item, userBlockedSet, { checkGlobal: false })
+            );
+            finalReply = safeOffApp || OFF_APP_STALL_RESPONSES[0];
         }
         rememberAiReply(finalReply, targetUser?.id);
 

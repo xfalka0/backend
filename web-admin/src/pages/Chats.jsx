@@ -653,10 +653,7 @@ const Chats = () => {
 
     const sendTextMessage = (content, autoJump = false) => {
         const trimmed = content.trim();
-        if (!trimmed || trimmed.length < 10 || !selectedChat) {
-            if (trimmed && trimmed.length < 10) {
-                alert('Mesaj en az 10 karakter olmalıdır.');
-            }
+        if (!trimmed || !selectedChat) {
             return;
         }
 
@@ -1483,7 +1480,7 @@ const Chats = () => {
                                     <button
                                         type="button"
                                         onClick={() => sendTextMessage(input, false)}
-                                        disabled={uploading || input.trim().length < 10}
+                                        disabled={uploading || !input.trim()}
                                         className="flex-1 md:flex-none bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 md:px-5 py-3 md:py-4 rounded-xl md:rounded-2xl font-bold text-xs uppercase tracking-wider transition-all border border-white/10 active:scale-95 disabled:opacity-50 cursor-pointer"
                                         title="Sadece Gönder (Enter)"
                                     >
@@ -1493,7 +1490,7 @@ const Chats = () => {
                                     <button
                                         type="button"
                                         onClick={() => sendTextMessage(input, true)}
-                                        disabled={uploading || input.trim().length < 10}
+                                        disabled={uploading || !input.trim()}
                                         className="flex-[1.5] md:flex-none justify-center bg-gradient-to-r from-fuchsia-600 to-purple-600 hover:from-fuchsia-500 hover:to-purple-500 text-white px-4 md:px-6 py-3 md:py-4 rounded-xl md:rounded-2xl font-black text-xs uppercase tracking-wider transition-all shadow-xl shadow-fuchsia-600/30 active:scale-95 disabled:opacity-50 flex items-center gap-2 shrink-0 cursor-pointer"
                                         title="Gönder & Sonraki Mesaja Geç (Shift + Enter)"
                                     >
@@ -1513,8 +1510,8 @@ const Chats = () => {
                                         <span className="font-bold text-slate-300">↵ Enter:</span> Sadece Gönder
                                     </span>
                                 </div>
-                                <span className={`text-[10px] font-bold ${input.trim().length >= 10 ? 'text-emerald-400' : 'text-slate-500'}`}>
-                                    {input.trim().length}/10 karakter min.
+                                <span className={`text-[10px] font-bold ${input.trim().length > 0 ? 'text-emerald-400' : 'text-slate-500'}`}>
+                                    {input.trim().length} karakter
                                 </span>
                             </div>
                         </form>

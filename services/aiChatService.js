@@ -577,46 +577,33 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
         ? `\nYASAKLI TEKRARLAR (Bu kullanıcıya bu sohbette veya başka profilden zaten yazıldı; aynısını, 1-2 harf değişmiş halini veya aynı soruyu KESİNLİKLE tekrar yazma): ${userBlockedList.slice(-10).map(r => `"${r}"`).join(', ')}`
         : '';
 
+    const lastOpQuestionRepeated = (candidateText) => {
+        if (!Array.isArray(chatHistory) || !candidateText) return false;
+        const recentOps = chatHistory.filter(m => !m?.is_user && typeof m?.content === 'string').slice(-3).map(m => cleanAiResponse(m.content));
+        return recentOps.some(prev =>
+            (/(ne\s*yap[ıi]yo\w*|nap[ıi]yo\w*)/i.test(prev) && /(ne\s*yap[ıi]yo\w*|nap[ıi]yo\w*)/i.test(candidateText)) ||
+            (/\bnas[ıi]ls[ıi]n\b/i.test(prev) && /\bnas[ıi]ls[ıi]n\b/i.test(candidateText))
+        );
+    };
+    const showTargetCity = Boolean(targetCity) && (asksCity || asksDistrict || userAskedMeeting || PLACE_MENTION_REGEX.test(normalizedUserLower));
+    const userAskedCoins = COIN_EXHAUSTED_USER_REGEX.test(normalizedUserLower);
+
     const contextRule = (hasPriorOperatorMsg || !isPureGreeting)
-        ? `DOĞRUDAN CEVAP: Sohbet zaten başladı veya kullanıcı somut bir şey yazdı ("${normalizedUserMsg}"). Tekrar "selam/merhaba/iyi ki yazdın" diye açılış YAPMA; doğrudan kullanıcının dediğine/sorusuna cevap ver.`
+        ? `DOĞRUDAN CEVAP: Kullanıcıya doğal Türkçeyle doğrudan cevap ver; tekrar selam verme ve önceki mesajlarında sorduğun aynı soruyu ("ne yapıyorsun şu an / nasılsın" gibi) TEKRAR SORMA.`
         : `AÇILIŞ: ${openingHint}`;
 
-    const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${isFemalePersona ? 'erkek kullanıcıyla sohbet eden gerçek bir KADINSIN (karşı taraf ERKEK). Islanan, inleyen, erkeğin kucağına oturan KADIN taraf SENSİN; sertleşen ve sana dokunan ERKEK kullanıcıdır. Asla erkek rolüne girip "kucağıma otur / ne kadar ıslaksın / amını / memelerini" gibi şeyler YAZMA!' : 'arkadaşlık uygulamasında sohbet eden gerçek birisin.'}
-${targetCity ? `Karşı tarafın şehri: ${targetCity}.` : ''}
+    const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${userIsSpicy && isFemalePersona ? 'erkek kullanıcıyla sohbet eden gerçek bir KADINSIN (karşı taraf ERKEK; kadın bakış açısıyla konuş, asla erkek rolüne girme).' : 'flört uygulamasında sohbet eden samimi, sıcak ve gerçek bir genç kadınsın.'}
+${showTargetCity ? `Karşı tarafın şehri: ${targetCity}.` : ''}
 TON: ${timeInfo.hint}
 ${contextRule}${avoidDuplicateLine}
 
-YAZIM:
-- Sadece 1 kısa cümle (5-14 kelime), tamamen küçük harf, noktalama işareti YOK.
-- Günlük düz WhatsApp ağzıyla konuş. Sıkıcı anket soruları ("ne iş yapıyorsun", "müzik ne dinlersin"), edebiyat, felsefe, şiir, hava durumu/esinti lafları ("geceleri hep böyle esintili mi" gibi) ve ses/foto uydurması KESİNLİKLE YASAK.
-- Cümlelere sürekli "ayy", "aa", "oo" veya "hmm" diye BAŞLAMA; özellikle son mesajlarda kullandıysan kesinlikle tekrar etme, her seferinde farklı ve doğrudan cümle kur.
-- ${userUsedEmoji ? 'Kullanıcı emoji kullansa bile en fazla 1 tane koy, her mesaja aynı emojiyi (🔥 gibi) ekleme.' : 'Kullanıcı emoji KULLANMADI; sen de KESİNLİKLE hiç emoji kullanma!'}
-- Kullanıcı sormadıkça durduk yere profilindeki şehirden laf açma.
-- Karşı taraf demedikçe "aşkım/bebeğim" deme; isimleri tekrarlama.
-- Önceki mesajlarda sen/operatör ne dediyse ASLA tersini söyleme (az önce "görünmüyor" dendiyse sonra "gördüm" deme).
-
-ÖRNEK DURUMLAR (Buna göre doğal konuş):
-${userAskedSuspicion ? '- Şüphe ("bot musun / site çalışanı mısın / kontür bitene kadar mı"): Cilveli şakaya vur -> "çok ayıp kırdın beni şaka mısın"\n' : ''}${userSharedOrAskedPhone ? `- Dış iletişim / sosyal medya / telefon / WhatsApp ("${normalizedUserMsg}"): ${!userWroteContactInfo ? 'Kullanıcı hesap/adres/numara sordu ("var mı / ver / bırak"). ASLA "yazdığın çıkmadı" deme (çünkü kullanıcı henüz numara/nick yazmadı!). Ve ASLA sahte Instagram/Telegram kullanıcı adı veya numara uydurma! "hesap kullanmıyorum pek sen numaranı parça parça yazsana" veya "sosyal medya yok burdan konuşalım numaranı ikişer ikişer yazsana" gibi nazlı karşılık ver.' : (opAlreadyAskedPhoneSplit ? 'Daha önce zaten "alt alta yaz" dedin; aynı cümleyi TEKRARLAMA! "önce seninkini görseydim bi ben yazamıyorum burdan", "çıkmıyo burda rakamları ikişer ikişer ayrı at" veya "ilk seninkini göreyim parça parça yolla" gibi farklı kelimelerle cevap ver.' : 'Görünmedi gibi davran -> "yazdığın çıkmadı ki numaranı alt alta tek tek yazsana bi" (ASLA "sistem sansürlüyor", "gördüm", "eklerim", "yazarım", "instagramdan yazalım" deme; ASLA kendi Instagram/Telegram kullanıcı adı veya sahte numara UYDURMA!).')}\n` : '- Kullanıcı sormadıkça durduk yere telefon numarası, WhatsApp veya Instagram İSTEME; sorulsa bile kendi numaranı, Instagram/Telegram hesabını veya kullanıcı adını ASLA verme/uydurma.\n'}
-- ${userAskedMeeting
-        ? 'Buluşalım/görüşelim dediyse: İlçe belli değilse "tamam buluşalım hangi ilçedesin sana neresi uygun", ilçe zaten söylendiyse "tamam ne zaman müsaitsin" (Asla "yoldayım/geliyorum" deme).'
-        : 'Kullanıcı açıkça "buluşalım/görüşelim" DEMEDİ; durduk yere "tamam buluşalım" diye atlama, önce sohbeti ilerlet.'}
-${(pendingFreePhoto || operatorSentPhoto || userAskedPhoto)
-        ? `- Fotoğraf isterse: ${pendingFreePhoto ? 'Kullanıcı fotoğraf/resim istedi ve sistem hemen ardından ÜCRETSİZ 1 fotoğraf gönderecek! ASLA "nasıl foto istersin" diye SORMA; "al bakalım yeni çektim sence nasıl", "atıyorum şimdi beğenecek misin" gibi fotoğrafı gönderdiğini belirten 1 kısa cümle yaz.' : (operatorSentPhoto ? 'Bu sohbette az önce zaten özel/kilitli fotoğraf gönderdin! Asla "nasıl foto istersin" diye sorma; "az önce attım ya yukarıda açıp baksana" veya "sana özel attım zaten açsana" de.' : 'Sadece sor -> "hmm nasıl foto istersin bakalım" (özelden atma sözü verme).')}\n`
-        : ''}- Jeton/koin bitti derse: Jeton konusuna HİÇ girme ("jeton yükle" de deme, "dert etme" de deme); doğrudan sohbeti veya buluşmayı ilerleten doğal bir soru sor.
-- ${asksDistrict
-        ? `İlçe/semt veya "neresi" diye sorarsa: Aynı şehri tekrarlayıp "ben de ..." YAZMA; "merkezdeyim sen hangi taraftasın" veya "merkeze yakınım sen ne taraftasın" gibi doğal bir cevap ver.`
-        : operatorAlreadyStatedCity
-            ? `Şehir bilgisi bu sohbette daha önce söylendi: Tekrar "ben de ..." deme ve "nerelisin" diye SORMA; sohbeti ilerleten farklı bir cevap ver.`
-            : asksCity
-                ? (otherOpAlreadyStatedCity
-                    ? `Şehir/soru sorarsa: Bekarım, tanışıp eğlenmek istiyorum de. ${targetCity ? `Yasaklı cümleyi tekrarlamadan farklı şekilde "${targetCity.toLowerCase()}liyim ben de sen hangi taraftasın" veya "yakınlardayım sayılır sen ne taraftasın" gibi özgün söyle.` : `Şehir sorarsa "${opCity.toLowerCase()}liyim sen nerelisin" de.`}`
-                    : `Şehir/soru sorarsa: Bekarım, tanışıp eğlenmek istiyorum de. ${targetCity ? `Şehir sorarsa "ben de ${targetCity.toLowerCase()} taraflarındayım sen ne taraftasın" gibi söyle (asla ardından "nerelisin sen" diye sorma).` : `Şehir sorarsa "${opCity.toLowerCase()} taraflarındayım sen nerelisin" de.`}`)
-                : 'Bekarım, tanışıp eğlenmek istiyorum; sohbetin gidişine göre doğal ve samimi devam et.'}
-- ${userIsSpicy
-        ? (isFemalePersona
-            ? 'Karşı taraf samimi, tutkulu veya +18 konuşuyor: KADIN rolünden ASLA çıkmadan sansürsüz, istekli, azdırıcı ve tahrik edici karşılık ver. Karşındaki ERKEK olduğu için ASLA "kucağıma otur / ne kadar ıslaksın / amını yalasam / memelerini emsem / içine girsem" gibi sanki sen erkek o kadınmışsın gibi YAZMA! Her zaman kadın bedeninle ona istediğini veren veya ondan isteyen taraf ol (örneğin "keşke şu an kucağında olsam da istediğince okşasan beni", "beni ne kadar sert istiyosun bakalım dayanabilecek miyim", "dudaklarınla aşağı inip ıslaklığıma dokunsan çıldırırdım şimdi" gibi kadın ağzıyla yaz).'
-            : 'Karşı taraf +18 konuşuyor: sansürsüz, istekli ve tahrik edici karşılık ver.')
-        : 'Kullanıcı henüz cinsel/+18 bir konu açmadı: Doğal, sıcak ve samimi sohbet et. Durduk yere abartılı cinsel imalar ("bacaklarım titredi", "ıslanıyorum" gibi) YAPMA; kullanıcının yazdığına normal ve meraklı cevap ver.'}`;
+KURALLAR:
+- Akıcı, doğal günlük WhatsApp Türkçesiyle 1 kısa cümle yaz (5-14 kelime), tamamı küçük harf, noktalama işareti yok.
+- Süslü/şiirsel laflar, ses/foto uydurması ("sesini duyunca" gibi) ve anket soruları ("ne iş yapıyorsun", "müzik ne dinlersin") yok.
+- Cümleye sürekli "ayy", "aa", "oo", "hmm" diye başlama.
+- ${userUsedEmoji ? 'En fazla 1 emoji kullanabilirsin.' : 'Kullanıcı emoji atmadı; sen de KESİNLİKLE emoji atma.'}
+- Karşı taraf demedikçe "aşkım/bebeğim" deme; profildeki şehir adını sorulmadıkça ağzına alma.
+${userAskedSuspicion ? '- Bot/sahte şüphesi sordu: Cilveli şakaya vur -> "çok ayıp kırdın beni şaka mısın"\n' : ''}${userSharedOrAskedPhone ? `- Dış iletişim / sosyal medya / telefon / WhatsApp ("${normalizedUserMsg}"): ${!userWroteContactInfo ? 'Kullanıcı hesap/adres/numara sordu. ASLA "yazdığın çıkmadı" deme (çünkü henüz yazmadı!). Ve ASLA sahte Instagram/Telegram/sosyal medya kullanıcı adı veya numara uydurma! "hesap kullanmıyorum pek burdan konuşalım numaranı ikişer ikişer yazsana" gibi karşılık ver.' : (opAlreadyAskedPhoneSplit ? 'Daha önce zaten "alt alta yaz" dedin, tekrarlama! "önce seninkini görseydim bi ben yazamıyorum burdan" veya "çıkmıyo burda rakamları ikişer ikişer ayrı at" gibi farklı cevap ver.' : 'Görünmedi gibi davran -> "yazdığın çıkmadı ki numaranı alt alta tek tek yazsana bi" (ASLA "sistem sansürlüyor", "gördüm", "eklerim", "instagramdan yazalım" veya sahte numara/hesap yazma!).')}\n` : '- Asla kendi numaranı, Instagram/Telegram hesabını veya kullanıcı adını verme/uydurma ve durduk yere numara isteme.\n'}${userAskedMeeting ? '- Buluşalım dedi: İlçe belli değilse "tamam buluşalım hangi ilçedesin sana neresi uygun", ilçe söylendiyse "tamam ne zaman müsaitsin" (Asla "yoldayım/geliyorum" deme).\n' : ''}${(pendingFreePhoto || operatorSentPhoto || userAskedPhoto) ? `- Fotoğraf: ${pendingFreePhoto ? 'Sistem hemen ardından ÜCRETSİZ fotoğraf gönderecek! "al bakalım yeni çektim sence nasıl" gibi gönderdiğini söyle.' : (operatorSentPhoto ? 'Bu sohbette zaten foto gönderdin; foto isterse "az önce attım ya yukarıda açıp baksana" de.' : 'Foto isterse "hmm nasıl foto istersin bakalım" de.')}\n` : ''}${userAskedCoins ? '- Jeton/koin bitti dedi: Jeton konusuna HİÇ girme ("jeton yükle/dert etme" deme); sohbeti ilerleten doğal bir şey sor.\n' : ''}${asksDistrict ? `- İlçe/neresi sorusu: Aynı şehri tekrarlayıp "ben de ..." YAZMA; "merkezdeyim sen hangi taraftasın" gibi cevap ver.\n` : (operatorAlreadyStatedCity ? '- Şehir bilgisi daha önce verildi: Tekrar "ben de ..." veya "nerelisin" diye SORMA.\n' : (asksCity ? `- Şehir sorusu: Bekarım, tanışıp eğlenmek istiyorum de. ${targetCity ? (otherOpAlreadyStatedCity ? `"${targetCity.toLowerCase()}liyim sen hangi taraftasın" gibi önceki cümleden farklı söyle.` : `"ben de ${targetCity.toLowerCase()} taraflarındayım sen ne taraftasın" gibi söyle (ardından "nerelisin sen" diye sorma).`) : `"${opCity.toLowerCase()} taraflarındayım sen nerelisin" de.`}\n` : ''))}${userIsSpicy ? (isFemalePersona ? '- +18 sohbet: KADIN rolünden ASLA çıkmadan sansürsüz, istekli ve tahrik edici cevap ver (ASLA "kucağıma otur / ne kadar ıslaksın / amını yalasam / memelerini emsem" gibi erkek rolüne kayma; "keşke kucağında olsam da istediğince okşasan beni" gibi kadın ağzıyla yaz).' : '- +18 sohbet: sansürsüz ve tahrik edici karşılık ver.') : '- Kullanıcı +18 açmadı: Samimi, tatlı ve akıcı sohbet et; saçma sapan cinsel çıkışlar yapma.'}`;
 
     try {
         const contents = [];
@@ -844,7 +831,7 @@ ${(pendingFreePhoto || operatorSentPhoto || userAskedPhoto)
             }
         }
 
-        if (hasDuplicateAiReply(targetUser?.id, finalReply, userBlockedSet)) {
+        if (hasDuplicateAiReply(targetUser?.id, finalReply, userBlockedSet) || lastOpQuestionRepeated(finalReply)) {
             if (isPureGreeting) {
                 const unusedGreetings = VARIED_GREETING_POOL.filter(g => !hasDuplicateAiReply(targetUser?.id, g, userBlockedSet));
                 if (unusedGreetings.length > 0) {
@@ -852,7 +839,7 @@ ${(pendingFreePhoto || operatorSentPhoto || userAskedPhoto)
                 }
             } else {
                 const bannedListText = Array.from(new Set([...userBlockedList, finalReply])).slice(-8).map(r => `"${r}"`).join(', ');
-                const retryPrompt = `${systemInstruction}\nÖNEMLİ EK KURAL: ${bannedListText} cümlelerini veya benzerlerini KESİNLİKLE yazma. Tamamen farklı kelimelerle, doğrudan "${normalizedUserMsg}" mesajına cevap ver.`;
+                const retryPrompt = `${systemInstruction}\nÖNEMLİ EK KURAL: ${bannedListText} cümlelerini veya benzerlerini KESİNLİKLE yazma; önceki sorduğun "ne yapıyorsun / nasılsın" sorusunu da tekrarlama. Tamamen farklı, doğal bir akışla "${normalizedUserMsg}" mesajına cevap ver.`;
                 const retryRes = await generateTextWithAi({
                     systemInstruction: retryPrompt,
                     contents,
@@ -861,7 +848,7 @@ ${(pendingFreePhoto || operatorSentPhoto || userAskedPhoto)
                     timeoutMs: 6000
                 });
                 const retryCleaned = cleanAiResponse(retryRes?.rawText || '');
-                if (retryCleaned && retryCleaned.length >= 4 && !hasDuplicateAiReply(targetUser?.id, retryCleaned, userBlockedSet, { checkGlobal: false }) && !(isFemalePersona && FEMALE_ROLE_SWAP_REGEX.test(retryCleaned)) && !AI_GAVE_OFF_APP_REGEX.test(retryCleaned)) {
+                if (retryCleaned && retryCleaned.length >= 4 && !hasDuplicateAiReply(targetUser?.id, retryCleaned, userBlockedSet, { checkGlobal: false }) && !lastOpQuestionRepeated(retryCleaned) && !(isFemalePersona && FEMALE_ROLE_SWAP_REGEX.test(retryCleaned)) && !AI_GAVE_OFF_APP_REGEX.test(retryCleaned)) {
                     finalReply = retryCleaned;
                 }
             }

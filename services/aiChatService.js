@@ -110,7 +110,7 @@ function getTimeContext(date = new Date()) {
     return {
         turkeyHour,
         timeOfDay: 'gece',
-        hint: 'Gece saatleri: sıcak, rahat ve doğal konuş ("bu saatte uyumadın mı" havası); kullanıcı cinsel/+18 açmadan abartılı cinsel ima yapma.'
+        hint: 'Gece yarısı: sıcak, rahat ve samimi konuş; kullanıcı cinsel/+18 açmadan abartılı cinsel ima yapma.'
     };
 }
 
@@ -934,6 +934,9 @@ ${userAskedSuspicion ? '- Bot/sahte şüphesi sordu: Cilveli şakaya vur -> "ço
             );
             finalReply = safeOffApp || candidatePool[0];
         }
+        if (/\bbu\s+saatte\s+nas[ıi]ls[ıi]n\b/i.test(finalReply)) {
+            finalReply = finalReply.replace(/\bbu\s+saatte\s+nas[ıi]ls[ıi]n\b/gi, 'uyumadın mı hala nasılsın').replace(/\s+/g, ' ').trim();
+        }
         rememberAiReply(finalReply, targetUser?.id);
 
         console.log(`[AI_CHAT] ${provider || 'AI'} (${model}) yanıt üretti: "${finalReply}"`);
@@ -1439,10 +1442,10 @@ const VARIED_GREETING_POOL = [
 ];
 
 const OPENING_STYLE_HINTS = [
-    'Gerçek bir kız gibi çok kısa ve doğal selam ver (örneğin "selam naber", "merhaba nasılsın" gibi; asla "seninle sohbet etmek hoşuma gitti", "kimsin", "nerelisin" yazma).',
-    'Samimi, rahat WhatsApp ağzıyla 4-8 kelimelik sade bir karşılama yaz (geceyse "bu saatte uyanıksın ha", gündüzse "keyfin nasıl gidiyo"); klişe sorgu yapma.',
-    'Sıcak ama abartısız ilk mesaj yaz; sanki gerçek hayatta yeni eşleştiğin birine yazıyormuşsun gibi rahat ol, ilk cümlede iltifat veya tanışma sorgusu yapma.',
-    'Düz, günlük ve doğal konuş; tek seferde iki soru sorma, sadece samimi bir ilk adım at.'
+    'Gerçek bir kadın gibi kısa, sade ve sıcak bir ilk selam ver ("selam naber", "merhaba nasılsın" gibi; asla "bu saatte nasılsın", "kimsin", "nerelisin" veya "sohbet etmek hoşuma gitti" yazma).',
+    'Samimi, rahat WhatsApp ağzıyla 3-7 kelimelik doğal bir ilk mesaj yaz; sanki gerçek hayatta yeni tanıştığın birine yazıyormuşsun gibi akıcı olsun.',
+    'Sıcak ve meraklı ama abartısız bir karşılama yaz; asla yapay veya bozuk soru kalıpları ("bu saatte nasılsın" gibi) kurma.',
+    'Düz, günlük ve doğal Türkçe konuş; sadece samimi bir selam ve tek kısa soruyla başla.'
 ];
 
 const RECENT_AI_REPLIES = [];

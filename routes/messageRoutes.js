@@ -100,12 +100,24 @@ router.post('/', authenticateToken, async (req, res) => {
             [chatId, finalSenderId, content, type || 'text']
         );
         await client.query('UPDATE chats SET last_message_at = NOW(), last_message = $2 WHERE id = $1', [chatId, content]);
+        const chatMetaRes = await client.query('SELECT user_id, operator_id FROM chats WHERE id = $1', [chatId]);
+        const chatMeta = chatMetaRes.rows[0] || null;
         await client.query('COMMIT');
 
         const io = req.app.get('io');
         if (io && cost > 0) {
             io.emit('admin_balance_update', { userId: finalSenderId, newBalance });
             io.to(finalSenderId.toString()).emit('balance_update', { userId: finalSenderId, newBalance });
+        }
+
+        if (!isManagement && (type || 'text') === 'text' && chatMeta && chatMeta.user_id?.toString() === finalSenderId.toString() && chatMeta.operator_id) {
+            processAiAutoReply({
+                io,
+                chatId,
+                userId: finalSenderId,
+                operatorId: chatMeta.operator_id,
+                userMessage: content
+            }).catch(() => {});
         }
 
         res.json(result.rows[0]);

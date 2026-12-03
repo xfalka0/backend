@@ -42,7 +42,8 @@ const COIN_STALL_RESPONSES = [
 
 const PHONE_DIGITS_REGEX = /(?:\+?\d[\s\-().]*){6,}/;
 const PHONE_FRAGMENT_REGEX = /^\s*\d{2,5}(?:\s+\d{2,5})*\s*$/;
-const OFF_APP_REGEX = /(whatsapp|whatsap|watsap|vapsat|wapsat|\bwp\b|insta|instagram|telegram|\btlg\b|tlgram|snapchat|tiktok|numara|tel\b|telefon)/i;
+const OFF_APP_REGEX = /(whatsapp|whatsap|watsap|vapsat|wapsat|\bwp\b|insta|instagram|telegram|\btlg\b|tlgram|snapchat|tiktok|numara|tel\b|telefon|tlfon|telfon|\btlf\w*|\bcep\b)/i;
+const META_LEAK_REGEX = /(?:tam\s+kurala\s+uygun|kurala\s+uygun|küçük\s+harf|noktasız|noktalama\s+işareti|\b\d+\s*kelime(?:lik)?\b|aceleci\s+değil|tek\s+kısa\s+cümle)/i;
 const FORBIDDEN_CENSOR_TALK_REGEX = /(sansür|engelliyo|gizliyo)/i;
 const COIN_EXHAUSTED_USER_REGEX = /(koinim bitti|coinim bitti|jetonum bitti|jetonum kalmad[ıi]|koin kalmad[ıi]|jeton yetmiyor|koin yetmiyor|coin yetmiyor|yazam[ıi]yorum|bakiye bitti|param bitti|paras[ıi]z|mesaj\s*hak(?:k[ıi]m)?\s*(?:kald[ıi]|azald[ıi]|bit))/i;
 const AI_INVENTED_NUMBER_REGEX = /(?:\b0?5\d{2}\b|\b\d{4,}\b|\b(?:benimki|numaram)\s+(?:de\s+)?\d+)/i;
@@ -166,12 +167,20 @@ function pickFallbackResponse(userMessage = '', date = new Date(), chatHistory =
  */
 function cleanAiResponse(text) {
     if (!text) return '';
-    let cleaned = text.toLocaleLowerCase('tr-TR');
+    // Çok satırlı model çıktılarında kural/kelime-sayısı kontrol notlarını ayıkla
+    const rawLines = String(text).split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const nonMetaLines = rawLines.filter(l => !META_LEAK_REGEX.test(l));
+    const selectedText = nonMetaLines[0] || rawLines[0] || String(text);
+
+    let cleaned = selectedText.toLocaleLowerCase('tr-TR');
     // Olası sistem/bağlam sızıntılarını temizle
     cleaned = cleaned.replace(/\[[^\]]*\]/g, ' ');
     cleaned = cleaned.replace(/\bsen az önce kullanıcıya (?:100 coinlik kilitli bir özel )?(?:fotoğraf|video) gönderdin\b/gi, ' ');
     cleaned = cleaned.replace(/\bsen ses kaydı gönderdin\b/gi, ' ');
     cleaned = cleaned.replace(/\bkullanıcı (?:kilitli )?(?:fotoğraf|video|ses kaydı) gönderdi\b/gi, ' ');
+    // Aynı satırın sonuna yapışmış kural/kelime-sayısı meta sızıntısını temizle
+    cleaned = cleaned.replace(/\b(?:tam\s+)?kurala\s+uygun.*$/gi, ' ');
+    cleaned = cleaned.replace(/\bküçük\s+harf\s+noktasız.*$/gi, ' ');
     // Kesme işaretlerini birleştirerek kaldır (adana'da -> adanada)
     cleaned = cleaned.replace(/['’`]/g, '');
     // Diğer tüm noktalama işaretlerini TEK BİR BOŞLUĞA çevir (kelimeler yapışmasın)
@@ -489,6 +498,7 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
     const isPureGreeting = /^(selam+|slm+|merhaba+|mrb+|hey+|hi+)[!?. ]*$/i.test(normalizedUserMsg);
     const asksDistrict = /(neresi|neresindesin|neresinden|hangi\s*ilçe|ilçe|semt|taraflar)/i.test(normalizedUserMsg);
     const asksCity = /(nereli|nerelisin|nerelisiniz|hangi\s*şehir|şehrin\s*ne)/i.test(normalizedUserMsg);
+    const userAskedMeeting = /(buluş|görüş|kahve|çay|yemek|geleyim|geliyim|yanına gel|adres|nerede buluş)/i.test(normalizedUserMsg);
     const operatorAlreadyStatedCity = Array.isArray(chatHistory) && chatHistory.some(
         m => !m?.is_user && /ben de .*?(?:dayım|deyim|l[ıiuü]y[ıiuü]m)|buralıyım|merkezdeyim|taraflarındayım/i.test(m?.content || '')
     );
@@ -543,7 +553,9 @@ YAZIM:
 - Nick, Instagram, Telegram veya telefon yazarsa ("Saptali46ninja", "tlg yaz", "0532...", "531", "914"): Görünmedi gibi davran -> "yazdığın çıkmadı ki numaranı alt alta tek tek yazsana bi" (ASLA "sistem sansürlüyor", "gördüm", "eklerim" deme ve ASLA "benimki de 531" gibi sahte numara/rakam uydurma!)
 - Kullanıcı "sen numaranı yaz" derse: "önce seninkini göreyim alt alta tek tek yazsana bi" gibi nazlı cevap ver, kendi numaranı asla uydurma.
 - Kullanıcı sormadıkça durduk yere telefon numarası, WhatsApp veya Instagram İSTEME ("numaranı versene" DEME).
-- Açıkça buluşalım/görüşelim derse (kullanıcı sadece "olur/tamam/evet" yazdıysa buluşma konusu AÇMA!): İlçe belli değilse -> "tamam buluşalım hangi ilçedesin sana neresi uygun", ilçe zaten söylendiyse -> "tamam ne zaman müsaitsin" (Asla "yoldayım/geliyorum" deme).
+- ${userAskedMeeting
+        ? 'Buluşalım/görüşelim dediyse: İlçe belli değilse "tamam buluşalım hangi ilçedesin sana neresi uygun", ilçe zaten söylendiyse "tamam ne zaman müsaitsin" (Asla "yoldayım/geliyorum" deme).'
+        : 'Kullanıcı açıkça "buluşalım/görüşelim" DEMEDİ; durduk yere "tamam buluşalım" diye atlama, önce sohbeti ilerlet.'}
 - Fotoğraf isterse: ${operatorSentPhoto ? 'Bu sohbette az önce zaten özel/kilitli fotoğraf gönderdin! Asla "nasıl foto istersin" diye sorma; "az önce attım ya yukarıda açıp baksana" veya "sana özel attım zaten açsana" de.' : 'Sadece sor -> "hmm nasıl foto istersin bakalım" (özelden atma sözü verme).'}
 - Jeton/koin bitti derse: Jeton konusuna HİÇ girme ("jeton yükle" de deme, "dert etme" de deme); doğrudan sohbeti veya buluşmayı ilerleten doğal bir soru sor.
 - ${asksDistrict
@@ -749,29 +761,31 @@ YAZIM:
         }
 
         if (hasDuplicateAiReply(targetUser?.id, finalReply, userBlockedSet)) {
-            const safetyPool = asksDistrict
-                ? ['merkezdeyim sen hangi taraftasın', 'merkeze yakınım sen ne taraftasın', 'çarşı taraflarındayım sen neresindensin']
-                : asksCity
-                    ? (targetCity
-                        ? [
-                            `${targetCity.toLowerCase()}liyim ben de sen neresindensin`,
-                            `yakın sayılırız ben de ${targetCity.toLowerCase()} merkezdeyim`,
-                            `${targetCity.toLowerCase()} taraflarındayım sen hangi ilçedesin`
-                        ]
-                        : [
-                            `${opCity.toLowerCase()}lıyım sen nerelisin`,
-                            `${opCity.toLowerCase()} merkezdeyim sen nerelisin`,
-                            `${opCity.toLowerCase()} taraflarındayım sen hangi şehirdesin`
-                        ])
-                    : isPureGreeting
-                        ? VARIED_GREETING_POOL
-                        : [
-                            'sen neler yapıyosun bugün keyfin yerinde mi',
-                            'şu an müsait misin biraz sohbet edelim mi',
-                            'senin günün nasıl geçiyo anlat bakalım',
-                            'merak ettim seni biraz kendinden bahsetsene',
-                            ...TIMELESS_FALLBACKS
-                        ];
+            const safetyPool = (hasPhoneSignal || OFF_APP_REGEX.test(normalizedUserMsg))
+                ? [...PHONE_NUMBER_STALL_RESPONSES, 'önce seninkini göreyim alt alta tek tek yazsana bi']
+                : asksDistrict
+                    ? ['merkezdeyim sen hangi taraftasın', 'merkeze yakınım sen ne taraftasın', 'çarşı taraflarındayım sen neresindensin']
+                    : asksCity
+                        ? (targetCity
+                            ? [
+                                `${targetCity.toLowerCase()}liyim ben de sen neresindensin`,
+                                `yakın sayılırız ben de ${targetCity.toLowerCase()} merkezdeyim`,
+                                `${targetCity.toLowerCase()} taraflarındayım sen hangi ilçedesin`
+                            ]
+                            : [
+                                `${opCity.toLowerCase()}lıyım sen nerelisin`,
+                                `${opCity.toLowerCase()} merkezdeyim sen nerelisin`,
+                                `${opCity.toLowerCase()} taraflarındayım sen hangi şehirdesin`
+                            ])
+                        : isPureGreeting
+                            ? VARIED_GREETING_POOL
+                            : [
+                                'sen neler yapıyosun bugün keyfin yerinde mi',
+                                'şu an müsait misin biraz sohbet edelim mi',
+                                'senin günün nasıl geçiyo anlat bakalım',
+                                'merak ettim seni biraz kendinden bahsetsene',
+                                ...TIMELESS_FALLBACKS
+                            ];
             const unusedSafe = safetyPool.find(item => !hasDuplicateAiReply(targetUser?.id, item, userBlockedSet));
             if (unusedSafe) {
                 finalReply = unusedSafe;
@@ -871,19 +885,20 @@ KURALLAR:
 2. ${hasMeetingContext ? 'Sohbette buluşma/kahve/plan konusu geçiyor: "numaramı attım detayları konuşalım ararsın" veya "numaram geldi mi buluşmayı ordan ayarlarız ararsın" gibi doğal bir mesaj yaz.' : 'Sohbetin akışına göre "numaramı attım ordan konuşalım" veya "numaram geldi mi ordan devam edelim" tarzı doğal bir mesaj yaz.'}
 3. ${userUsedAffection ? 'Sohbette samimi hitap varsa ölçülü koruyabilirsin.' : 'Sohbette "aşkım", "bebeğim", "hayatım" gibi kelimeler KULLANILMAMIŞ. Sen de ASLA "aşkım", "bebeğim" deme!'}
 4. ASLA "çabuk ara", "çabuk çabuk ara", "hemen ara", "dayanamıyorum" gibi yapay/aceleci ifadeler kullanma.
-5. Tamamen küçük harf kullan, noktalama işareti koyma, en fazla 8-12 kelimelik tek kısa cümle yaz.`;
+5. Tamamen küçük harf kullan, noktalama işareti koyma, en fazla 8-12 kelimelik tek kısa cümle yaz; SADECE cümleyi yaz, kural uygunluğu veya kelime sayısı notu EKLEME!`;
 
     try {
         const { ok, rawText } = await generateTextWithAi({
             contents: [{ role: 'user', parts: [{ text: prompt }] }],
             temperature: 0.65,
-            maxOutputTokens: 45,
+            maxOutputTokens: 60,
             timeoutMs: 6000
         });
         if (!ok || !rawText) return pickNumaraFollowupFallback(historyMessages);
 
         const cleaned = cleanAiResponse(rawText);
         if (!cleaned || cleaned.length < 4) return pickNumaraFollowupFallback(historyMessages);
+        if (META_LEAK_REGEX.test(cleaned)) return pickNumaraFollowupFallback(historyMessages);
         if (!userUsedAffection && AFFECT_WORDS_REGEX.test(cleaned)) return pickNumaraFollowupFallback(historyMessages);
         if (!hasMeetingContext && /(buluşma|buluşmayı)/i.test(cleaned)) return pickNumaraFollowupFallback(historyMessages);
         if (FORBIDDEN_PUSHY_CALL_REGEX.test(cleaned)) return pickNumaraFollowupFallback(historyMessages);
@@ -1140,6 +1155,75 @@ async function scheduleAiNumaraHook({ io, userId, chatId = null, operatorId = nu
 }
 
 let aiHookSweeperStarted = false;
+const recoveredPendingMsgIds = new Set();
+
+async function recoverPendingAiReplies(io, { minAgeSeconds = 0 } = {}) {
+    if (process.env.AI_AUTO_REPLY_ENABLED === 'false') return;
+    if (Date.now() < aiAutoPausedUntil) return;
+
+    try {
+        await ensureAiColumns();
+        const pendingRes = await db.query(
+            `SELECT * FROM (
+                SELECT DISTINCT ON (c.id)
+                    c.id AS chat_id,
+                    c.user_id,
+                    c.operator_id,
+                    m.id AS last_msg_id,
+                    m.sender_id,
+                    m.content,
+                    m.content_type,
+                    m.created_at
+                FROM chats c
+                JOIN users u ON u.id = c.user_id
+                JOIN messages m ON m.chat_id = c.id
+                WHERE u.role IN ('user', 'customer')
+                  AND COALESCE(u.ai_messages_count, 0) < 5
+                  AND NOT EXISTS (
+                      SELECT 1 FROM payments p
+                      WHERE p.user_id::text = u.id::text
+                        AND COALESCE(p.status, 'completed') = 'completed'
+                  )
+                  AND m.created_at > NOW() - INTERVAL '10 minutes'
+                ORDER BY c.id, m.created_at DESC, m.id DESC
+            ) latest
+            WHERE latest.sender_id::text = latest.user_id::text
+              AND latest.content_type = 'text'
+              AND COALESCE(TRIM(latest.content), '') <> ''
+              AND latest.created_at <= NOW() - ($1 * INTERVAL '1 second')
+            ORDER BY latest.created_at ASC
+            LIMIT 15`,
+            [Math.max(0, Number(minAgeSeconds) || 0)]
+        );
+
+        for (const row of pendingRes.rows) {
+            const chatIdStr = String(row.chat_id);
+            const msgIdStr = String(row.last_msg_id);
+            if (recoveredPendingMsgIds.has(msgIdStr)) continue;
+            if (activeAiReplyChats.has(chatIdStr) || pendingAiDebounces.has(chatIdStr)) continue;
+
+            recoveredPendingMsgIds.add(msgIdStr);
+            if (recoveredPendingMsgIds.size > 500) {
+                const oldest = recoveredPendingMsgIds.values().next().value;
+                recoveredPendingMsgIds.delete(oldest);
+            }
+
+            console.log(`[AI_CHAT] Cevapsız kalmış mesaj kurtarılıyor (chatId=${chatIdStr}, msgId=${msgIdStr})`);
+            processAiAutoReply({
+                io,
+                chatId: row.chat_id,
+                userId: row.user_id,
+                operatorId: row.operator_id,
+                userMessage: row.content
+            }).catch((err) => {
+                console.error('[AI_CHAT] Recovery processAiAutoReply hatası:', err.message);
+            });
+        }
+    } catch (err) {
+        console.error('[AI_CHAT] Pending AI recovery error:', err.message);
+    }
+}
+
 function startAiHookSweeper(io) {
     if (aiHookSweeperStarted) return;
     aiHookSweeperStarted = true;
@@ -1191,6 +1275,15 @@ function startAiHookSweeper(io) {
     const timer = setInterval(runSweep, 10000);
     if (typeof timer.unref === 'function') timer.unref();
     setTimeout(runSweep, 5000).unref?.();
+
+    // Deploy/restart sırasında RAM zamanlayıcısı kesilen son 10 dk'lık mesajları kurtar
+    setTimeout(() => {
+        recoverPendingAiReplies(io, { minAgeSeconds: 0 }).catch(() => { });
+    }, 6000).unref?.();
+    const recoveryTimer = setInterval(() => {
+        recoverPendingAiReplies(io, { minAgeSeconds: 45 }).catch(() => { });
+    }, 30000);
+    if (typeof recoveryTimer.unref === 'function') recoveryTimer.unref();
 }
 
 const VARIED_GREETING_POOL = [

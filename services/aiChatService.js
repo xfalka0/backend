@@ -249,6 +249,8 @@ function cleanAiResponse(text) {
     // ASCII kalp/ifadeleri (<3 vb.), İngilizce aww dolgusunu ve diğer tüm noktalama işaretlerini temizle
     cleaned = cleaned.replace(/<3+|[:;]-?[)dp(]/gi, ' ').replace(/\baww+\b/gi, ' ');
     cleaned = cleaned.replace(/[.,\/#!$%\^&\*;:{}=\-_~()?!"“”«»—–…\[\]+<>]/g, ' ');
+    // "nası" tek başına bozuk kalmasın ("nası yani" hariç -> "nasıl")
+    cleaned = cleaned.replace(/\bnas[ıi](?!\s+yani)\b/giu, 'nasıl');
     // Aşırı uzatılmış harf tekrarlarını en fazla 3 harfe indir (hııııı -> hııı)
     cleaned = cleaned.replace(/(\p{L})\1{3,}/gu, '$1$1$1');
     // Yan yana oluşan fazla boşlukları teke indir
@@ -526,7 +528,25 @@ async function generateTextWithAi({ systemInstruction, contents, temperature = 0
     return { ok: false, quotaExhausted: sawQuotaOrAuthError, rawText: '', candidate: null, data: null };
 }
 
-async function generateAiReply({ operator, targetUser = null, userMessage, chatHistory = [], bannedReplies = [], pendingFreePhoto = false }) {
+const userReplyQueues = new Map();
+
+async function generateAiReply(args) {
+    const uid = args?.targetUser?.id ? String(args.targetUser.id) : '';
+    if (!uid) return generateAiReplyImpl(args);
+
+    const prev = userReplyQueues.get(uid) || Promise.resolve();
+    const current = prev.catch(() => {}).then(() => generateAiReplyImpl(args));
+    userReplyQueues.set(uid, current);
+    try {
+        return await current;
+    } finally {
+        if (userReplyQueues.get(uid) === current) {
+            userReplyQueues.delete(uid);
+        }
+    }
+}
+
+async function generateAiReplyImpl({ operator, targetUser = null, userMessage, chatHistory = [], bannedReplies = [], pendingFreePhoto = false }) {
     const openRouterKeys = getOpenRouterApiKeys();
     const apiKeys = isGeminiChatEnabled() ? getGeminiApiKeys() : [];
     if (openRouterKeys.length === 0 && apiKeys.length === 0) {
@@ -572,8 +592,9 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
     );
 
     const normalizedUserMsg = (userMessage || 'selam').trim();
+    const userMsgNoEmoji = normalizedUserMsg.replace(/\p{Extended_Pictographic}/gu, '').trim();
     const userUsedEmoji = /\p{Extended_Pictographic}/u.test(normalizedUserMsg);
-    const isPureGreeting = testUserRegex(normalizedUserMsg, /^(selam+|selamlar|slm+|merhaba+|merhabalar|mrb+|hey+|hi+)[!?. ]*$/i);
+    const isPureGreeting = testUserRegex(userMsgNoEmoji, /^(selam+|selamlar|slm+|merhaba+|merhabalar|mrb+|hey+|hi+)[!?. ]*$/i);
     const personaCity = targetCity || opCity;
     const userAskedPhoto = testUserRegex(normalizedUserMsg, PHOTO_REQUEST_REGEX);
     const userWroteContactInfo = PHONE_DIGITS_REGEX.test(normalizedUserMsg) || PHONE_FRAGMENT_REGEX.test(normalizedUserMsg) || /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(normalizedUserMsg) || normalizedUserMsg.includes('@');
@@ -615,6 +636,10 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
         rememberAiReply(cont, targetUser?.id);
         return cont;
     }
+
+    const avoidSameStyle = userBlockedSet.size > 0
+        ? `\n\nBu kullanıcıya daha önce giden mesajlar (aynısını veya benzer girişli olanları KESİNLİKLE yazma, bambaşka cümle kur): ${Array.from(userBlockedSet).slice(-5).map(r => `"${r}"`).join(', ')}`
+        : '';
 
     const systemInstruction = `Kimliğin: ${opName}, ${opAge} yaşında, ${personaCity}.
 # ULTRA CİLVELİ KIZ AI — KARAKTER VE SATIŞ PROMPTU
@@ -814,7 +839,7 @@ Emoji yok. Resmiyet yok. Robotik ve fazla uzun cümleler yok, hep kısa yaz.
 
 Doğallık her şeyden önemli.
 
-Önce sohbeti güzelleştir, sonra doğru zamanda satış yap.${pendingFreePhoto ? '\n\n(Şimdi kullanıcıya ücretsiz fotoğraf gönderiyorsun.)' : ''}`;
+Önce sohbeti güzelleştir, sonra doğru zamanda satış yap.${avoidSameStyle}${pendingFreePhoto ? '\n\n(Şimdi kullanıcıya ücretsiz fotoğraf gönderiyorsun.)' : ''}`;
 
     try {
         const contents = [];
@@ -850,7 +875,7 @@ Doğallık her şeyden önemli.
         const { ok, provider, model, rawText, candidate, data } = await generateTextWithAi({
             systemInstruction,
             contents,
-            temperature: 0.55,
+            temperature: 0.65,
             maxOutputTokens: 60,
             timeoutMs: 7000,
             modelsOverride: preferredModels
@@ -1616,10 +1641,12 @@ const HOW_ARE_YOU_RESPONSES = [
 const VARIED_GREETING_POOL = [
     'selamm naber nasıl gidiyo',
     'ooo kimler yazmış keyfin nasıl',
-    'selam napıyosun şu an bakalım',
-    'merhaba nasılsın nasıl geçiyo vaktin',
-    'selam buralarda mıydın sen de',
-    'selamm keyfin yerinde mi bakalım'
+    'hoşgeldinn napıyon bakalım',
+    'merhaba nasıl geçiyo vaktin',
+    'hey buralarda mıydın sen de',
+    'nbr tatlım nerelerdesin ya',
+    'slm canım yeni mi geldin',
+    'ayy tam da sıkılıyodum iyi geldin'
 ];
 
 const OPENING_STYLE_HINTS = [
@@ -1642,10 +1669,11 @@ function normalizeSimilarityText(text) {
         .toLowerCase()
         .replace(/\p{Extended_Pictographic}/gu, '')
         .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-        .replace(/(.)\1{2,}/g, '$1$1')
+        .replace(/(.)\1+/gu, '$1')
         .replace(/\bnerden\b/g, 'nereden')
         .replace(/\bmrb\b/g, 'merhaba')
         .replace(/\bslm\b/g, 'selam')
+        .replace(/\bnbr\b/g, 'naber')
         .replace(/\bnapiyo\w*/g, 'ne yapıyosun')
         .replace(/\bnapıyo\w*/g, 'ne yapıyosun')
         .replace(/\b(\p{L}+?)yo\b/gu, '$1yor')
@@ -1661,6 +1689,11 @@ function isNearDuplicateReply(candidateText, existingText) {
 
     const wordsA = a.split(' ').filter(w => w.length >= 2);
     const wordsB = b.split(' ').filter(w => w.length >= 2);
+    if (wordsA.length <= 5 && wordsB.length <= 5 && wordsA[0] && wordsA[0] === wordsB[0]) {
+        if (/^(merhaba|selam|hey|naber|hoşgeldin|günaydın)$/i.test(wordsA[0])) {
+            return true;
+        }
+    }
     if (wordsA.length >= 3 && wordsB.length >= 3) {
         if (a.includes(b) || b.includes(a)) {
             return true;

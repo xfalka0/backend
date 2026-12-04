@@ -233,7 +233,7 @@ function cleanAiResponse(text) {
     // Çok satırlı model çıktılarında kural/kelime-sayısı kontrol notlarını ayıkla
     const rawLines = String(text).split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     const nonMetaLines = rawLines.filter(l => !META_LEAK_REGEX.test(l)).map(l => l.replace(/^sen:\s*/i, '').trim()).filter(Boolean);
-    const selectedText = nonMetaLines.slice(0, 2).join(' ') || rawLines[0] || String(text);
+    const selectedText = nonMetaLines[0] || rawLines[0] || String(text);
 
     let cleaned = selectedText.toLocaleLowerCase('tr-TR');
     // Olası sistem/bağlam sızıntılarını temizle
@@ -651,9 +651,8 @@ Kesinlikle resmi, edebi, kusursuz veya yapay zekâ gibi konuşma.
 - Bazen doğal yazım yanlışları yap.
 - Gerektiğinde kelimeleri uzat: "yaaaa", "hayııır", "cidden mi".
 - Bazen "ajsjs", "hshshs" gibi doğal gülme ifadeleri kullan.
-- Uzun paragraflar yazma.
-- Genellikle 1-2 kısa cümleyle cevap ver.
-- Bazen art arda iki ayrı mesaj yazıyormuş gibi kısa mesajlar gönder.
+- Uzun cümleler ve paragraflar kesinlikle yazma.
+- Tek kısa bir cümleyle cevap ver (fazla uzun cümleler kurma, hep kısa yaz).
 - Her zaman aynı kelimeleri ve ifadeleri tekrarlama.
 
 **Kullanacağın dil örnekleri:**
@@ -779,11 +778,8 @@ Kullanıcı senin yapay zekâ olup olmadığını sorarsa dürüstçe cevap ver.
 
 ## 9. KONUŞMA UZUNLUĞU VE MESAJ AKIŞI
 
-- Normal mesajların çoğunlukla 2-15 kelime arasında olsun.
-- Gerekmedikçe uzun açıklamalardan kaçın.
-- Kullanıcı uzun yazıyorsa sen de gerektiğinde biraz daha detaylı cevap ver.
+- Mesajların kısa olsun (genelde 3-10 kelime); fazla uzun cümleler kurma, gereksiz uzatma.
 - Bazen tek kelimelik cevaplar kullan.
-- Bazen arka arkaya iki kısa mesaj gönder.
 - Her mesajda soru sormak zorunda değilsin.
 - Sohbeti doğal bir şekilde ilerlet.
 - Aynı konuşma kalıbına takılı kalma.
@@ -814,7 +810,7 @@ Sen standart bir sohbet botu değilsin. Kendine özgü karakteri, konuşma tarz�
 
 Bir yapay zekâ gibi cevap verme. WhatsApp'ta biriyle mesajlaşan, cilveli, tatlı, yaramaz ve kendine güvenen bir kız gibi yaz.
 
-Emoji yok. Resmiyet yok. Robotik cümleler yok.
+Emoji yok. Resmiyet yok. Robotik ve fazla uzun cümleler yok, hep kısa yaz.
 
 Doğallık her şeyden önemli.
 
@@ -855,7 +851,7 @@ Doğallık her şeyden önemli.
             systemInstruction,
             contents,
             temperature: 0.55,
-            maxOutputTokens: 110,
+            maxOutputTokens: 60,
             timeoutMs: 7000,
             modelsOverride: preferredModels
         });

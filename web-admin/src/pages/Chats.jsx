@@ -967,9 +967,16 @@ const Chats = () => {
                 <div className="flex-1 overflow-hidden">
                     <div className="flex justify-between items-start">
                         <div className="flex flex-col flex-1 min-w-0">
-                            <h3 className={`font-black text-lg truncate transition-colors uppercase tracking-tight ${chat.unread_count > 0 ? 'text-fuchsia-400' : 'text-white group-hover:text-fuchsia-400'}`}>
-                                {chat.user_name}
-                            </h3>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                                <h3 className={`font-black text-lg truncate transition-colors uppercase tracking-tight ${chat.unread_count > 0 ? 'text-fuchsia-400' : 'text-white group-hover:text-fuchsia-400'}`}>
+                                    {chat.user_name}
+                                </h3>
+                                {chat.user_is_premium && (
+                                    <span className="px-1.5 py-0.5 rounded-full bg-gradient-to-r from-pink-600/40 to-purple-600/40 border border-pink-400/50 text-pink-200 text-[9px] font-black tracking-wide shrink-0">
+                                        👑 PREMIUM
+                                    </span>
+                                )}
+                            </div>
                             {chat.user_email && (
                                 <p className="text-[11px] text-slate-400 font-medium truncate opacity-70 normal-case tracking-tight">
                                     {chat.user_email}
@@ -1242,12 +1249,14 @@ const Chats = () => {
                                     )}
                                 </div>
                                 <div className="min-w-0 flex-1">
-                                    <h3 className="text-base font-black text-white truncate uppercase tracking-tight">{selectedChat.user_name}</h3>
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                        <h3 className="text-base font-black text-white truncate uppercase tracking-tight">{selectedChat.user_name}</h3>
+                                        {selectedChat.user_is_premium && (
+                                            <span className="px-1.5 py-0.5 rounded-full bg-gradient-to-r from-pink-600/40 to-purple-600/40 border border-pink-400/50 text-pink-200 text-[9px] font-black tracking-wide shrink-0">👑 PREMIUM</span>
+                                        )}
+                                    </div>
                                     <div className="flex items-center gap-2 text-[11px] font-bold">
                                         <span className="text-amber-400">🪙 {Number(selectedChat.user_balance || 0).toLocaleString()}</span>
-                                        {selectedChat.user_is_premium && (
-                                            <span className="px-1.5 py-0.5 rounded bg-pink-500/20 border border-pink-500/40 text-pink-300 text-[9px] font-black">👑 PREMİUM</span>
-                                        )}
                                         {selectedChat.operator_name && (
                                             <span className="text-fuchsia-300/80 truncate">• 🎭 {selectedChat.operator_name}</span>
                                         )}
@@ -1669,9 +1678,16 @@ const Chats = () => {
                                     </div>
 
                                     <div className="min-w-0 flex-1 space-y-1">
-                                        <h3 className="text-base font-black text-white truncate uppercase tracking-tight">
-                                            {selectedChat.user_name}
-                                        </h3>
+                                        <div className="flex items-center gap-1.5 min-w-0">
+                                            <h3 className="text-base font-black text-white truncate uppercase tracking-tight">
+                                                {selectedChat.user_name}
+                                            </h3>
+                                            {selectedChat.user_is_premium && (
+                                                <span className="px-1.5 py-0.5 rounded-full bg-gradient-to-r from-pink-600/40 to-purple-600/40 border border-pink-400/50 text-pink-200 text-[9px] font-black tracking-wide shrink-0">
+                                                    👑 PREMIUM
+                                                </span>
+                                            )}
+                                        </div>
                                         {selectedChat.user_email && (
                                             <p className="text-xs font-medium text-purple-300/80 truncate normal-case tracking-normal">
                                                 {selectedChat.user_email}

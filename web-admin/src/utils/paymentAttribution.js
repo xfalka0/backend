@@ -19,10 +19,11 @@ export function formatAttributionMessage(type, content) {
 export function getAttributionSenderMeta(row) {
     if (!row) return null;
     const source = String(row.attr_source || '').toLowerCase();
-    if (row.attr_staff_name) {
+    const staffIdentity = row.attr_staff_email || row.attr_staff_username || row.attr_staff_name;
+    if (staffIdentity) {
         return {
             icon: '👤',
-            label: row.attr_staff_name,
+            label: staffIdentity,
             badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
             subLabel: 'Personel',
         };
@@ -69,19 +70,14 @@ export function getAttributionSenderMeta(row) {
             badgeClass: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
         };
     }
-    if (row.attr_manager_name) {
+    const managerIdentity = row.attr_manager_email || row.attr_manager_name;
+    if (managerIdentity) {
         return {
             icon: '👤',
-            label: `${row.attr_manager_name} (Atanan)`,
+            label: `${managerIdentity} (Atanan)`,
             badgeClass: 'bg-slate-700/60 text-slate-300 border-white/10',
-        };
-    }
-    if (row.attr_operator_name) {
-        return {
-            icon: '🎭',
-            label: 'Operatör / Sistem',
-            badgeClass: 'bg-slate-800/80 text-slate-300 border-white/10',
         };
     }
     return null;
 }
+

@@ -4015,9 +4015,10 @@ app.post('/api/messages/internal-fake', async (req, res) => {
         }
 
         // 2. Insert message
+        await ensureMessageAttributionColumns();
         const result = await db.query(
-            'INSERT INTO messages (chat_id, sender_id, content, content_type) VALUES ($1, $2, $3, $4) RETURNING *',
-            [chatId, operatorId, content, 'text']
+            'INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source) VALUES ($1, $2, $3, $4, $5) RETURNING *',
+            [chatId, operatorId, content, 'text', 'auto_message']
         );
 
         // 3. Update chat last message preview

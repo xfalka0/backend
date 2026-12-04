@@ -35,10 +35,13 @@ const PAYMENT_ATTRIBUTION_SELECT = `
     attr.attr_source,
     attr.attr_staff_id,
     attr.attr_staff_name,
+    attr.attr_staff_email,
+    attr.attr_staff_username,
     attr.attr_staff_role,
     attr.attr_operator_id,
     attr.attr_operator_name,
-    attr.attr_manager_name
+    attr.attr_manager_name,
+    attr.attr_manager_email
 `;
 
 const PAYMENT_ATTRIBUTION_LATERAL_SQL = `
@@ -51,11 +54,14 @@ const PAYMENT_ATTRIBUTION_LATERAL_SQL = `
             m.created_at AS attr_message_at,
             m.sender_source AS attr_source,
             m.sent_by_staff_id AS attr_staff_id,
-            COALESCE(st.display_name, st.username) AS attr_staff_name,
+            COALESCE(NULLIF(st.email, ''), NULLIF(st.username, ''), st.display_name) AS attr_staff_name,
+            st.email AS attr_staff_email,
+            st.username AS attr_staff_username,
             st.role AS attr_staff_role,
             op.id AS attr_operator_id,
             COALESCE(op.display_name, op.username) AS attr_operator_name,
-            COALESCE(mgr.display_name, mgr.username) AS attr_manager_name
+            COALESCE(NULLIF(mgr.email, ''), NULLIF(mgr.username, ''), mgr.display_name) AS attr_manager_name,
+            mgr.email AS attr_manager_email
         FROM messages m
         JOIN chats c ON m.chat_id = c.id
         LEFT JOIN users op ON c.operator_id = op.id
@@ -85,11 +91,14 @@ async function getLastPurchaseAttribution(userId, beforeDate = null) {
                 m.created_at AS attr_message_at,
                 m.sender_source AS attr_source,
                 m.sent_by_staff_id AS attr_staff_id,
-                COALESCE(st.display_name, st.username) AS attr_staff_name,
+                COALESCE(NULLIF(st.email, ''), NULLIF(st.username, ''), st.display_name) AS attr_staff_name,
+                st.email AS attr_staff_email,
+                st.username AS attr_staff_username,
                 st.role AS attr_staff_role,
                 op.id AS attr_operator_id,
                 COALESCE(op.display_name, op.username) AS attr_operator_name,
-                COALESCE(mgr.display_name, mgr.username) AS attr_manager_name,
+                COALESCE(NULLIF(mgr.email, ''), NULLIF(mgr.username, ''), mgr.display_name) AS attr_manager_name,
+                mgr.email AS attr_manager_email,
                 COALESCE(cust.display_name, cust.username) AS user_name
              FROM chats c
              JOIN messages m ON m.chat_id = c.id

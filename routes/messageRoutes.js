@@ -7,6 +7,7 @@ const { sendPushNotification } = require('../utils/notificationUtils');
 const { recordOperatorCommission } = require('../utils/commissionUtils');
 const { isUserPremiumActive } = require('../utils/vipUtils');
 const { processAiAutoReply, scheduleAiNumaraHook } = require('../services/aiChatService');
+const { ensureMessageAttributionColumns } = require('../utils/paymentAttribution');
 
 const MANAGEMENT_ROLES = ['admin', 'super_admin', 'moderator', 'staff', 'operator'];
 const isManagementRole = (role) => MANAGEMENT_ROLES.includes((role || '').toString().trim().toLowerCase());
@@ -49,6 +50,7 @@ router.post('/', authenticateToken, async (req, res) => {
     const { chatId, content, type } = req.body;
     if (!chatId || !content) return res.status(400).json({ error: 'Missing parameters' });
 
+    await ensureMessageAttributionColumns();
     const client = await db.pool.connect();
     try {
         await client.query('BEGIN');
@@ -95,9 +97,11 @@ router.post('/', authenticateToken, async (req, res) => {
             );
         }
 
+        const sentByStaffId = isManagement ? String(req.user.id) : null;
+        const senderSource = isManagement ? 'staff' : 'user';
         const result = await client.query(
-            'INSERT INTO messages (chat_id, sender_id, content, content_type) VALUES ($1, $2, $3, $4) RETURNING *',
-            [chatId, finalSenderId, content, type || 'text']
+            'INSERT INTO messages (chat_id, sender_id, content, content_type, sent_by_staff_id, sender_source) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
+            [chatId, finalSenderId, content, type || 'text', sentByStaffId, senderSource]
         );
         await client.query('UPDATE chats SET last_message_at = NOW(), last_message = $2 WHERE id = $1', [chatId, content]);
         const chatMetaRes = await client.query('SELECT user_id, operator_id FROM chats WHERE id = $1', [chatId]);
@@ -139,6 +143,7 @@ router.post('/send-hi', authenticateToken, async (req, res) => {
 
     if (!finalReceiverId) return res.status(400).json({ error: 'Missing sender or receiver ID' });
 
+    await ensureMessageAttributionColumns();
     const client = await db.pool.connect();
     try {
         await client.query('BEGIN');
@@ -227,7 +232,8 @@ router.post('/internal-fake', async (req, res) => {
         } else {
             return res.json({ success: true, message: 'Already connected, skipping fake message.' });
         }
-        const result = await db.query('INSERT INTO messages (chat_id, sender_id, content, content_type) VALUES ($1, $2, $3, $4) RETURNING *', [chatId, operatorId, content, 'text']);
+        await ensureMessageAttributionColumns();
+        const result = await db.query('INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source) VALUES ($1, $2, $3, $4, $5) RETURNING *', [chatId, operatorId, content, 'text', 'auto_message']);
         await db.query('UPDATE chats SET last_message_at = NOW(), last_message = $2 WHERE id = $1', [chatId, content]);
         const io = req.app.get('io');
         if (io) io.to(userId.toString()).emit('new_message', { ...result.rows[0], chat_id: chatId.toString() });
@@ -242,6 +248,7 @@ router.post('/:messageId/unlock', authenticateToken, async (req, res) => {
     const { messageId } = req.params;
     const userId = req.user.id;
     
+    await ensureMessageAttributionColumns();
     const client = await db.pool.connect();
     try {
         await client.query('BEGIN');

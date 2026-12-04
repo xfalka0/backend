@@ -240,7 +240,7 @@ export default function PaymentsPage() {
                                         const q = searchQuery.trim().toLowerCase();
                                         const filtered = q
                                             ? payments.filter((p) =>
-                                                [p.user_name, p.email, p.package_name, p.attr_operator_name, p.attr_staff_name, p.attr_manager_name, p.attr_message_content, p.transaction_id]
+                                                [p.user_name, p.email, p.package_name, p.attr_operator_name, p.attr_staff_name, p.attr_staff_email, p.attr_staff_username, p.attr_manager_name, p.attr_manager_email, p.attr_message_content, p.transaction_id]
                                                     .some((val) => String(val || '').toLowerCase().includes(q))
                                             )
                                             : payments;

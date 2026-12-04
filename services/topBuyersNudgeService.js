@@ -1,6 +1,7 @@
 const db = require('../db');
 const { sanitizeUser } = require('../utils/helpers');
 const { sendPushNotification } = require('../utils/notificationUtils');
+const { ensureMessageAttributionColumns } = require('../utils/paymentAttribution');
 
 let nudgesTablePromise = null;
 
@@ -50,6 +51,7 @@ function sanitizeAvatar(avatarUrl, req) {
  */
 async function listTopBuyers({ filter = 'all', search = '', limit = 50, offset = 0, includeOperators = true }, req) {
     await ensureUserNudgesTable();
+    await ensureMessageAttributionColumns();
 
     const parsedLimit = Math.min(100, Math.max(1, parseInt(limit, 10) || 50));
     const parsedOffset = Math.max(0, parseInt(offset, 10) || 0);
@@ -296,6 +298,7 @@ async function nudgeBuyer({
     req,
 }) {
     await ensureUserNudgesTable();
+    await ensureMessageAttributionColumns();
 
     const trimmedMsg = typeof message === 'string' ? message.trim() : '';
     const parsedBonus = Math.max(0, parseInt(bonusCoins, 10) || 0);

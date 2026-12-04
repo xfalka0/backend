@@ -1,5 +1,6 @@
 const db = require('../db');
 const { sendPushNotification } = require('./notificationUtils');
+const { ensureMessageAttributionColumns } = require('./paymentAttribution');
 
 /**
  * Otomatik Bot / Operatör Mesajlaşma Sistemi
@@ -247,6 +248,7 @@ async function sendSingleAutoMessage(io, userId, isFirstRound = false, options =
         }
 
         // 5. Mesajı veritabanına ekle
+        await ensureMessageAttributionColumns();
         const msgResult = await db.query(
             'INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, is_read, created_at) VALUES ($1, $2, $3, $4, $5, false, NOW()) RETURNING *',
             [chatId, selectedOp.id, msgText, 'text', 'auto_message']
@@ -523,6 +525,7 @@ async function runOfflineHookNotifications(io) {
             }
 
             // Mesajı veritabanına yaz
+            await ensureMessageAttributionColumns();
             await db.query(
                 'INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, is_read, created_at) VALUES ($1, $2, $3, $4, $5, false, NOW())',
                 [chatId, op.id, hookText, 'text', 'auto_message']

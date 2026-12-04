@@ -1,6 +1,7 @@
 const db = require('../db');
 const fs = require('fs');
 const { sendPushNotification } = require('../utils/notificationUtils');
+const { ensureMessageAttributionColumns } = require('../utils/paymentAttribution');
 
 // Zamandan bağımsız flörtöz kısa mesaj havuzu (noktalamasız, tamamen küçük harf)
 const TIMELESS_FALLBACKS = [
@@ -1170,6 +1171,8 @@ async function sendNumaraHookNow({ io, userId, chatId, operatorId }) {
         );
         const hookText = qrRes.rows[0]?.content || DEFAULT_NUMARA_HOOK_TEXT;
 
+        await ensureMessageAttributionColumns();
+
         const hookMsgRes = await db.query(
             'INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, is_read, created_at) VALUES ($1, $2, $3, $4, $5, false, NOW()) RETURNING *',
             [targetChatId, targetOperatorId, hookText, 'text', 'numara_hook']
@@ -1239,6 +1242,7 @@ async function sendNumaraHookNow({ io, userId, chatId, operatorId }) {
                 if (paidCheck.rows.length > 0) return;
 
                 const followText = await generateNumaraFollowup({ chatId: targetChatId, userId: userIdStr });
+                await ensureMessageAttributionColumns();
                 const fMsgRes = await db.query(
                     'INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, is_read, created_at) VALUES ($1, $2, $3, $4, $5, false, NOW()) RETURNING *',
                     [targetChatId, targetOperatorId, followText, 'text', 'numara_hook']
@@ -1915,6 +1919,8 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
                 chatId: chatIdStr
             });
         }
+
+        await ensureMessageAttributionColumns();
 
         const msgRes = await db.query(
             'INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, is_read, created_at) VALUES ($1, $2, $3, $4, $5, false, NOW()) RETURNING *',

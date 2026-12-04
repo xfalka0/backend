@@ -13,7 +13,9 @@ async function ensureMessageAttributionColumns() {
                 await db.query('ALTER TABLE messages ADD COLUMN IF NOT EXISTS sender_source VARCHAR(32)');
                 await db.query('CREATE INDEX IF NOT EXISTS idx_messages_chat_created ON messages (chat_id, created_at DESC)');
             } catch (err) {
+                columnsEnsuredPromise = null;
                 console.warn('[PAYMENT_ATTR] Column ensure warning:', err.message);
+                throw err;
             }
         })();
     }
@@ -125,3 +127,4 @@ module.exports = {
     getLastPurchaseAttribution,
     emitPaymentWithAttribution
 };
+

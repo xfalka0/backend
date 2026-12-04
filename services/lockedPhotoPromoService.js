@@ -1,6 +1,7 @@
 const db = require('../db');
 const { sendPushNotification } = require('../utils/notificationUtils');
 const { getActiveCustomerIds } = require('../utils/autoMessageSystem');
+const { ensureMessageAttributionColumns } = require('../utils/paymentAttribution');
 
 const TR_TZ = 'Europe/Istanbul';
 
@@ -396,6 +397,7 @@ async function deliverLockedPhotoToUser({
             : (Number(settings.default_unlock_cost) > 0 ? Number(settings.default_unlock_cost) : 100);
 
         // 1. Ön mesajı kaydet ve gönder
+        await ensureMessageAttributionColumns();
         const preMsgRes = await db.query(
             'INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, is_read, created_at) VALUES ($1, $2, $3, $4, $5, false, NOW()) RETURNING *',
             [chatId, operator.id, preMessageText, 'text', 'locked_promo']

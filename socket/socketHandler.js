@@ -4,6 +4,7 @@ const { sendPushNotification } = require('../utils/notificationUtils');
 const { processAiAutoReply, scheduleAiNumaraHook } = require('../services/aiChatService');
 const { isUserPremiumActive } = require('../utils/vipUtils');
 const { logFreeMessagesExhausted } = require('../utils/helpers');
+const { ensureMessageAttributionColumns } = require('../utils/paymentAttribution');
 
 const MANAGEMENT_ROLES = ['admin', 'super_admin', 'moderator', 'staff', 'operator'];
 const isManagementRole = (role) => MANAGEMENT_ROLES.includes((role || '').toString().trim().toLowerCase());
@@ -602,6 +603,7 @@ function initializeSockets(io) {
             let client;
 
             try {
+                await ensureMessageAttributionColumns();
                 client = await db.pool.connect();
                 console.log(`[SOCKET] Starting send_message transaction for chatId: ${chatId}, senderId: ${senderId}`);
                 await client.query('BEGIN'); // Start Transaction

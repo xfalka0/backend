@@ -838,6 +838,7 @@ const initializeDatabase = async () => {
         await db.query('ALTER TABLE messages ADD COLUMN IF NOT EXISTS gift_id INT');
         await db.query('ALTER TABLE messages ADD COLUMN IF NOT EXISTS unlock_cost INTEGER DEFAULT 0');
         await db.query('ALTER TABLE messages ADD COLUMN IF NOT EXISTS is_unlocked BOOLEAN DEFAULT false');
+        await ensureMessageAttributionColumns();
 
         // Users & Chats table enhancements
         await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS device_id VARCHAR(255)');
@@ -6538,6 +6539,7 @@ async function runMessageScheduler() {
                 }
 
                 // Send message
+                await ensureMessageAttributionColumns();
                 await db.query(
                     'INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, is_read, created_at) VALUES ($1, $2, $3, $4, $5, false, NOW())',
                     [chatId, sch.operator_id, sch.message_template, 'text', 'scheduled']

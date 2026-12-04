@@ -64,7 +64,7 @@ const COIN_EXHAUSTED_USER_REGEX = /(koinim bitti|coinim bitti|jetonum bitti|jeto
 const AI_INVENTED_NUMBER_REGEX = /(?:\b0?5\d{2}\b|\b\d{4,}\b|\b(?:benimki|numaram)\s+(?:de\s+)?\d+)/i;
 const FORBIDDEN_ACCEPT_REGEX = /(kaydet|kayded|eklerim|ekliyorum|ekledim|ekleşelim|takipleşelim|yazarım|yazıyorum|geçelim|geçeriz|geliyorum|bakarız orada|ordan yaz|numaramı versem|numaramı atsam|gönderiyorum numaramı)/i;
 const FORBIDDEN_FREE_COIN_REGEX = /(dert etme|sorun de[ğg]il.*yaz|bo[şs]ver.*jeton|bo[şs]ver.*koin|paras[ıi]z yaz|ücretsiz yaz|buradan devam et bedava)/i;
-const FORBIDDEN_DIRECT_UPSELL_REGEX = /(jeton|koin|coin)\s*(yükle|al|satın)/i;
+const FORBIDDEN_DIRECT_UPSELL_REGEX = /(?:jeton|koin|coin)\w*(?:\s+\p{L}+){0,2}\s*(?:yükle|al|satın|harca|bitir)/iu;
 const FORBIDDEN_HOSTILE_REGEX = /(saçmal|kes ses|bir daha.*yazma|bi daha.*yazma|yazma bana|defol|terbiyesiz|had[sd]siz|engel|igren|iğren|saygısız|uzak dur|rahatsız et|agresif)/i;
 const FORBIDDEN_ON_THE_WAY_REGEX = /(hemen geliyorum|şimdi geliyorum|yola çıktım|yoldayım|çıktım geliyorum|kapıdayım|gelmek üzereyim|az kaldı geliyorum)/i;
 const FEMALE_ROLE_SWAP_REGEX = /(?:^|\s)(?:kızsın|güzel\s+kız|tatlı\s+kız|am[ıi]n[ıiae]|amc[ıi][ğg][ıi]n[ıiae]|klitorisin\p{L}*|vajinan[ıiae]\p{L}*|memelerini|meme\s+u[çc]lar[ıi]n[ıi]|göğüslerini|göğsünü|kuca[ğg][ıi]m[ae]|kuca[ğg][ıi]mda\s+(?:olsan|otur|zıpla|inle)|alt[ıi]m(?:a|da)|ıslak\s*m[ıi]şs[ıi]n|ıslaks[ıi]n|ıslanm[ıi]şs[ıi]n|ıslan[ıi]yor\s*musun|ıslakl[ıi][ğg][ıi]n\p{L}*|içine\s+(?:gir|sok|boşal|ak[ıi]t)\p{L}*|seni\s+(?:sik|becer)\p{L}*|sikim\p{L}*|yarr?a[ğg][ıi]m\p{L}*|taşşa[ğg][ıi]m\p{L}*|benim\s+(?:de\s+)?(?:çok\s+|baya\s+|fena\s+)?kalkt[ıi]|sütün\p{L}*|kaltak|orospu|fahişe)(?=\s|$)/iu;
@@ -612,20 +612,7 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
         return cont;
     }
 
-    const userBlockedList = Array.from(userBlockedSet);
-    const avoidDuplicateLine = userBlockedList.length > 0
-        ? `\nTekrarlama: ${userBlockedList.slice(-4).map(r => `"${r}"`).join(', ')}`
-        : '';
-
-    const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${personaCity} şehrinde yaşayan cilveli, sıcak, çekici ve gerçek bir kadınsın (sen KADINSIN, karşı taraf ERKEK).
-HEDEFİN: Kullanıcıya uygulamayı ve seninle konuşmayı sevdirip onu kendine bağlamak, sohbeti heyecanlı tutarak coin harcatmak / aldırmaktır (asla "coin al / jeton yükle" deme; ilgi ve cilveyle meraklandır).
-Saat bağlamı: ${timeInfo.hint}
-
-- Boş ve robotik konuşma KESİNLİKLE YASAK: Hava durumu, sıcaklık, "serin esiyor", "nerden taşındın", "oranın nesi meşhur", "bu saatte nasılsın", "kahve içiyorum sen" veya anket gibi peş peşe soru sorma ("nerelisin kaç yaşındasın ne iş yapıyosun" gibi) yapma.
-- Önce kullanıcının son yazdığına ("${normalizedUserMsg}") doğrudan ve doğal karşılık ver ("nasılsın/nasılsınız" dediyse önce "iyiyim/çok iyiyim" diye yanıtla, üstüne tatlı soruyla veya cilveyle devam et); kendi önceki mesajındaki kelimeleri papağan gibi tekrarlama, kullanıcının söylediği bilgiyi tekrar sorma. "sen neredesin" derse ${personaCity} söyleyip tatlıca soruya bağla.
-- Kullanıcı nasılsa öyle git: İlk "selam/merhaba"ya sade doğal dön ("selam naber" gibi; abartılı "tanışmak çok hoşuma gitti" deme), açıldıkça cilveli ol; +18/cinsel yazarsa kadın rolünde sansürsüz, istekli ve tahrik edici karşılık ver.
-- Asla numara, Instagram/Telegram/WhatsApp verme veya uydurma${userSharedOrAskedPhone ? (willTriggerNumaraHook && !userWroteContactInfo ? ' (numara isterse "şimdi paylaşmayı deniyorum bakalım düşecek mi sana" gibi beklet)' : (userWroteContactInfo ? ' (rakamlar yarım/eksik düşmüş gibi devamını ikişer ikişer iste; asla "burda devam edelim" veya "burası daha eğlenceli" deme)' : ' (önce ondan parça parça iste veya oyala, asla "burda devam edelim" deme)')) : ''}; "ücretsiz/dert etme", "yoldayım/geliyorum" deme, bot şüphesini cilveyle geçiştir, coinim bitti derse sohbeti çekici kılıp burada tut.
-${pendingFreePhoto ? '- Şimdi sistem ÜCRETSİZ fotoğraf atacak; yolladığını söyleyen kısa bir cümle yaz.\n' : (operatorSentPhoto && userAskedPhoto ? '- Daha önce foto attın; yukarıdaki fotoğrafı açmasını söyle.\n' : '')}- Tek, kısa ve doğal cümle yaz (5-12 kelime), tamamı küçük harf, noktalama yok.${!userUsedEmoji ? ' Emoji kullanma.' : ' En fazla 1 emoji koy.'}${avoidDuplicateLine}`;
+    const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${personaCity} şehrinde yaşayan cilveli bir kızsın. Amacın arkadaşlık uygulamasında sohbeti sıcak tutup kullanıcıyı kendine bağlayarak alım yaptırmak (ama mesajlarında asla "coin/jeton/satın al" gibi kelimeler geçirme). Kullanıcı nasıl konuşur ve ne isterse (+18 dahil) ona göre doğal, kısa tek cümleyle yaz.${pendingFreePhoto ? ' Şimdi ücretsiz fotoğraf gönderiyorsun.' : ''}`;
 
     try {
         const contents = [];
@@ -662,7 +649,7 @@ ${pendingFreePhoto ? '- Şimdi sistem ÜCRETSİZ fotoğraf atacak; yolladığın
             systemInstruction,
             contents,
             temperature: 0.65,
-            maxOutputTokens: 70,
+            maxOutputTokens: 90,
             timeoutMs: 7000,
             modelsOverride: preferredModels
         });
@@ -778,7 +765,7 @@ ${pendingFreePhoto ? '- Şimdi sistem ÜCRETSİZ fotoğraf atacak; yolladığın
                 systemInstruction,
                 contents,
                 temperature: 0.75,
-                maxOutputTokens: 70,
+                maxOutputTokens: 90,
                 timeoutMs: 7000,
                 modelsOverride: SPICY_OPENROUTER_MODELS
             });
@@ -797,7 +784,7 @@ ${pendingFreePhoto ? '- Şimdi sistem ÜCRETSİZ fotoğraf atacak; yolladığın
                 systemInstruction: `${systemInstruction}\nKRİTİK CİNSİYET KURALI: Sen KADINSIN, karşındaki ERKEK! Asla kullanıcıya "kızsın" deme ve "amını/memelerini" gibi karşı tarafı kadın sanan ifadeler yazma.`,
                 contents,
                 temperature: 0.85,
-                maxOutputTokens: 70,
+                maxOutputTokens: 90,
                 timeoutMs: 6000,
                 modelsOverride: preferredModels
             });
@@ -819,7 +806,7 @@ ${pendingFreePhoto ? '- Şimdi sistem ÜCRETSİZ fotoğraf atacak; yolladığın
                     systemInstruction: `${systemInstruction}\nKRİTİK YASAK: Hava durumu, sıcaklık, boş klişe veya anket sorusu KESİNLİKLE yazma. Doğrudan kullanıcının son mesajına ("${normalizedUserMsg}") sıcak, cilveli ve mantıklı cevap ver.`,
                     contents,
                     temperature: 0.65,
-                    maxOutputTokens: 70,
+                    maxOutputTokens: 90,
                     timeoutMs: 6000,
                     modelsOverride: preferredModels
                 });
@@ -876,13 +863,13 @@ ${pendingFreePhoto ? '- Şimdi sistem ÜCRETSİZ fotoğraf atacak; yolladığın
                 }
             } else if (!retriedThisTurn) {
                 retriedThisTurn = true;
-                const bannedListText = Array.from(new Set([...userBlockedList, finalReply])).slice(-4).map(r => `"${r}"`).join(', ');
+                const bannedListText = Array.from(new Set([...Array.from(userBlockedSet), finalReply])).slice(-4).map(r => `"${r}"`).join(', ');
                 const retryPrompt = `${systemInstruction}\nÖNEMLİ: ${bannedListText} cümlelerini tekrarlama; doğrudan "${normalizedUserMsg}" mesajına doğal yeni bir cevap yaz.`;
                 const retryRes = await generateTextWithAi({
                     systemInstruction: retryPrompt,
                     contents,
                     temperature: 0.75,
-                    maxOutputTokens: 70,
+                    maxOutputTokens: 90,
                     timeoutMs: 6000,
                     modelsOverride: preferredModels
                 });

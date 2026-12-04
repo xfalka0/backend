@@ -289,9 +289,9 @@ async function callOpenRouterWithFallback({ apiKeys, systemInstruction, contents
 
     const configuredModel = String(process.env.OPENROUTER_MODEL || '').trim();
     const defaultModels = [
-        'x-ai/grok-4.20',
-        'mistralai/mistral-small-2603',
-        'nousresearch/hermes-4-405b'
+        'deepseek/deepseek-chat-v3-0324',
+        'deepseek/deepseek-v3.2',
+        'mistralai/mistral-small-2603'
     ];
     const models = configuredModel
         ? [configuredModel, ...defaultModels.filter(m => m !== configuredModel)]
@@ -587,7 +587,7 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
     }
     const userBlockedList = Array.from(userBlockedSet);
     const avoidDuplicateLine = userBlockedList.length > 0
-        ? `\nDaha önce yazdıkların (aynısını tekrarlama): ${userBlockedList.slice(-8).map(r => `"${r}"`).join(', ')}`
+        ? `\nTekrarlama: ${userBlockedList.slice(-4).map(r => `"${r}"`).join(', ')}`
         : '';
 
     const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${personaCity} şehrinde yaşayan cilveli, sıcak, çekici ve gerçek bir kadınsın (sen KADINSIN, karşı taraf ERKEK).
@@ -605,7 +605,7 @@ ${pendingFreePhoto ? '- Şimdi sistem ÜCRETSİZ fotoğraf atacak; yolladığın
 
         // Son birkaç mesajlık geçmiş ekle (son kullanıcı mesajı zaten DB'den geldiyse tekrarlama)
         if (Array.isArray(chatHistory) && chatHistory.length > 0) {
-            const recent = chatHistory.slice(-5).filter(m => m && typeof m.content === 'string' && m.content.trim().length > 0);
+            const recent = chatHistory.slice(-4).filter(m => m && typeof m.content === 'string' && m.content.trim().length > 0);
             const last = recent[recent.length - 1];
             const prior = (last && last.is_user && last.content.trim() === normalizedUserMsg)
                 ? recent.slice(0, -1)
@@ -634,7 +634,7 @@ ${pendingFreePhoto ? '- Şimdi sistem ÜCRETSİZ fotoğraf atacak; yolladığın
             systemInstruction,
             contents,
             temperature: 0.65,
-            maxOutputTokens: 100,
+            maxOutputTokens: 70,
             timeoutMs: 7000
         });
 
@@ -738,13 +738,15 @@ ${pendingFreePhoto ? '- Şimdi sistem ÜCRETSİZ fotoğraf atacak; yolladığın
             finalReply = finalReply.replace(/\b(?:senin\s+)?sesini\s+duy\p{L}*/giu, 'mesajını görünce').replace(/\s+/g, ' ').trim();
         }
 
+        let retriedThisTurn = false;
         if (isFemalePersona && FEMALE_ROLE_SWAP_REGEX.test(finalReply)) {
             console.warn(`[AI_CHAT] Kadın rolü tersliği yakalandı ("${finalReply}"), kadın perspektifine düzeltiliyor...`);
+            retriedThisTurn = true;
             const roleRetryRes = await generateTextWithAi({
                 systemInstruction: `${systemInstruction}\nKRİTİK CİNSİYET KURALI: Sen KADINSIN, karşındaki ERKEK! Asla kullanıcıya "kızsın" deme ve "amını/memelerini" gibi karşı tarafı kadın sanan ifadeler yazma.`,
                 contents,
                 temperature: 0.85,
-                maxOutputTokens: 100,
+                maxOutputTokens: 70,
                 timeoutMs: 6000
             });
             const roleCleaned = cleanAiResponse(roleRetryRes?.rawText || '');
@@ -753,22 +755,27 @@ ${pendingFreePhoto ? '- Şimdi sistem ÜCRETSİZ fotoğraf atacak; yolladığın
             } else if (!userIsSpicy) {
                 finalReply = pickFallbackResponse(normalizedUserMsg, new Date(), chatHistory);
             } else {
-                const unusedSpicy = FEMALE_SPICY_FALLBACKS.find(item => !hasDuplicateAiReply(targetUser?.id, item, userBlockedSet));
+                const unusedSpicy = FEMALE_SPICY_FALLBACKS.find(item => !hasDuplicateAiReply(targetUser?.id, item, userBlockedSet, { checkGlobal: false }));
                 finalReply = unusedSpicy || FEMALE_SPICY_FALLBACKS[Math.floor(Math.random() * FEMALE_SPICY_FALLBACKS.length)];
             }
         }
         if (EMPTY_TALK_REGEX.test(finalReply)) {
             console.warn(`[AI_CHAT] Boş/robotik muhabbet yakalandı ("${finalReply}"), yeniden üretiliyor...`);
-            const emptyRetryRes = await generateTextWithAi({
-                systemInstruction: `${systemInstruction}\nKRİTİK YASAK: Hava durumu, sıcaklık, boş klişe veya anket sorusu KESİNLİKLE yazma. Doğrudan kullanıcının son mesajına ("${normalizedUserMsg}") sıcak, cilveli ve mantıklı cevap ver.`,
-                contents,
-                temperature: 0.65,
-                maxOutputTokens: 100,
-                timeoutMs: 6000
-            });
-            const emptyCleaned = cleanAiResponse(emptyRetryRes?.rawText || '');
-            if (emptyCleaned && emptyCleaned.length >= 6 && !EMPTY_TALK_REGEX.test(emptyCleaned) && (!isFemalePersona || !FEMALE_ROLE_SWAP_REGEX.test(emptyCleaned))) {
-                finalReply = emptyCleaned;
+            if (!retriedThisTurn) {
+                retriedThisTurn = true;
+                const emptyRetryRes = await generateTextWithAi({
+                    systemInstruction: `${systemInstruction}\nKRİTİK YASAK: Hava durumu, sıcaklık, boş klişe veya anket sorusu KESİNLİKLE yazma. Doğrudan kullanıcının son mesajına ("${normalizedUserMsg}") sıcak, cilveli ve mantıklı cevap ver.`,
+                    contents,
+                    temperature: 0.65,
+                    maxOutputTokens: 70,
+                    timeoutMs: 6000
+                });
+                const emptyCleaned = cleanAiResponse(emptyRetryRes?.rawText || '');
+                if (emptyCleaned && emptyCleaned.length >= 6 && !EMPTY_TALK_REGEX.test(emptyCleaned) && (!isFemalePersona || !FEMALE_ROLE_SWAP_REGEX.test(emptyCleaned))) {
+                    finalReply = emptyCleaned;
+                } else {
+                    finalReply = pickFallbackResponse(normalizedUserMsg, new Date(), chatHistory);
+                }
             } else {
                 finalReply = pickFallbackResponse(normalizedUserMsg, new Date(), chatHistory);
             }
@@ -814,14 +821,15 @@ ${pendingFreePhoto ? '- Şimdi sistem ÜCRETSİZ fotoğraf atacak; yolladığın
                 if (unusedHow.length > 0) {
                     finalReply = unusedHow[Math.floor(Math.random() * unusedHow.length)];
                 }
-            } else {
-                const bannedListText = Array.from(new Set([...userBlockedList, finalReply])).slice(-8).map(r => `"${r}"`).join(', ');
+            } else if (!retriedThisTurn) {
+                retriedThisTurn = true;
+                const bannedListText = Array.from(new Set([...userBlockedList, finalReply])).slice(-4).map(r => `"${r}"`).join(', ');
                 const retryPrompt = `${systemInstruction}\nÖNEMLİ: ${bannedListText} cümlelerini tekrarlama; doğrudan "${normalizedUserMsg}" mesajına doğal yeni bir cevap yaz.`;
                 const retryRes = await generateTextWithAi({
                     systemInstruction: retryPrompt,
                     contents,
                     temperature: 0.75,
-                    maxOutputTokens: 100,
+                    maxOutputTokens: 70,
                     timeoutMs: 6000
                 });
                 const retryCleaned = cleanAiResponse(retryRes?.rawText || '');

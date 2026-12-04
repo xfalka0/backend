@@ -56,7 +56,7 @@ const COIN_STALL_RESPONSES = [
 
 const PHONE_DIGITS_REGEX = /(?:\+?\d[\s\-().]*){6,}/;
 const PHONE_FRAGMENT_REGEX = /^\s*\d{2,5}(?:\s+\d{2,5})*\s*$/;
-const OFF_APP_REGEX = /(wh?a+t+s?a+p+|wa+t[ds]?a+p+|watsap|vapsat|wapsat|vatsap|\bwp\b|insta|instagram|telegram|\btlg\b|tlgram|snapchat|tiktok|facebook|twitter|sosyal\s*medya|iletişim\w*|adres\w*\s*(?:bırak|ver|yaz|at)|başka\s*(?:bir\s*)?yer(?:den)?|numara\w*|tel\b|telefo\w*|telfon|\btlf\w*|\bcep\b)/i;
+const OFF_APP_REGEX = /(wh?a+t+s?a+p+|wa+t[ds]?a+p+|v[aeı]?[ts]*s+a+[bp]+\w*|w[aeı]?[ts]*s+a+[bp]+\w*|vapsat|wapsat|vatsap|\bwp\b|insta|instagram|telegram|\btlg\b|tlgram|snapchat|tiktok|facebook|twitter|sosyal\s*medya|iletişim\w*|adres\w*\s*(?:bırak|ver|yaz|at)|başka\s*(?:bir\s*)?yer(?:den)?|numara\w*|tel\b|telefo\w*|telfon|\btlf\w*|\bcep\b)/i;
 const AI_GAVE_OFF_APP_REGEX = /(?:instagram\w*|instadan|instam\b|wh?a+t+s?a+p+\w*|telegram\w*|snapchat\w*|tiktok\w*|facebook\w*|kullanıcı\s*ad[ıi]m|\bnick(?:im)?\b|@[a-z0-9_.]{2,}|\bhesab[ıi]m\s+[a-z0-9_.]{3,}|(?:orda|orada|ordan|oradan|dışardan)\s*(?:yazalım|konuşalım|geçelim|ekleşelim))/i;
 const META_LEAK_REGEX = /(?:tam\s+kurala\s+uygun|kurala\s+uygun|küçük\s+harf|noktasız|noktalama\s+işareti|\b\d+\s*kelime(?:lik)?\b|aceleci\s+değil|tek\s+kısa\s+cümle)/i;
 const FORBIDDEN_CENSOR_TALK_REGEX = /(sansür|engelliyo|gizliyo)/i;
@@ -154,7 +154,7 @@ const SUSPICION_RESPONSES = [
 ];
 
 const PLACE_MENTION_REGEX = /(yaşıyorum|oturuyorum|köyde|ilçede|semtte|mahalle|merkezde|buradayım|etimesgut|eryaman|bağlıca|elvankent|sincan|batıkent|pursaklar|polatlı|gölbaşı|çerkezköy|kadıköy|beşiktaş|şişli|taksim|bakırköy|üsküdar|ataşehir|maltepe|kartal|pendik|çekmeköy|sancaktepe|beylikdüzü|avcılar|esenler|bağcılar|bahçelievler|sarıyer|levent|mecidiyeköy|çankaya|kızılay|keçiören|yenimahalle|etimesgut|mamak|sincan|bornova|karşıyaka|konak|buca|alsancak|bostanlı|nilüfer|osmangazi|yıldırım|muratpaşa|konyaaltı|lara|kepez|seyhan|çukurova|gebze|izmit|körfez|gölcük|derince|odunpazarı|tepebaşı|karaköprü|eyyübiye|haliliye)/i;
-const EMPTY_TALK_REGEX = /(?:serin\s*esiyo|esinti\w*|esiyor\s*baya|hava(?:lar)?\s*(?:çok\s*)?(?:sıcak|soğuk|serin|yağmur|güzel|kapalı|bozuk|açık)|(?:orası|burası)\s*(?:çok\s*)?(?:sıcak|serin|soğuk)|sıcaklık|rüzgar|yağış|oranın\s+nesi\s+meşhur|nerden\s+oraya\s+taşındın|bu\s+saatte\s+nasılsın|nas[ıi]l\s+bi?r?\s+adams[ıi]n|(?:nerelisin|memleket\s+nere).{0,25}(?:kaç\s+yaşındasın|yaş\s+kaç).{0,25}ne\s+iş|tanıştığıma\s+(?:çok\s+)?memnun\s+oldum|(?:^|\s)(?:harika|mükemmel|muhteşem|fevkalade|büyüleyici)(?:\s|$)|günümü\s*güzelleştir\w*|(?:her\s+zaman|hep)\s+iyi\s+gel\w*|her\s+an[ıi]\s+(?:özel|güzel)\s+k[ıi]l\w*|(?:konuşmak|sohbet\s*etmek)\s+(?:her\s+zaman|hep|çok)\s+(?:iyi|güzel|keyifli))/i;
+const EMPTY_TALK_REGEX = /(?:serin\s*esiyo|esinti\w*|esiyor\s*baya|hava(?:lar)?\s*(?:çok\s*)?(?:sıcak|soğuk|serin|yağmur|güzel|kapalı|bozuk|açık)|(?:orası|burası)\s*(?:çok\s*)?(?:sıcak|serin|soğuk)|sıcaklık|rüzgar|yağış|oranın\s+nesi\s+meşhur|nerden\s+oraya\s+taşındın|bu\s+saatte\s+nasılsın|(?:sen\s+)?nas[ıi]ls[ıi]n\s+bugün|bugün\s+nas[ıi]ls[ıi]n|nas[ıi]l\s+bi?r?\s+adams[ıi]n|(?:nerelisin|memleket\s+nere).{0,25}(?:kaç\s+yaşındasın|yaş\s+kaç).{0,25}ne\s+iş|tanıştığıma\s+(?:çok\s+)?memnun\s+oldum|(?:^|\s)(?:harika|mükemmel|muhteşem|fevkalade|büyüleyici)(?:\s|$)|günümü\s*güzelleştir\w*|(?:her\s+zaman|hep)\s+iyi\s+gel\w*|her\s+an[ıi]\s+(?:özel|güzel)\s+k[ıi]l\w*|(?:konuşmak|sohbet\s*etmek)\s+(?:her\s+zaman|hep|çok)\s+(?:iyi|güzel|keyifli))/i;
 
 function toTrLower(text) {
     return String(text || '').toLocaleLowerCase('tr-TR').replace(/\u0307/g, '');
@@ -650,15 +650,16 @@ async function generateAiReplyImpl({ operator, targetUser = null, userMessage, c
 Amacın arkadaşlık uygulamasında sohbeti sevdirip kullanıcıyı kendine bağlayarak sohbeti uzatmak (asla "coin, jeton, para, satın al" deme).
 
 KURALLAR:
-1. Kullanıcının son yazdığına ("${normalizedUserMsg}") mantıklı ve sıcak karşılık ver; kullanıcı adını/şehrini söylerse "memnun oldum ..." deyip doğal bir devam sorusu sor (kendini tanıtmadıysa durduk yere "memnun oldum" deme).
-2. Durup dururken "sen nasıl bir adamsın", "konuşmak her zaman/hep iyi geliyor", "orada olmak güzel", "harika" gibi çeviri kokan yapay laflar etme.
+1. Kullanıcının son yazdığına ("${normalizedUserMsg}") mantıklı ve sıcak karşılık ver; karşı tarafı tanımak istediğini göster (henüz bilmiyorsan nerelisin, nerde yaşıyosun, ne iş yapıyosun gibi doğal tanışma soruları sor; adını/şehrini söylerse "memnun oldum ..." deyip ordan devam et, tanıtmadıysa durduk yere "memnun oldum" deme).
+2. Asla "sen nasılsın bugün", "bugün nasılsın", "sen nasıl bir adamsın", "konuşmak her zaman/hep iyi geliyor", "orada olmak güzel", "harika" gibi çeviri kokan yapay laflar etme.
 3. Kullanıcıya uyum sağla: yeni tanışırken sade ve sıcak ol, samimiyet arttıkça cilve yap; +18 isterse kadın rolünde istekli karşılık ver (asla erkeğe "güzelim" deme).
-4. Sesli mesaj/arama atamazsın ("burdan ses gitmiyo ya" de); dış platform/numara verme, oyala.
+4. ${userHasOffAppIntent ? 'Dış platform/numara istedi: asla numara/hesap verme veya isteğini görmezden gelme, önce ondan numarasını ikişer ikişer yazmasını iste veya oyala. ' : 'Dış platform/numara verme, oyala. '}Sesli mesaj/arama atamazsın ("burdan ses gitmiyo ya" de).
 5. Tek kısa doğal cümle yaz (5-12 kelime), tamamı küçük harf, noktalama yok, emoji yok, "ok / hshshs / hıı / haa" yok.
 
 ÖRNEK DOĞAL CEVAPLAR:
 - "Ben Ahmet İzmir Bornova" -> "memnun oldum ahmet bornovanın neresindesin bakalım"
-- "Merhaba nasılsınız" -> "merhaba iyiyim sağol sen nasılsın"
+- "Merhaba nasılsınız" -> "merhaba iyiyim sağol sen nerelisin"
+- "56 yaşım" -> "56 yaş ne güzelmiş nerelisin ne iş yapıyosun"
 - "Canım sıkılıyor evdeyim" -> "ben de evde takılıyorum biraz sohbet edelim açılırsın"${avoidSameStyle}${pendingFreePhoto ? '\n(Şimdi kullanıcıya ücretsiz fotoğraf gönderiyorsun.)' : ''}`;
 
     try {

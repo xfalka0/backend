@@ -397,8 +397,8 @@ async function deliverLockedPhotoToUser({
 
         // 1. Ön mesajı kaydet ve gönder
         const preMsgRes = await db.query(
-            'INSERT INTO messages (chat_id, sender_id, content, content_type, is_read, created_at) VALUES ($1, $2, $3, $4, false, NOW()) RETURNING *',
-            [chatId, operator.id, preMessageText, 'text']
+            'INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, is_read, created_at) VALUES ($1, $2, $3, $4, $5, false, NOW()) RETURNING *',
+            [chatId, operator.id, preMessageText, 'text', 'locked_promo']
         );
         const savedPreMsg = preMsgRes.rows[0];
 
@@ -452,8 +452,8 @@ async function deliverLockedPhotoToUser({
                 }
 
                 const lockedMsgRes = await db.query(
-                    `INSERT INTO messages (chat_id, sender_id, content, content_type, unlock_cost, is_unlocked, is_read, created_at)
-                     VALUES ($1, $2, $3, 'locked_image', $4, false, false, NOW())
+                    `INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, unlock_cost, is_unlocked, is_read, created_at)
+                     VALUES ($1, $2, $3, 'locked_image', 'locked_promo', $4, false, false, NOW())
                      RETURNING *`,
                     [chatId, operator.id, photo.image_url, unlockCost]
                 );

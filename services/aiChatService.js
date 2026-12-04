@@ -1171,8 +1171,8 @@ async function sendNumaraHookNow({ io, userId, chatId, operatorId }) {
         const hookText = qrRes.rows[0]?.content || DEFAULT_NUMARA_HOOK_TEXT;
 
         const hookMsgRes = await db.query(
-            'INSERT INTO messages (chat_id, sender_id, content, content_type, is_read, created_at) VALUES ($1, $2, $3, $4, false, NOW()) RETURNING *',
-            [targetChatId, targetOperatorId, hookText, 'text']
+            'INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, is_read, created_at) VALUES ($1, $2, $3, $4, $5, false, NOW()) RETURNING *',
+            [targetChatId, targetOperatorId, hookText, 'text', 'numara_hook']
         );
         const savedHookMsg = hookMsgRes.rows[0];
 
@@ -1240,8 +1240,8 @@ async function sendNumaraHookNow({ io, userId, chatId, operatorId }) {
 
                 const followText = await generateNumaraFollowup({ chatId: targetChatId, userId: userIdStr });
                 const fMsgRes = await db.query(
-                    'INSERT INTO messages (chat_id, sender_id, content, content_type, is_read, created_at) VALUES ($1, $2, $3, $4, false, NOW()) RETURNING *',
-                    [targetChatId, targetOperatorId, followText, 'text']
+                    'INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, is_read, created_at) VALUES ($1, $2, $3, $4, $5, false, NOW()) RETURNING *',
+                    [targetChatId, targetOperatorId, followText, 'text', 'numara_hook']
                 );
                 const savedFollowMsg = fMsgRes.rows[0];
                 await db.query('UPDATE chats SET last_message = $1, last_message_at = NOW() WHERE id = $2', [followText, targetChatId]);
@@ -1917,8 +1917,8 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
         }
 
         const msgRes = await db.query(
-            'INSERT INTO messages (chat_id, sender_id, content, content_type, is_read, created_at) VALUES ($1, $2, $3, $4, false, NOW()) RETURNING *',
-            [chatId, operatorId, aiReplyText, 'text']
+            'INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, is_read, created_at) VALUES ($1, $2, $3, $4, $5, false, NOW()) RETURNING *',
+            [chatId, operatorId, aiReplyText, 'text', 'ai']
         );
         const savedMsg = msgRes.rows[0];
 
@@ -1971,8 +1971,8 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
                 }
 
                 const imgRes = await db.query(
-                    `INSERT INTO messages (chat_id, sender_id, content, content_type, unlock_cost, is_unlocked, is_read, created_at)
-                     VALUES ($1, $2, $3, 'image', 0, true, false, NOW())
+                    `INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, unlock_cost, is_unlocked, is_read, created_at)
+                     VALUES ($1, $2, $3, 'image', 'ai', 0, true, false, NOW())
                      RETURNING *`,
                     [chatId, operatorId, selectedFreePhoto.image_url]
                 );

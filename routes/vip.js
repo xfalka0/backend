@@ -7,6 +7,7 @@ const { logActivity } = require('../utils/helpers');
 const { insertPaymentIfAbsent, ensurePaymentSchema } = require('../utils/revenuecatUtils');
 const { withTransaction } = require('../utils/dbUtils');
 const { recordLockedPhotoPurchaseConversion } = require('../services/lockedPhotoPromoService');
+const { emitPaymentWithAttribution } = require('../utils/paymentAttribution');
 
 // VIP XP PURCHASE ENDPOINT
 // User spends coins to gain VIP XP (1 coin = 1 XP)
@@ -306,13 +307,13 @@ router.post('/upgrade-direct', authenticateToken, async (req, res) => {
             logActivity(userId, 'premium_upgrade', `${parsedMonths} aylık premium ${isSync ? 'senkronize edildi' : 'satın aldı'}. (Tx: ${realTxId || transactionId || 'none'})`);
             const io = req.app.get('io');
             if (io && outcome.insertedPaymentId) {
-                io.emit('new_payment', {
+                emitPaymentWithAttribution(io, {
                     user_id: userId,
                     amount: parsedMonths,
                     transaction_id: outcome.auditTxId,
                     status: 'completed_vip',
                     created_at: new Date().toISOString()
-                });
+                }).catch(() => {});
                 io.emit('admin_payment_update', { type: 'vip', user_id: userId });
             }
             if (outcome.insertedPaymentId) {

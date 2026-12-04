@@ -10,6 +10,7 @@ import io from 'socket.io-client';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import KpiDetailDrawer, { DeltaBadge } from '../components/dashboard/KpiDetailDrawer';
+import { formatAttributionMessage, getAttributionSenderMeta } from '../utils/paymentAttribution';
 
 const API_URL = import.meta.env.VITE_API_URL || '';
 const SOCKET_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
@@ -666,20 +667,35 @@ export default function Dashboard() {
                     </div>
 
                     <div className="flex-1 space-y-2.5 max-h-[340px] overflow-y-auto pr-1 custom-scrollbar">
-                        {rightTab === 'payments' && (stats?.recentPayments || []).map((p) => (
-                            <div key={p.id} className="p-3 rounded-2xl bg-slate-900/70 border border-white/5 flex items-center justify-between gap-3 hover:bg-slate-800/70 transition">
+                        {rightTab === 'payments' && (stats?.recentPayments || []).map((p) => {
+                            const senderMeta = getAttributionSenderMeta(p);
+                            return (
+                            <div
+                                key={p.id}
+                                onClick={() => navigate(p.attr_chat_id ? `/chats?chatId=${p.attr_chat_id}` : '/payments')}
+                                className="p-3 rounded-2xl bg-slate-900/70 border border-white/5 flex items-center justify-between gap-3 hover:bg-slate-800/70 hover:border-purple-500/30 transition cursor-pointer"
+                                title={p.attr_chat_id ? 'Sohbete Git' : 'Ödemelere Git'}
+                            >
                                 <div className="flex items-center gap-3 min-w-0">
                                     <img src={p.user_avatar || 'https://via.placeholder.com/80'} alt="" className="w-10 h-10 rounded-xl object-cover border border-white/10 shrink-0" />
                                     <div className="min-w-0">
                                         <p className="text-xs font-black text-white truncate">{p.user_name}</p>
                                         <p className="text-[11px] text-slate-400 truncate">{p.package_name} • {new Date(p.created_at).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</p>
+                                        {p.attr_chat_id && (
+                                            <p className="text-[10px] text-purple-300/90 truncate mt-0.5">
+                                                {p.attr_operator_name ? `🎭 ${p.attr_operator_name}` : ''}
+                                                {senderMeta ? ` • ${senderMeta.icon} ${senderMeta.label}` : ''}
+                                                {` • "${formatAttributionMessage(p.attr_message_type, p.attr_message_content)}"`}
+                                            </p>
+                                        )}
                                     </div>
                                 </div>
                                 <span className="px-3 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-black shrink-0">
                                     +₺{p.amount.toLocaleString('tr-TR')}
                                 </span>
                             </div>
-                        ))}
+                        );
+                        })}
 
                         {rightTab === 'hot' && (pulse.hotZeroCoinUsers || []).map((hu) => (
                             <div key={hu.id} className="p-3 rounded-2xl bg-slate-900/70 border border-white/5 flex items-center justify-between gap-3">

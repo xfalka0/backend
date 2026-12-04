@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CreditCard, TrendingUp, DollarSign, Calendar, Search, Download, CheckCircle2, Clock, Loader2, Package, Plus, Edit2, Trash2, X, Check } from 'lucide-react';
+import { CreditCard, TrendingUp, DollarSign, Calendar, Search, Download, CheckCircle2, Clock, Loader2, Package, Plus, Edit2, Trash2, X, Check, MessageCircle, ArrowUpRight } from 'lucide-react';
 import axios from 'axios';
 import io from 'socket.io-client';
+import { formatAttributionMessage, getAttributionSenderMeta } from '../utils/paymentAttribution';
 
 const API_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
     ? ''
@@ -33,6 +34,7 @@ export default function PaymentsPage() {
     const navigate = useNavigate();
     const [activeTab, setActiveTab] = useState('transactions'); // 'transactions' or 'packages'
     const [payments, setPayments] = useState([]);
+    const [searchQuery, setSearchQuery] = useState('');
     const [packages, setPackages] = useState([]);
     const [loading, setLoading] = useState(true);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -202,11 +204,17 @@ export default function PaymentsPage() {
                 <div className="relative group">
                     <div className="absolute -inset-0.5 bg-gradient-to-r from-emerald-500/10 to-teal-500/10 rounded-[32px] blur opacity-50"></div>
                     <div className="relative bg-slate-900/50 backdrop-blur-2xl border border-white/5 rounded-[30px] overflow-hidden">
-                        <div className="p-6 border-b border-white/5 flex items-center justify-between">
+                        <div className="p-6 border-b border-white/5 flex items-center justify-between gap-4">
                             <h3 className="text-lg font-black text-white">Son Satın Alımlar</h3>
                             <div className="relative">
                                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-600" size={14} />
-                                <input type="text" placeholder="İşlem veya kullanıcı ara..." className="bg-white/5 border border-white/10 rounded-lg py-1.5 pl-9 pr-4 text-[10px] text-white focus:outline-none focus:border-emerald-500 w-48" />
+                                <input
+                                    type="text"
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    placeholder="İşlem, personel, mesaj veya kullanıcı ara..."
+                                    className="bg-white/5 border border-white/10 rounded-lg py-1.5 pl-9 pr-4 text-[10px] text-white focus:outline-none focus:border-emerald-500 w-64"
+                                />
                             </div>
                         </div>
 
@@ -218,31 +226,50 @@ export default function PaymentsPage() {
                             <table className="w-full text-left">
                                 <thead>
                                     <tr className="text-[10px] font-black uppercase tracking-widest text-slate-500 bg-white/[0.02]">
-                                        <th className="px-8 py-5">Kullanıcı</th>
-                                        <th className="px-8 py-5">Paket Detayı</th>
-                                        <th className="px-8 py-5">Tutar</th>
-                                        <th className="px-8 py-5">Tarih / Saat (TSİ)</th>
-                                        <th className="px-8 py-5">Durum</th>
-                                        <th className="px-8 py-5 text-right">Fatura</th>
+                                        <th className="px-6 py-5">Kullanıcı</th>
+                                        <th className="px-6 py-5">Paket Detayı</th>
+                                        <th className="px-6 py-5">Son Mesaj / Yazan</th>
+                                        <th className="px-6 py-5">Tutar</th>
+                                        <th className="px-6 py-5">Tarih / Saat (TSİ)</th>
+                                        <th className="px-6 py-5">Durum</th>
+                                        <th className="px-6 py-5 text-right">Fatura</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-white/5">
-                                    {payments.length === 0 ? (
-                                        <tr>
-                                            <td colSpan="6" className="p-8 text-center text-slate-500 font-medium">
-                                                Henüz işlem kaydı bulunmuyor.
-                                            </td>
-                                        </tr>
-                                    ) : (
-                                        payments.map((payment) => (
+                                    {(() => {
+                                        const q = searchQuery.trim().toLowerCase();
+                                        const filtered = q
+                                            ? payments.filter((p) =>
+                                                [p.user_name, p.email, p.package_name, p.attr_operator_name, p.attr_staff_name, p.attr_manager_name, p.attr_message_content, p.transaction_id]
+                                                    .some((val) => String(val || '').toLowerCase().includes(q))
+                                            )
+                                            : payments;
+
+                                        if (filtered.length === 0) {
+                                            return (
+                                                <tr>
+                                                    <td colSpan="7" className="p-8 text-center text-slate-500 font-medium">
+                                                        {payments.length === 0 ? 'Henüz işlem kaydı bulunmuyor.' : 'Aramayla eşleşen işlem bulunamadı.'}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        }
+
+                                        return filtered.map((payment) => {
+                                            const senderMeta = getAttributionSenderMeta(payment);
+                                            const msgPreview = payment.attr_chat_id
+                                                ? formatAttributionMessage(payment.attr_message_type, payment.attr_message_content)
+                                                : null;
+
+                                            return (
                                             <tr key={payment.id} className="group/row hover:bg-white/[0.02] transition-colors">
-                                                <td className="px-8 py-5">
+                                                <td className="px-6 py-5">
                                                     <div
                                                         onClick={() => payment.user_id && navigate(`/crm?userId=${payment.user_id}`)}
                                                         className="flex items-center gap-3 cursor-pointer"
                                                         title="Müşteri CRM Detayını Aç"
                                                     >
-                                                        <div className="w-8 h-8 rounded-lg bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-400 group-hover/row:bg-emerald-600 transition-all">
+                                                        <div className="w-8 h-8 rounded-lg bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-400 group-hover/row:bg-emerald-600 transition-all shrink-0">
                                                             {(payment.user_name || '?')[0].toUpperCase()}
                                                         </div>
                                                         <div>
@@ -253,34 +280,69 @@ export default function PaymentsPage() {
                                                         </div>
                                                     </div>
                                                 </td>
-                                                <td className="px-8 py-5 text-xs font-bold text-slate-400">
+                                                <td className="px-6 py-5 text-xs font-bold text-slate-400">
                                                     <div>{payment.package_name || 'Bilinmeyen Paket'}</div>
                                                     {payment.coin_amount > 0 && (
                                                         <span className="text-[10px] text-amber-400 font-black">+{payment.coin_amount} Coin</span>
                                                     )}
                                                 </td>
-                                                <td className="px-8 py-5 text-sm font-black text-emerald-500 tracking-tight">
+                                                <td className="px-6 py-5 max-w-[300px]">
+                                                    {payment.attr_chat_id ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => navigate(`/chats?chatId=${payment.attr_chat_id}`)}
+                                                            className="w-full text-left p-2.5 rounded-xl bg-slate-800/60 hover:bg-purple-500/15 border border-white/10 hover:border-purple-500/40 transition-all group/chat cursor-pointer"
+                                                            title="Bu sohbete git"
+                                                        >
+                                                            <div className="flex items-center justify-between gap-1.5 mb-1 flex-wrap">
+                                                                <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                                                                    {payment.attr_operator_name && (
+                                                                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-purple-500/15 border border-purple-500/30 text-purple-200 text-[10px] font-black">
+                                                                            🎭 {payment.attr_operator_name}
+                                                                        </span>
+                                                                    )}
+                                                                    {senderMeta && (
+                                                                        <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-black ${senderMeta.badgeClass}`}>
+                                                                            {senderMeta.icon} {senderMeta.label}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                                <span className="inline-flex items-center gap-0.5 text-[10px] font-black text-purple-300 opacity-75 group-hover/chat:opacity-100 shrink-0">
+                                                                    Sohbete Git <ArrowUpRight size={11} />
+                                                                </span>
+                                                            </div>
+                                                            <p className="text-[11px] text-slate-300 truncate flex items-center gap-1.5">
+                                                                <MessageCircle size={11} className="text-slate-500 shrink-0" />
+                                                                <span className="truncate">"{msgPreview}"</span>
+                                                            </p>
+                                                        </button>
+                                                    ) : (
+                                                        <span className="text-[11px] text-slate-600 italic">Öncesi mesaj kaydı yok</span>
+                                                    )}
+                                                </td>
+                                                <td className="px-6 py-5 text-sm font-black text-emerald-500 tracking-tight whitespace-nowrap">
                                                     ₺{payment.amount}
                                                 </td>
-                                                <td className="px-8 py-5 whitespace-nowrap">
+                                                <td className="px-6 py-5 whitespace-nowrap">
                                                     <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-white/5 font-mono text-xs font-bold text-slate-200 shadow-sm">
                                                         <Clock size={13} className="text-emerald-400 shrink-0" />
                                                         <span>{formatTurkeyTime(payment.created_at)}</span>
                                                     </div>
                                                 </td>
-                                                <td className="px-8 py-5">
+                                                <td className="px-6 py-5">
                                                     <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${payment.status === 'completed' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-amber-500/10 text-amber-500'
                                                         }`}>
                                                         {payment.status === 'completed' ? <CheckCircle2 size={12} /> : <Clock size={12} />}
                                                         {payment.status === 'completed' ? 'Tamamlandı' : payment.status}
                                                     </div>
                                                 </td>
-                                                <td className="px-8 py-5 text-right">
+                                                <td className="px-6 py-5 text-right">
                                                     <button className="text-slate-600 hover:text-white transition-colors cursor-pointer"><Download size={18} /></button>
                                                 </td>
                                             </tr>
-                                        ))
-                                    )}
+                                        );
+                                        });
+                                    })()}
                                 </tbody>
                             </table>
                         )}

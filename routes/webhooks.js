@@ -10,6 +10,7 @@ const {
 } = require('../utils/starterPackUtils');
 const { withTransaction } = require('../utils/dbUtils');
 const { creditCoinPurchaseAtomic, ensurePaymentSchema, insertPaymentIfAbsent } = require('../utils/revenuecatUtils');
+const { emitPaymentWithAttribution } = require('../utils/paymentAttribution');
 const { recordLockedPhotoPurchaseConversion } = require('../services/lockedPhotoPromoService');
 
 // Server-side product catalogs (fixed truth source)
@@ -346,14 +347,14 @@ async function handleSuccessfulPayment(userId, event, io) {
                     vip_level: txResult.vipLevel,
                     vip_xp: txResult.vipXp
                 });
-                io.emit('new_payment', {
+                emitPaymentWithAttribution(io, {
                     user_id: txResult.resolvedUserId,
                     amount: price || coinAmount,
                     package_id: packageId,
                     transaction_id: transactionId,
                     status: 'completed',
                     created_at: new Date().toISOString()
-                });
+                }).catch(() => {});
                 io.emit('admin_payment_update', { type: 'coins', user_id: txResult.resolvedUserId });
             }
             return { success: true };
@@ -508,13 +509,13 @@ async function handleSuccessfulPayment(userId, event, io) {
                     premium_expire_date: vipResult.baseDate,
                     vip_expire_date: vipResult.baseDate
                 });
-                io.emit('new_payment', {
+                emitPaymentWithAttribution(io, {
                     user_id: vipResult.resolvedUserId,
                     amount: price || months,
                     transaction_id: transactionId,
                     status: 'completed_vip',
                     created_at: new Date().toISOString()
-                });
+                }).catch(() => {});
                 io.emit('admin_payment_update', { type: 'vip', user_id: vipResult.resolvedUserId });
             }
             return { success: true };

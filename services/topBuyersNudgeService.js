@@ -387,10 +387,10 @@ async function nudgeBuyer({
             }
 
             const msgRes = await client.query(
-                `INSERT INTO messages (chat_id, sender_id, content, content_type, is_read, created_at)
-                 VALUES ($1, $2, $3, 'text', false, NOW())
+                `INSERT INTO messages (chat_id, sender_id, content, content_type, sent_by_staff_id, sender_source, is_read, created_at)
+                 VALUES ($1, $2, $3, 'text', $4, 'top_buyers', false, NOW())
                  RETURNING *`,
-                [chatId, operator.id, trimmedMsg]
+                [chatId, operator.id, trimmedMsg, adminId ? String(adminId) : null]
             );
             savedMsg = msgRes.rows[0];
 

@@ -677,9 +677,13 @@ const initializeDatabase = async (db, app) => {
             created_at TIMESTAMP DEFAULT NOW()
         )`);
 
+        await runMigration('messages_sent_by_staff_id', 'ALTER TABLE messages ADD COLUMN IF NOT EXISTS sent_by_staff_id VARCHAR(64)');
+        await runMigration('messages_sender_source', 'ALTER TABLE messages ADD COLUMN IF NOT EXISTS sender_source VARCHAR(32)');
+
         // --- 5. High-Performance DB Indices ---
         console.log('[DB] Ensuring database indexes exist for performance...');
         await runMigration('idx_messages_chat_id', 'CREATE INDEX IF NOT EXISTS idx_messages_chat_id ON messages(chat_id)');
+        await runMigration('idx_messages_chat_created', 'CREATE INDEX IF NOT EXISTS idx_messages_chat_created ON messages(chat_id, created_at DESC)');
         await runMigration('idx_messages_sender_id', 'CREATE INDEX IF NOT EXISTS idx_messages_sender_id ON messages(sender_id)');
         await runMigration('idx_chats_user_id', 'CREATE INDEX IF NOT EXISTS idx_chats_user_id ON chats(user_id)');
         await runMigration('idx_chats_operator_id', 'CREATE INDEX IF NOT EXISTS idx_chats_operator_id ON chats(operator_id)');

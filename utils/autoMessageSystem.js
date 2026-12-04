@@ -248,8 +248,8 @@ async function sendSingleAutoMessage(io, userId, isFirstRound = false, options =
 
         // 5. Mesajı veritabanına ekle
         const msgResult = await db.query(
-            'INSERT INTO messages (chat_id, sender_id, content, content_type, is_read, created_at) VALUES ($1, $2, $3, $4, false, NOW()) RETURNING *',
-            [chatId, selectedOp.id, msgText, 'text']
+            'INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, is_read, created_at) VALUES ($1, $2, $3, $4, $5, false, NOW()) RETURNING *',
+            [chatId, selectedOp.id, msgText, 'text', 'auto_message']
         );
         const savedMsg = msgResult.rows[0];
 
@@ -524,8 +524,8 @@ async function runOfflineHookNotifications(io) {
 
             // Mesajı veritabanına yaz
             await db.query(
-                'INSERT INTO messages (chat_id, sender_id, content, content_type, is_read, created_at) VALUES ($1, $2, $3, $4, false, NOW())',
-                [chatId, op.id, hookText, 'text']
+                'INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, is_read, created_at) VALUES ($1, $2, $3, $4, $5, false, NOW())',
+                [chatId, op.id, hookText, 'text', 'auto_message']
             );
 
             // Spam önleme zaman damgasını güncelle

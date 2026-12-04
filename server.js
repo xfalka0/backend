@@ -79,6 +79,12 @@ const { processAiAutoReply, startAiHookSweeper } = require('./services/aiChatSer
 const { scheduleEveningActiveLockedPhoto, startLockedPhotoPromoSweeper } = require('./services/lockedPhotoPromoService');
 const adminLockedPhotosRoutes = require('./routes/adminLockedPhotos');
 const { getDashboardOverviewStats, getDashboardRangeStats } = require('./services/adminStatsService');
+const {
+    ensureMessageAttributionColumns,
+    PAYMENT_ATTRIBUTION_SELECT,
+    PAYMENT_ATTRIBUTION_LATERAL_SQL,
+    emitPaymentWithAttribution
+} = require('./utils/paymentAttribution');
 
 const app = express();
 const multer = require('multer');
@@ -2018,16 +2024,19 @@ app.get('/api/admin/fix-genders', authenticateToken, authorizeRole('admin', 'sup
 
 app.get('/api/admin/payments', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
     try {
+        await ensureMessageAttributionColumns();
         const query = `
             SELECT 
                 p.*, 
                 COALESCE(u.display_name, u.username, 'Bilinmeyen') as user_name, 
                 u.email,
                 COALESCE(p.coin_amount, cp.coins, 0) as coin_amount,
-                COALESCE(p.package_name_snapshot, cp.name, (SELECT name FROM coin_packages WHERE price::numeric = p.amount::numeric LIMIT 1), CONCAT(COALESCE(p.coin_amount, cp.coins, 0), ' Coin')) as package_name
+                COALESCE(p.package_name_snapshot, cp.name, (SELECT name FROM coin_packages WHERE price::numeric = p.amount::numeric LIMIT 1), CONCAT(COALESCE(p.coin_amount, cp.coins, 0), ' Coin')) as package_name,
+                ${PAYMENT_ATTRIBUTION_SELECT}
             FROM payments p
             LEFT JOIN users u ON p.user_id::text = u.id::text
             LEFT JOIN coin_packages cp ON p.package_id = cp.id
+            ${PAYMENT_ATTRIBUTION_LATERAL_SQL}
             ORDER BY p.created_at DESC
             LIMIT 200
         `;
@@ -3950,14 +3959,14 @@ app.post('/api/purchase', authenticateToken, async (req, res) => {
                 vip_level: txResult.vipLevel,
                 vip_xp: txResult.vipXp,
             });
-            io.emit('new_payment', {
+            emitPaymentWithAttribution(io, {
                 user_id: txResult.resolvedUserId,
                 package_id: packageId,
                 amount: price,
                 transaction_id: txResult.transactionId,
                 status: 'completed',
                 created_at: new Date().toISOString()
-            });
+            }).catch(() => {});
             io.emit('admin_payment_update', { type: 'purchase', user_id: txResult.resolvedUserId });
         }
 
@@ -6530,8 +6539,8 @@ async function runMessageScheduler() {
 
                 // Send message
                 await db.query(
-                    'INSERT INTO messages (chat_id, sender_id, content, content_type, is_read, created_at) VALUES ($1, $2, $3, $4, false, NOW())',
-                    [chatId, sch.operator_id, sch.message_template, 'text']
+                    'INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, is_read, created_at) VALUES ($1, $2, $3, $4, $5, false, NOW())',
+                    [chatId, sch.operator_id, sch.message_template, 'text', 'scheduled']
                 );
                 
                 // Trigger push

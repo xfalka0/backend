@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import axios from 'axios';
 import io from 'socket.io-client';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { isPhoneDevice, useIsPhone } from '../utils/mobile';
 import TopBuyersPanel from '../components/TopBuyersPanel';
@@ -113,6 +113,8 @@ const getSmartHints = (chat) => {
 
 const Chats = () => {
     const { token, user, logout } = useAuth();
+    const [searchParams] = useSearchParams();
+    const targetChatIdParam = searchParams.get('chatId');
     const isPhone = useIsPhone();
     const canSeeTopBuyers = ['admin', 'super_admin', 'moderator'].includes(user?.role);
     const [sidebarTab, setSidebarTab] = useState('chats');
@@ -492,7 +494,7 @@ const Chats = () => {
                 // Auto-restore last selected chat on desktop reload only; on phones start on the Sohbetler list
                 const isDesktop = !isPhoneDevice();
                 const lastChatId = localStorage.getItem('fiva_admin_last_chat_id');
-                if (isDesktop && lastChatId && !selectedChatIdRef.current) {
+                if (isDesktop && lastChatId && !selectedChatIdRef.current && !targetChatIdParam) {
                     const matched = res.data.find(c => c.id.toString() === lastChatId.toString());
                     if (matched) {
                         fetchMessages(matched);
@@ -615,6 +617,12 @@ const Chats = () => {
             console.error('Error opening chat by ID:', err);
         }
     };
+
+    useEffect(() => {
+        if (targetChatIdParam) {
+            handleOpenChatById(targetChatIdParam);
+        }
+    }, [targetChatIdParam]);
 
     const handleSaveNotes = async (chatId, notesText, type = 'user') => {
         if (!chatId) return;

@@ -4,6 +4,7 @@ import io from 'socket.io-client';
 import { Coins, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { normalizeRole } from '../utils/mobile';
+import { formatAttributionMessage, getAttributionSenderMeta } from '../utils/paymentAttribution';
 import {
     isPaymentSoundEnabled,
     playTrinkkSound,
@@ -62,15 +63,23 @@ export default function PaymentSoundListener() {
             }
 
             const isVip = data?.status === 'completed_vip';
+            const senderMeta = getAttributionSenderMeta(data);
             setToast({
                 id: txId || Date.now(),
                 amount: data?.amount,
                 isVip,
                 userId: data?.user_id,
+                userName: data?.user_name,
+                attrChatId: data?.attr_chat_id,
+                attrOperatorName: data?.attr_operator_name,
+                attrSenderText: senderMeta ? `${senderMeta.icon} ${senderMeta.label}` : null,
+                attrMessagePreview: data?.attr_chat_id
+                    ? formatAttributionMessage(data?.attr_message_type, data?.attr_message_content)
+                    : null,
             });
 
             if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-            hideTimerRef.current = setTimeout(() => setToast(null), 5000);
+            hideTimerRef.current = setTimeout(() => setToast(null), 8000);
         });
 
         return () => {
@@ -82,27 +91,35 @@ export default function PaymentSoundListener() {
     if (!isAdmin || !toast) return null;
 
     return (
-        <div className="fixed bottom-6 right-6 z-50 animate-in fade-in slide-in-from-bottom-4 duration-300">
+        <div className="fixed bottom-6 right-6 z-50 animate-in fade-in slide-in-from-bottom-4 duration-300 max-w-sm">
             <div
                 onClick={() => {
+                    const target = toast.attrChatId ? `/chats?chatId=${toast.attrChatId}` : '/payments';
                     setToast(null);
-                    navigate('/payments');
+                    navigate(target);
                 }}
                 className="cursor-pointer flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900/95 border border-emerald-500/40 shadow-2xl shadow-emerald-950/50 backdrop-blur-xl hover:border-emerald-400/70 transition-all"
             >
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/25">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/25 shrink-0">
                     <Coins size={20} className="text-white" />
                 </div>
-                <div className="pr-2">
-                    <p className="text-xs font-black text-emerald-400 uppercase tracking-wider">
-                        Yeni Ödeme Geldi
+                <div className="pr-2 min-w-0">
+                    <p className="text-xs font-black text-emerald-400 uppercase tracking-wider truncate">
+                        Yeni Ödeme Geldi {toast.userName ? `• ${toast.userName}` : ''}
                     </p>
-                    <p className="text-sm font-bold text-white">
+                    <p className="text-sm font-bold text-white truncate">
                         {toast.isVip ? 'VIP Abonelik' : 'Coin Satışı'}
                         {toast.amount !== undefined && toast.amount !== null
-                            ? ` • ${toast.amount}`
+                            ? ` • ₺${toast.amount}`
                             : ''}
                     </p>
+                    {toast.attrChatId && (
+                        <p className="text-[11px] text-purple-200/90 truncate mt-0.5">
+                            {toast.attrOperatorName ? `🎭 ${toast.attrOperatorName}` : ''}
+                            {toast.attrSenderText ? ` • ${toast.attrSenderText}` : ''}
+                            {toast.attrMessagePreview ? ` • "${toast.attrMessagePreview}"` : ''}
+                        </p>
+                    )}
                 </div>
                 <button
                     type="button"

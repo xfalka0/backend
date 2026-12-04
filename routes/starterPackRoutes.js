@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../db');
 const { authenticateToken } = require('../middleware/auth');
+const { emitPaymentWithAttribution } = require('../utils/paymentAttribution');
 const {
     STARTER_PACK,
     ensureStarterPackTable,
@@ -230,13 +231,13 @@ router.post('/purchase', authenticateToken, async (req, res) => {
                     newBalance: outcome.newBalance,
                     hearts: outcome.newBalance
                 });
-                io.emit('new_payment', {
+                emitPaymentWithAttribution(io, {
                     user_id: userId,
                     amount: STARTER_PACK.discounted_price,
                     transaction_id: canonicalTxId,
                     status: 'completed',
                     created_at: new Date().toISOString()
-                });
+                }).catch(() => {});
                 io.emit('admin_payment_update', { type: 'coins', user_id: userId });
             }
             recordLockedPhotoPurchaseConversion({ userId, paymentId: canonicalTxId, amount: STARTER_PACK.discounted_price }).catch(() => {});

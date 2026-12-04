@@ -2,6 +2,11 @@ const db = require('../db');
 const { sanitizeUser } = require('../utils/helpers');
 const { getActiveCustomerIds } = require('../utils/autoMessageSystem');
 const { isUserPremiumActive } = require('../utils/vipUtils');
+const {
+    ensureMessageAttributionColumns,
+    PAYMENT_ATTRIBUTION_SELECT,
+    PAYMENT_ATTRIBUTION_LATERAL_SQL
+} = require('../utils/paymentAttribution');
 
 const TR_TZ = 'Europe/Istanbul';
 const NET_FACTOR = 0.65; // %35 Google Play / vergi kesintisi sonrası net gelir
@@ -27,6 +32,7 @@ function parseDateRange(startStr, endStr) {
  * Computes full executive overview metrics for the redesigned Admin Dashboard.
  */
 async function getDashboardOverviewStats(req) {
+    await ensureMessageAttributionColumns();
     const activeIds = getActiveCustomerIds();
 
     const [
@@ -237,10 +243,12 @@ async function getDashboardOverviewStats(req) {
             SELECT p.id, p.user_id, p.amount, p.coin_amount, p.payment_method, p.created_at,
                    COALESCE(NULLIF(TRIM(p.package_name_snapshot), ''), cp.name, 'Paket') AS package_name,
                    COALESCE(u.display_name, u.username, 'Kullanıcı') AS user_name,
-                   u.email AS user_email, u.avatar_url AS user_avatar
+                   u.email AS user_email, u.avatar_url AS user_avatar,
+                   ${PAYMENT_ATTRIBUTION_SELECT}
             FROM payments p
             LEFT JOIN users u ON p.user_id::text = u.id::text
             LEFT JOIN coin_packages cp ON p.package_id = cp.id
+            ${PAYMENT_ATTRIBUTION_LATERAL_SQL}
             WHERE COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')
             ORDER BY p.created_at DESC
             LIMIT 15

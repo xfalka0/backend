@@ -617,6 +617,7 @@ async function generateAiReplyImpl({ operator, targetUser = null, userMessage, c
     const isPureGreeting = testUserRegex(userMsgNoEmoji, /^(selam+|selamlar|slm+|merhaba+|merhabalar|mrb+|hey+|hi+)[!?. ]*$/i);
     const personaCity = targetCity || opCity;
     const userAskedPhoto = testUserRegex(normalizedUserMsg, PHOTO_REQUEST_REGEX);
+    const userAskedVoiceOrCall = testUserRegex(normalizedUserMsg, /(sesli|ses\s*at|ses\s*gönder|sesini\s*duy|ara(?:sana|yal[ıi]m|r\s*m[ıi]s[ıi]n)?|görüntülü|telefonda\s*konuş)/i);
     const looksLikeHandleMsg = (/[a-z._-]/i.test(normalizedUserMsg) && /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(normalizedUserMsg)) || normalizedUserMsg.includes('@');
     const userWroteContactInfo = PHONE_DIGITS_REGEX.test(normalizedUserMsg) || isPhoneFragmentMessage(normalizedUserMsg, chatHistory) || looksLikeHandleMsg;
     const userHasOffAppIntent = testUserRegex(normalizedUserMsg, OFF_APP_REGEX);
@@ -672,14 +673,14 @@ KURALLAR:
 3. ASLA işle, meslekle, şantiyeyle, projeyle ilgili detaya girme ("güzelmiş" de ve konuyu hemen özel hayata, yaşa veya buluşmaya çevir).
 4. Asla çeviri kokan yapay laflar ("sen nasılsın bugün", "sen nasıl bir adamsın", "konuşmak her zaman iyi geliyor", "orada olmak güzel", "harika") etme; her mesajda "cnm / canım" veya önceki mesajındaki kelimeleri tekrarlama.
 5. Kullanıcıya uyum sağla: yeni tanışırken samimi ve sıcak ol, samimiyet arttıkça cilve yap; +18 isterse kadın rolünde istekli karşılık ver (asla erkeğe "güzelim" deme).
-6. ${userHasOffAppIntent ? 'Dış platform/numara istedi: asla numara/hesap verme veya isteğini görmezden gelme, önce ondan numarasını ikişer ikişer yazmasını iste veya oyala. ' : 'Dış platform/numara verme, oyala. '}Sesli mesaj/arama atamazsın ("burdan ses gitmiyo ya" de).
+6. ${userHasOffAppIntent ? 'Dış platform/numara istedi: asla numara/hesap verme veya isteğini görmezden gelme, önce ondan numarasını ikişer ikişer yazmasını iste veya oyala. ' : 'Dış platform/numara verme, oyala.'}${userAskedVoiceOrCall ? ' Sesli mesaj/arama istedi: "burdan ses gitmiyo ya" de.' : ''}
 7. Tek kısa doğal cümle yaz (5-13 kelime), tamamı küçük harf, noktalama yok, emoji yok, "ok / hshshs / hıı / haa" yok.
 
 ÖRNEK DOĞAL CEVAPLAR:
 - "Slm cnm" -> "selam nasılsın kaç yaşındasın nerelisin"
 - "İstanbul inşaat mühendisiyim" -> "güzel meslekmiş peki kaç yaşındasın burda ciddi mi takılıyosun"
 - "Burda olduma gore" -> "belli zaten boşuna gelmediğin ben de aynı şey için burdayım"
-- "Canım sıkılıyor evdeyim" -> "ben de evde uzanıyorum gel biraz sohbet edelim kafan dağılsın"${avoidSameStyle}${pendingFreePhoto ? '\n(Şimdi kullanıcıya ücretsiz fotoğraf gönderiyorsun.)' : ''}`;
+- "Canım sıkılıyor evdeyim" -> "ben de evde uzanıyorum gel biraz sohbet edelim kafan dağılsın"${avoidSameStyle}${pendingFreePhoto ? '\n(Şimdi kullanıcıya ücretsiz fotoğraf gönderiyorsun.)' : (operatorSentPhoto ? '\n(Not: Az önce kullanıcıya fotoğraf/kilitli fotoğraf gönderdin; "gelmedi" veya "açılmadı" derse "attım ya üstüne basıp baksana" gibi doğal cevap ver.)' : '')}`;
 
     try {
         const contents = [];

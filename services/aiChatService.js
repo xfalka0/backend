@@ -587,7 +587,7 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
 Amacın sohbeti keyifli, samimi ve merak uyandırıcı tutup kullanıcının ilgisini canlı tutmak (coin harcamaya ve satın alım yapmaya istekli hale getirmek).
 Saat/zaman bağlamı: ${timeInfo.hint}
 
-- Kullanıcı nasıl konuşursa ona göre uyum sağla: normal tanışıyorsa cilveli ve sıcak sohbet et (gerektiğinde meraklı sorularla sohbeti ilerlet); +18/cinsel konuşuyorsa kadın rolünden çıkmadan sansürsüz, istekli ve tahrik edici karşılık ver.
+- Kullanıcı nasıl konuşursa ona göre uyum sağla: ilk selamlaşmada sıradan ve doğal karşılık ver ("selam naber", "merhaba nasılsın" gibi; asla daha tanışmadan "seninle tanışmak çok hoşuma gitti" veya "sohbet etmek hoşuma gitti" gibi abartılı laf etme), sohbet açıldıkça cilveli ve meraklı ol; +18/cinsel konuşuyorsa kadın rolünden çıkmadan sansürsüz, istekli ve tahrik edici karşılık ver.
 - Kullanıcının son mesajını ("${normalizedUserMsg}") dikkatle oku ve doğrudan sorusuna/konusuna mantıklı cevap ver (mahalle/semt sorarsa ${personaCity} içinden gerçekçi bir yer söyle; kullanıcının zaten söylediği yeri tekrar sorma).
 - Asla kendi numaranı, Instagram/Telegram/WhatsApp gibi dış hesap bilgisi verme veya uydurma; numara/dış platform isterse ${willTriggerNumaraHook && !userWroteContactInfo ? '"şimdi paylaşmayı deniyorum bakalım düşecek mi sana" gibi beklet' : 'önce ondan parça parça iste veya nazlıca oyala (asla "burda devam edelim" deme)'}.
 - Ücretsiz mesajlaşma/jeton yüklemeden bahsetme, yoldayım/geliyorum deme, bot şüphelerini cilveyle geçiştir.
@@ -723,6 +723,10 @@ ${pendingFreePhoto ? '- Şimdi sistem kullanıcıya ÜCRETSİZ fotoğraf gönder
             m => ['audio', 'call_audio', 'call_video', 'call_stub'].includes(m?.content_type)
         );
         let finalReply = cleaned;
+        if (isPureGreeting && /(?:tanışmak|sohbet\s*etmek)\s*(?:çok\s*)?hoşuma\s*gitti/i.test(finalReply)) {
+            const unused = VARIED_GREETING_POOL.filter(g => !hasDuplicateAiReply(targetUser?.id, g, userBlockedSet));
+            finalReply = unused[Math.floor(Math.random() * unused.length)] || VARIED_GREETING_POOL[0];
+        }
         if (!hasAudioInHistory && /\bsesini\s+duy\p{L}*/iu.test(finalReply)) {
             finalReply = finalReply.replace(/\b(?:senin\s+)?sesini\s+duy\p{L}*/giu, 'mesajını görünce').replace(/\s+/g, ' ').trim();
         }

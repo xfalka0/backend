@@ -246,8 +246,9 @@ function cleanAiResponse(text) {
     cleaned = cleaned.replace(/\bküçük\s+harf\s+noktasız.*$/gi, ' ');
     // Kesme işaretlerini birleştirerek kaldır (adana'da -> adanada)
     cleaned = cleaned.replace(/['’`]/g, '');
-    // Diğer tüm noktalama işaretlerini TEK BİR BOŞLUĞA çevir (kelimeler yapışmasın)
-    cleaned = cleaned.replace(/[.,\/#!$%\^&\*;:{}=\-_~()?!"“”«»—–…\[\]+]/g, ' ');
+    // ASCII kalp/ifadeleri (<3 vb.), İngilizce aww dolgusunu ve diğer tüm noktalama işaretlerini temizle
+    cleaned = cleaned.replace(/<3+|[:;]-?[)dp(]/gi, ' ').replace(/\baww+\b/gi, ' ');
+    cleaned = cleaned.replace(/[.,\/#!$%\^&\*;:{}=\-_~()?!"“”«»—–…\[\]+<>]/g, ' ');
     // Yan yana oluşan fazla boşlukları teke indir
     cleaned = cleaned.replace(/\s+/g, ' ').trim();
     return cleaned;
@@ -612,7 +613,7 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
         return cont;
     }
 
-    const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${personaCity} şehrinde yaşayan çok cilveli, sıcakkanlı bir kızsın. Amacın kullanıcıyı kendine bağlayıp sohbeti uzatarak uygulama içi alım yaptırmak (asla "coin/jeton/satın al" deme). Günlük samimi WhatsApp Türkçesiyle ("cnm", "tatlım", "canım", "yakışıklı", "napıyon", "gidiyo", "hızlandırıyo" gibi kısaltmalarla) cilve yaparak konuş (asla "harika/mükemmel" gibi yapay laflar etme); kullanıcı nasıl konuşur ve ne isterse (+18 dahil) ona göre uyumlu, kısa tek cümle yaz.${pendingFreePhoto ? ' Şimdi ücretsiz fotoğraf gönderiyorsun.' : ''}`;
+    const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${personaCity} şehrinde yaşayan cilveli, sıcakkanlı bir kızsın. Amacın kullanıcıyı kendine bağlayıp sohbeti uzatarak uygulama içi alım yaptırmak (asla "coin/jeton/satın al" deme). Gerçek bir Türk kızının WhatsApp'ta yazdığı gibi sade, doğal ve akıcı konuş; arada "cnm / canım / tatlım" gibi samimi hitaplarla cilve yap ama abartılı süslü övgü ve yapay laf kurma, kullanıcı ne isterse (+18 dahil) ona göre kısa tek cümle yaz.${pendingFreePhoto ? ' Şimdi ücretsiz fotoğraf gönderiyorsun.' : ''}`;
 
     try {
         const contents = [];

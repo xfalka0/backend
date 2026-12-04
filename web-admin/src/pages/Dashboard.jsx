@@ -46,6 +46,7 @@ export default function Dashboard() {
     const [customEnd, setCustomEnd] = useState(() => new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10));
     const [customNewUsers, setCustomNewUsers] = useState(null);
     const [copiedSummary, setCopiedSummary] = useState(false);
+    const [copiedYesterdaySummary, setCopiedYesterdaySummary] = useState(false);
     const [targetsInfo, setTargetsInfo] = useState(null);
     const [alertHealth, setAlertHealth] = useState(null);
 
@@ -137,67 +138,74 @@ export default function Dashboard() {
         }
     };
 
-    const handleCopyWhatsappSummary = () => {
+    const handleCopyWhatsappSummary = (mode = 'today') => {
         if (!stats) return;
+        const isYesterday = mode === 'yesterday';
         const revB = stats.revenueBreakdown || {};
         const usrG = stats.userGrowth || {};
-        const npToday = stats.newUsers?.periods?.today || {};
+        const npPeriod = (isYesterday ? stats.newUsers?.periods?.yesterday : stats.newUsers?.periods?.today) || {};
         const npWeek = stats.newUsers?.periods?.week || {};
         const npMonth = stats.newUsers?.periods?.month || {};
         const mon = stats.monetization || {};
         const pulse = stats.livePulse || {};
         const adQ = stats.adQuality || {};
-        const ts = stats.todaySummary || {};
+        const ds = (isYesterday ? stats.yesterdaySummary : stats.todaySummary) || {};
 
         const fmtTl = (v) => `₺${Number(v || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
         const fmtDelta = (v) => `${Number(v || 0) >= 0 ? '+' : ''}${Number(v || 0)}%`;
-        const todayDateStr = new Date().toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric' });
-        const onboardPct = (npToday.count || 0) > 0 ? Math.round(((ts.onboarded || 0) / npToday.count) * 100) : 0;
+        const targetDate = isYesterday ? new Date(Date.now() - 86400000) : new Date();
+        const dateStr = targetDate.toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric' });
+        const periodLabel = isYesterday ? 'Dün' : 'Bugün';
+        const netRevVal = isYesterday ? revB.yesterday : revB.today;
+        const grossRevVal = isYesterday ? revB.grossYesterday : revB.grossToday;
+        const ordersVal = isYesterday ? (revB.yesterdayOrders || 0) : (revB.todayOrders || 0);
+        const regVal = isYesterday ? (npPeriod.count || usrG.yesterday || 0) : (npPeriod.count || 0);
+        const onboardPct = regVal > 0 ? Math.round(((ds.onboarded || 0) / regVal) * 100) : 0;
 
-        const todayPkgsStr = Array.isArray(ts.byPackage) && ts.byPackage.length > 0
-            ? ts.byPackage.slice(0, 3).map((p, idx) => `${idx + 1}) ${p.name} (${p.orders} ad / ${fmtTl(p.revenue)})`).join(' • ')
+        const dayPkgsStr = Array.isArray(ds.byPackage) && ds.byPackage.length > 0
+            ? ds.byPackage.slice(0, 3).map((p, idx) => `${idx + 1}) ${p.name} (${p.orders} ad / ${fmtTl(p.revenue)})`).join(' • ')
             : (revB.byPackage?.[0]?.name || '-');
         const topCitiesStr = Array.isArray(usrG.topCities) && usrG.topCities.length > 0
             ? usrG.topCities.slice(0, 3).map((c) => `${c.city} (${c.count})`).join(', ')
             : '-';
 
         const lines = [
-            `📊 *Fiora Detaylı Gün Sonu Özeti (${todayDateStr})*`,
+            `📊 *Fiora Detaylı ${isYesterday ? 'Dünün Özeti' : 'Gün Sonu Özeti'} (${dateStr})*`,
             `━━━━━━━━━━━━━━━━━━━━`,
             ``,
             `💰 *GELİR & SİPARİŞ*`,
-            `• Bugün Ciro: *${fmtTl(revB.today)} Net* (Brüt: ${fmtTl(revB.grossToday)})`,
-            `• Bugün Sipariş: *${revB.todayOrders || 0} sipariş* / *${ts.buyers || 0} ödeyen kişi* (Tekrar sipariş: ${ts.repeatOrders || 0} | Düne göre: ${fmtDelta(revB.todayDeltaPct)})`,
-            `• Dün Ciro: ${fmtTl(revB.yesterday)} (${revB.yesterdayOrders || 0} sip.) | Bu Hafta: ${fmtTl(revB.week)} | Bu Ay: ${fmtTl(revB.month)}`,
+            `• ${periodLabel} Ciro: *${fmtTl(netRevVal)} Net* (Brüt: ${fmtTl(grossRevVal)})`,
+            `• ${periodLabel} Sipariş: *${ordersVal} sipariş* / *${ds.buyers || 0} ödeyen kişi* (Tekrar sipariş: ${ds.repeatOrders || 0}${!isYesterday ? ` | Düne göre: ${fmtDelta(revB.todayDeltaPct)}` : ''})`,
+            ...(!isYesterday ? [`• Dün Ciro: ${fmtTl(revB.yesterday)} (${revB.yesterdayOrders || 0} sip.) | Bu Hafta: ${fmtTl(revB.week)} | Bu Ay: ${fmtTl(revB.month)}`] : [`• Bu Hafta: ${fmtTl(revB.week)} | Bu Ay: ${fmtTl(revB.month)}`]),
             `• Toplam Ciro: *${fmtTl(revB.total)} Net* (Brüt: ${fmtTl(revB.grossTotal)} | ${revB.totalOrders || 0} sipariş)`,
             ``,
             `📐 *ARPU / ARPPU & BİRİM EKONOMİ*`,
-            `• Bugün ARPU (Kayıt Başı): *${fmtTl(ts.arpuReg)}* | Bugün ARPU (DAU): *${fmtTl(ts.arpuDau)}*`,
-            `• Bugün ARPPU (Ödeyen Başı): *${fmtTl(ts.arppu)}* | Bugün Ort. Sepet (AOV): *${fmtTl(ts.aov)}*`,
+            `• ${periodLabel} ARPU (Kayıt Başı): *${fmtTl(ds.arpuReg)}* | ${periodLabel} ARPU (DAU): *${fmtTl(ds.arpuDau)}*`,
+            `• ${periodLabel} ARPPU (Ödeyen Başı): *${fmtTl(ds.arppu)}* | ${periodLabel} Ort. Sepet (AOV): *${fmtTl(ds.aov)}*`,
             `• Genel ARPU: *${fmtTl(mon.arpu)}* | Genel ARPPU: *${fmtTl(mon.arppu)}* | Genel AOV: *${fmtTl(mon.avgOrderValue)}*`,
             `• İlk 30dk Ödeme: *%${adQ.within30mPctToday || 0}* (7g: %${adQ.within30mPct7d || 0}) | Ort. İlk Ödeme: *${adQ.avgMinutesToPay || 0} dk*`,
             ``,
             `👥 *KAYIT & DÖNÜŞÜM HUNİSİ*`,
-            `• Bugün Kayıt: *${npToday.count || 0}* (Erkek: ${ts.male || 0} | Kadın: ${ts.female || 0} | Düne göre: ${fmtDelta(npToday.deltaPct)})`,
-            `• Profil Tamamlama (Bugün): *${ts.onboarded || 0}* (%${onboardPct}) | Mesaj Atan: *${ts.messagedUsers || 0}*`,
-            `• Bugün Kayıtlardan Ödeyen: *${npToday.payingCount || 0} kişi* (%${npToday.payingRatePct || 0} dönüşüm | Kohort: ${fmtTl(npToday.revenue)})`,
-            `• Dün Kayıt: ${usrG.yesterday || 0} | Bu Hafta: ${npWeek.count || 0} (%${npWeek.payingRatePct || 0}) | Bu Ay: ${npMonth.count || 0} (%${npMonth.payingRatePct || 0}) | Toplam Üye: *${usrG.total || 0}*`,
+            `• ${periodLabel} Kayıt: *${regVal}* (Erkek: ${ds.male || 0} | Kadın: ${ds.female || 0} | Önceki güne göre: ${fmtDelta(npPeriod.deltaPct)})`,
+            `• Profil Tamamlama (${periodLabel}): *${ds.onboarded || 0}* (%${onboardPct}) | Mesaj Atan: *${ds.messagedUsers || 0}*`,
+            `• ${periodLabel} Kayıtlardan Ödeyen: *${npPeriod.payingCount || 0} kişi* (%${npPeriod.payingRatePct || 0} dönüşüm | Kohort: ${fmtTl(npPeriod.revenue)})`,
+            `• Bu Hafta: ${npWeek.count || 0} (%${npWeek.payingRatePct || 0}) | Bu Ay: ${npMonth.count || 0} (%${npMonth.payingRatePct || 0}) | Toplam Üye: *${usrG.total || 0}*`,
             `• Genel Dönüşüm: *%${mon.conversionRatePct || 0}* (${mon.payingUsers || 0} ödeyen) | Tekrar Alım: *%${mon.repeatRatePct || 0}* (${mon.repeatBuyers || 0} kişi)`,
             ``,
             `🔥 *AKTİVİTE & OPERASYON*`,
-            `• Anlık Online: *${pulse.liveOnlineCount || 0}* | Bugün Aktif Üye (DAU): *${ts.dau || 0}*`,
-            `• Bugün Kullanıcı Mesajı: *${ts.messagesCount || 0}* (${ts.messagedUsers || 0} farklı üye)`,
+            `• Anlık Online: *${pulse.liveOnlineCount || 0}* | ${periodLabel} Aktif Üye (DAU): *${ds.dau || 0}*`,
+            `• ${periodLabel} Kullanıcı Mesajı: *${ds.messagesCount || 0}* (${ds.messagedUsers || 0} farklı üye)`,
             `• Coin'i Biten Üye: *${usrG.zeroCoinUsers || 0}* | Aktif Premium: *${usrG.activePremiumUsers || 0}*`,
-            ...(ts.lockedPhotos?.sent > 0
-                ? [`• Kilitli Foto Oto (Bugün): *${ts.lockedPhotos.sent}* gönderim • *${ts.lockedPhotos.unlocked}* açılma • *${ts.lockedPhotos.conversions}* satış`]
+            ...(ds.lockedPhotos?.sent > 0
+                ? [`• Kilitli Foto Oto (${periodLabel}): *${ds.lockedPhotos.sent}* gönderim • *${ds.lockedPhotos.unlocked}* açılma • *${ds.lockedPhotos.conversions}* satış`]
                 : []),
-            ...(ts.adSpend > 0
-                ? [`• Reklam Harcaması (Bugün): *${fmtTl(ts.adSpend)}* | ROAS: *${ts.roas || 0}x*`]
+            ...(ds.adSpend > 0
+                ? [`• Reklam Harcaması (${periodLabel}): *${fmtTl(ds.adSpend)}* | ROAS: *${ds.roas || 0}x*`]
                 : []),
             `• Numara Hook Dönüşümü: *%${pulse.aiHookConversionPct || 0}* (${pulse.aiHooksPaid || 0}/${pulse.aiHooksTotal || 0})`,
             ``,
             `🏆 *PAKETLER, ŞEHİR & HEDEF*`,
-            `• Bugün En Çok Satanlar: ${todayPkgsStr}`,
+            `• ${periodLabel} En Çok Satanlar: ${dayPkgsStr}`,
             `• Genel Lider Paket: ${revB.byPackage?.[0]?.name || '-'} (%${revB.byPackage?.[0]?.sharePct || 0} pay)`,
             ...(targetsInfo?.target?.revenue_target > 0
                 ? [`• Aylık Ciro Hedefi: *%${Math.round(((revB.month || 0) / targetsInfo.target.revenue_target) * 100)}* (${fmtTl(revB.month)} / ${fmtTl(targetsInfo.target.revenue_target)})`]
@@ -207,8 +215,13 @@ export default function Dashboard() {
 
         const text = lines.join('\n');
         navigator.clipboard?.writeText(text);
-        setCopiedSummary(true);
-        setTimeout(() => setCopiedSummary(false), 2500);
+        if (isYesterday) {
+            setCopiedYesterdaySummary(true);
+            setTimeout(() => setCopiedYesterdaySummary(false), 2500);
+        } else {
+            setCopiedSummary(true);
+            setTimeout(() => setCopiedSummary(false), 2500);
+        }
     };
 
     const adminTitleName = user?.display_name || (user?.username?.toLowerCase().includes('furkan') ? 'Furkan Bey' : 'Furkan Bey');
@@ -342,11 +355,20 @@ export default function Dashboard() {
                 <div className="flex items-center gap-3 flex-wrap">
                     <button
                         type="button"
-                        onClick={handleCopyWhatsappSummary}
+                        onClick={() => handleCopyWhatsappSummary('today')}
                         className="px-4 py-2.5 rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-xs font-black flex items-center gap-2 transition active:scale-95"
                     >
                         {copiedSummary ? <Check size={15} /> : <Copy size={15} />}
                         <span>{copiedSummary ? 'Özet Kopyalandı!' : 'Gün Sonu Özeti Kopyala'}</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => handleCopyWhatsappSummary('yesterday')}
+                        className="px-4 py-2.5 rounded-2xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 text-sky-300 text-xs font-black flex items-center gap-2 transition active:scale-95"
+                    >
+                        {copiedYesterdaySummary ? <Check size={15} /> : <Copy size={15} />}
+                        <span>{copiedYesterdaySummary ? 'Dünün Özeti Kopyalandı!' : 'Dünün Özeti Kopyala'}</span>
                     </button>
 
                     <button

@@ -59,6 +59,8 @@ async function getDashboardOverviewStats(req) {
         dailyReportRes,
         todayActivityRes,
         todayPackagesRes,
+        yesterdayActivityRes,
+        yesterdayPackagesRes,
         optionalTodayRes
     ] = await Promise.all([
         // 1. Real payments revenue & conversion summary (Europe/Istanbul day boundaries)
@@ -454,39 +456,115 @@ async function getDashboardOverviewStats(req) {
             LIMIT 5
         `),
 
-        // 20. Optional today ad_spends, user_sessions DAU, and locked_photo_deliveries
+        // 19b. Detailed yesterday activity, DAU, messages, gender & cohort breakdown
+        db.query(`
+            WITH bounds AS (
+                SELECT
+                    (date_trunc('day', NOW() AT TIME ZONE '${TR_TZ}') AT TIME ZONE '${TR_TZ}') AS today_start,
+                    ((date_trunc('day', NOW() AT TIME ZONE '${TR_TZ}') - INTERVAL '1 day') AT TIME ZONE '${TR_TZ}') AS yesterday_start
+            ),
+            user_pay_totals AS (
+                SELECT user_id::text AS uid, COUNT(*)::int AS total_orders
+                FROM payments
+                WHERE COALESCE(status, 'completed') IN ('completed', 'completed_vip')
+                GROUP BY user_id::text
+            )
+            SELECT
+                (SELECT COUNT(DISTINCT p.user_id)::int FROM payments p CROSS JOIN bounds b WHERE COALESCE(p.status, 'completed') IN ('completed', 'completed_vip') AND p.created_at >= b.yesterday_start AND p.created_at < b.today_start) AS day_buyers,
+                (SELECT COUNT(*)::int FROM payments p CROSS JOIN bounds b JOIN user_pay_totals upt ON upt.uid = p.user_id::text WHERE COALESCE(p.status, 'completed') IN ('completed', 'completed_vip') AND p.created_at >= b.yesterday_start AND p.created_at < b.today_start AND upt.total_orders >= 2) AS day_repeat_orders,
+                (SELECT COUNT(*)::int FROM users u CROSS JOIN bounds b WHERE u.role = 'user' AND COALESCE(u.account_status, 'active') != 'deleted' AND COALESCE(u.last_login_at, u.created_at) >= b.yesterday_start AND COALESCE(u.last_login_at, u.created_at) < b.today_start) AS day_dau,
+                (SELECT COUNT(*)::int FROM users u CROSS JOIN bounds b WHERE u.role = 'user' AND COALESCE(u.account_status, 'active') != 'deleted' AND u.created_at >= b.yesterday_start AND u.created_at < b.today_start AND u.onboarding_completed = true) AS day_onboarded,
+                (SELECT COUNT(*)::int FROM users u CROSS JOIN bounds b WHERE u.role = 'user' AND COALESCE(u.account_status, 'active') != 'deleted' AND u.created_at >= b.yesterday_start AND u.created_at < b.today_start AND LOWER(COALESCE(u.gender, '')) IN ('erkek', 'male')) AS day_male,
+                (SELECT COUNT(*)::int FROM users u CROSS JOIN bounds b WHERE u.role = 'user' AND COALESCE(u.account_status, 'active') != 'deleted' AND u.created_at >= b.yesterday_start AND u.created_at < b.today_start AND LOWER(COALESCE(u.gender, '')) IN ('kadin', 'kadın', 'female')) AS day_female,
+                (SELECT COUNT(DISTINCT m.sender_id)::int FROM messages m JOIN users u ON m.sender_id = u.id CROSS JOIN bounds b WHERE u.role = 'user' AND m.created_at >= b.yesterday_start AND m.created_at < b.today_start) AS day_messaged_users,
+                (SELECT COUNT(*)::int FROM messages m JOIN users u ON m.sender_id = u.id CROSS JOIN bounds b WHERE u.role = 'user' AND m.created_at >= b.yesterday_start AND m.created_at < b.today_start) AS day_messages_count
+        `),
+
+        // 19c. Top packages sold yesterday
+        db.query(`
+            WITH bounds AS (
+                SELECT
+                    (date_trunc('day', NOW() AT TIME ZONE '${TR_TZ}') AT TIME ZONE '${TR_TZ}') AS today_start,
+                    ((date_trunc('day', NOW() AT TIME ZONE '${TR_TZ}') - INTERVAL '1 day') AT TIME ZONE '${TR_TZ}') AS yesterday_start
+            )
+            SELECT
+                COALESCE(NULLIF(TRIM(p.package_name_snapshot), ''), cp.name, 'Diğer Paket') AS name,
+                COUNT(*)::int AS orders,
+                COALESCE(SUM(p.amount), 0)::numeric(12,2) AS revenue
+            FROM payments p
+            LEFT JOIN coin_packages cp ON p.package_id = cp.id
+            CROSS JOIN bounds b
+            WHERE COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')
+              AND p.created_at >= b.yesterday_start AND p.created_at < b.today_start
+            GROUP BY 1
+            ORDER BY orders DESC, revenue DESC
+            LIMIT 5
+        `),
+
+        // 20. Optional today & yesterday ad_spends, user_sessions DAU, and locked_photo_deliveries
         (async () => {
             const regRes = await db.query(`
                 SELECT
                     to_regclass('public.ad_spends') IS NOT NULL AS has_ad_spends,
                     to_regclass('public.user_sessions') IS NOT NULL AS has_sessions,
                     to_regclass('public.locked_photo_deliveries') IS NOT NULL AS has_locked,
-                    ((NOW() AT TIME ZONE '${TR_TZ}')::date) AS today_tr_date
+                    ((NOW() AT TIME ZONE '${TR_TZ}')::date) AS today_tr_date,
+                    (((NOW() AT TIME ZONE '${TR_TZ}')::date) - 1) AS yesterday_tr_date
             `);
             const flags = regRes.rows[0] || {};
             const [adRes, sessRes, lockedRes] = await Promise.all([
                 flags.has_ad_spends
-                    ? db.query('SELECT COALESCE(SUM(amount), 0)::numeric(12,2) AS spend FROM ad_spends WHERE spend_date = $1', [flags.today_tr_date])
-                    : Promise.resolve({ rows: [{ spend: 0 }] }),
+                    ? db.query(
+                        `SELECT
+                            COALESCE(SUM(amount) FILTER (WHERE spend_date = $1), 0)::numeric(12,2) AS today_spend,
+                            COALESCE(SUM(amount) FILTER (WHERE spend_date = $2), 0)::numeric(12,2) AS yesterday_spend
+                         FROM ad_spends WHERE spend_date IN ($1, $2)`,
+                        [flags.today_tr_date, flags.yesterday_tr_date]
+                    )
+                    : Promise.resolve({ rows: [{ today_spend: 0, yesterday_spend: 0 }] }),
                 flags.has_sessions
-                    ? db.query('SELECT COUNT(DISTINCT user_id)::int AS dau FROM user_sessions WHERE session_date = $1', [flags.today_tr_date])
-                    : Promise.resolve({ rows: [{ dau: 0 }] }),
+                    ? db.query(
+                        `SELECT
+                            COUNT(DISTINCT user_id) FILTER (WHERE session_date = $1)::int AS today_dau,
+                            COUNT(DISTINCT user_id) FILTER (WHERE session_date = $2)::int AS yesterday_dau
+                         FROM user_sessions WHERE session_date IN ($1, $2)`,
+                        [flags.today_tr_date, flags.yesterday_tr_date]
+                    )
+                    : Promise.resolve({ rows: [{ today_dau: 0, yesterday_dau: 0 }] }),
                 flags.has_locked
                     ? db.query(`
                         SELECT
-                            COUNT(*) FILTER (WHERE trigger_type != 'manual_test')::int AS sent,
-                            COUNT(*) FILTER (WHERE is_unlocked = true AND trigger_type != 'manual_test')::int AS unlocked,
-                            COUNT(*) FILTER (WHERE converted_to_purchase = true AND trigger_type != 'manual_test')::int AS conversions,
-                            COALESCE(SUM(converted_amount) FILTER (WHERE converted_to_purchase = true AND trigger_type != 'manual_test'), 0)::numeric(12,2) AS revenue
+                            COUNT(*) FILTER (WHERE (created_at AT TIME ZONE '${TR_TZ}')::date = $1 AND trigger_type != 'manual_test')::int AS today_sent,
+                            COUNT(*) FILTER (WHERE (created_at AT TIME ZONE '${TR_TZ}')::date = $1 AND is_unlocked = true AND trigger_type != 'manual_test')::int AS today_unlocked,
+                            COUNT(*) FILTER (WHERE (created_at AT TIME ZONE '${TR_TZ}')::date = $1 AND converted_to_purchase = true AND trigger_type != 'manual_test')::int AS today_conversions,
+                            COALESCE(SUM(converted_amount) FILTER (WHERE (created_at AT TIME ZONE '${TR_TZ}')::date = $1 AND converted_to_purchase = true AND trigger_type != 'manual_test'), 0)::numeric(12,2) AS today_revenue,
+                            COUNT(*) FILTER (WHERE (created_at AT TIME ZONE '${TR_TZ}')::date = $2 AND trigger_type != 'manual_test')::int AS yesterday_sent,
+                            COUNT(*) FILTER (WHERE (created_at AT TIME ZONE '${TR_TZ}')::date = $2 AND is_unlocked = true AND trigger_type != 'manual_test')::int AS yesterday_unlocked,
+                            COUNT(*) FILTER (WHERE (created_at AT TIME ZONE '${TR_TZ}')::date = $2 AND converted_to_purchase = true AND trigger_type != 'manual_test')::int AS yesterday_conversions,
+                            COALESCE(SUM(converted_amount) FILTER (WHERE (created_at AT TIME ZONE '${TR_TZ}')::date = $2 AND converted_to_purchase = true AND trigger_type != 'manual_test'), 0)::numeric(12,2) AS yesterday_revenue
                         FROM locked_photo_deliveries
-                        WHERE (created_at AT TIME ZONE '${TR_TZ}')::date = $1
-                    `, [flags.today_tr_date])
-                    : Promise.resolve({ rows: [{ sent: 0, unlocked: 0, conversions: 0, revenue: 0 }] }),
+                        WHERE (created_at AT TIME ZONE '${TR_TZ}')::date IN ($1, $2)
+                    `, [flags.today_tr_date, flags.yesterday_tr_date])
+                    : Promise.resolve({ rows: [{}] }),
             ]);
+            const lr = lockedRes.rows[0] || {};
             return {
-                todayAdSpend: Number(parseFloat(adRes.rows[0]?.spend || 0).toFixed(2)),
-                sessionsDau: parseInt(sessRes.rows[0]?.dau || 0, 10),
-                lockedToday: lockedRes.rows[0] || { sent: 0, unlocked: 0, conversions: 0, revenue: 0 },
+                todayAdSpend: Number(parseFloat(adRes.rows[0]?.today_spend || 0).toFixed(2)),
+                yesterdayAdSpend: Number(parseFloat(adRes.rows[0]?.yesterday_spend || 0).toFixed(2)),
+                sessionsDau: parseInt(sessRes.rows[0]?.today_dau || 0, 10),
+                yesterdaySessionsDau: parseInt(sessRes.rows[0]?.yesterday_dau || 0, 10),
+                lockedToday: {
+                    sent: lr.today_sent || 0,
+                    unlocked: lr.today_unlocked || 0,
+                    conversions: lr.today_conversions || 0,
+                    revenue: lr.today_revenue || 0,
+                },
+                lockedYesterday: {
+                    sent: lr.yesterday_sent || 0,
+                    unlocked: lr.yesterday_unlocked || 0,
+                    conversions: lr.yesterday_conversions || 0,
+                    revenue: lr.yesterday_revenue || 0,
+                },
             };
         })()
     ]);
@@ -498,14 +576,71 @@ async function getDashboardOverviewStats(req) {
     const sig = signalCountsRes.rows[0];
     const np = newUsersPeriodsRes.rows[0];
     const ta = todayActivityRes.rows[0] || {};
+    const ya = yesterdayActivityRes.rows[0] || {};
     const optToday = optionalTodayRes || {};
 
-    const todayNetRevNum = toNet(rev.today_revenue);
-    const todayOrdersNum = parseInt(rev.today_orders || 0, 10);
-    const todayBuyersNum = parseInt(ta.today_buyers || 0, 10);
-    const todayRegNum = parseInt(usr.today_users || 0, 10);
-    const todayDauNum = Math.max(parseInt(ta.today_dau || 0, 10), parseInt(optToday.sessionsDau || 0, 10), activeIds.length);
-    const todayAdSpendNum = Number(optToday.todayAdSpend || 0);
+    const buildDaySummary = ({ buyers, repeatOrders, dau, onboarded, male, female, messagedUsers, messagesCount, regCount, netRev, ordersCount, adSpend, packagesRows, lockedRow }) => ({
+        buyers,
+        repeatOrders,
+        dau,
+        onboarded,
+        male,
+        female,
+        messagedUsers,
+        messagesCount,
+        arpuReg: regCount > 0 ? Number((netRev / regCount).toFixed(2)) : 0,
+        arpuDau: dau > 0 ? Number((netRev / dau).toFixed(2)) : 0,
+        arppu: buyers > 0 ? Number((netRev / buyers).toFixed(2)) : 0,
+        aov: ordersCount > 0 ? Number((netRev / ordersCount).toFixed(2)) : 0,
+        adSpend,
+        roas: adSpend > 0 ? Number((netRev / adSpend).toFixed(2)) : null,
+        byPackage: (packagesRows || []).map((r) => ({
+            name: r.name,
+            orders: r.orders,
+            revenue: toNet(r.revenue),
+            grossRevenue: toGross(r.revenue),
+        })),
+        lockedPhotos: {
+            sent: parseInt(lockedRow?.sent || 0, 10),
+            unlocked: parseInt(lockedRow?.unlocked || 0, 10),
+            conversions: parseInt(lockedRow?.conversions || 0, 10),
+            revenue: Number(parseFloat(lockedRow?.revenue || 0).toFixed(2)),
+        },
+    });
+
+    const todaySummaryObj = buildDaySummary({
+        buyers: parseInt(ta.today_buyers || 0, 10),
+        repeatOrders: parseInt(ta.today_repeat_orders || 0, 10),
+        dau: Math.max(parseInt(ta.today_dau || 0, 10), parseInt(optToday.sessionsDau || 0, 10), activeIds.length),
+        onboarded: parseInt(ta.today_onboarded || 0, 10),
+        male: parseInt(ta.today_male || 0, 10),
+        female: parseInt(ta.today_female || 0, 10),
+        messagedUsers: parseInt(ta.today_messaged_users || 0, 10),
+        messagesCount: parseInt(ta.today_messages_count || 0, 10),
+        regCount: parseInt(usr.today_users || 0, 10),
+        netRev: toNet(rev.today_revenue),
+        ordersCount: parseInt(rev.today_orders || 0, 10),
+        adSpend: Number(optToday.todayAdSpend || 0),
+        packagesRows: todayPackagesRes.rows,
+        lockedRow: optToday.lockedToday,
+    });
+
+    const yesterdaySummaryObj = buildDaySummary({
+        buyers: parseInt(ya.day_buyers || 0, 10),
+        repeatOrders: parseInt(ya.day_repeat_orders || 0, 10),
+        dau: Math.max(parseInt(ya.day_dau || 0, 10), parseInt(optToday.yesterdaySessionsDau || 0, 10)),
+        onboarded: parseInt(ya.day_onboarded || 0, 10),
+        male: parseInt(ya.day_male || 0, 10),
+        female: parseInt(ya.day_female || 0, 10),
+        messagedUsers: parseInt(ya.day_messaged_users || 0, 10),
+        messagesCount: parseInt(ya.day_messages_count || 0, 10),
+        regCount: parseInt(usr.yesterday_users || 0, 10),
+        netRev: toNet(rev.yesterday_revenue),
+        ordersCount: parseInt(rev.yesterday_orders || 0, 10),
+        adSpend: Number(optToday.yesterdayAdSpend || 0),
+        packagesRows: yesterdayPackagesRes.rows,
+        lockedRow: optToday.lockedYesterday,
+    });
 
     const totalRevNum = parseFloat(rev.total_revenue || 0);
     const netTotalRevNum = toNet(totalRevNum);
@@ -688,34 +823,8 @@ async function getDashboardOverviewStats(req) {
                 month: sanitizeAvatars(newUsersMonthListRes.rows)
             }
         },
-        todaySummary: {
-            buyers: todayBuyersNum,
-            repeatOrders: parseInt(ta.today_repeat_orders || 0, 10),
-            dau: todayDauNum,
-            onboarded: parseInt(ta.today_onboarded || 0, 10),
-            male: parseInt(ta.today_male || 0, 10),
-            female: parseInt(ta.today_female || 0, 10),
-            messagedUsers: parseInt(ta.today_messaged_users || 0, 10),
-            messagesCount: parseInt(ta.today_messages_count || 0, 10),
-            arpuReg: todayRegNum > 0 ? Number((todayNetRevNum / todayRegNum).toFixed(2)) : 0,
-            arpuDau: todayDauNum > 0 ? Number((todayNetRevNum / todayDauNum).toFixed(2)) : 0,
-            arppu: todayBuyersNum > 0 ? Number((todayNetRevNum / todayBuyersNum).toFixed(2)) : 0,
-            aov: todayOrdersNum > 0 ? Number((todayNetRevNum / todayOrdersNum).toFixed(2)) : 0,
-            adSpend: todayAdSpendNum,
-            roas: todayAdSpendNum > 0 ? Number((todayNetRevNum / todayAdSpendNum).toFixed(2)) : null,
-            byPackage: todayPackagesRes.rows.map((r) => ({
-                name: r.name,
-                orders: r.orders,
-                revenue: toNet(r.revenue),
-                grossRevenue: toGross(r.revenue),
-            })),
-            lockedPhotos: {
-                sent: parseInt(optToday.lockedToday?.sent || 0, 10),
-                unlocked: parseInt(optToday.lockedToday?.unlocked || 0, 10),
-                conversions: parseInt(optToday.lockedToday?.conversions || 0, 10),
-                revenue: Number(parseFloat(optToday.lockedToday?.revenue || 0).toFixed(2)),
-            },
-        }
+        todaySummary: todaySummaryObj,
+        yesterdaySummary: yesterdaySummaryObj
     };
 }
 

@@ -5,6 +5,7 @@ const { authenticateToken, authorizeRole } = require('../middleware/auth');
 const { sanitizeUser } = require('../utils/helpers');
 const { getRtcProvider } = require('../utils/rtcProvider');
 const { listTopBuyers, nudgeBuyer } = require('../services/topBuyersNudgeService');
+const { isUserPremiumActive } = require('../utils/vipUtils');
 
 const ADMIN_CHAT_SELECT = `
     SELECT c.*, 
@@ -15,6 +16,10 @@ const ADMIN_CHAT_SELECT = `
         u.email as user_email,
         u.avatar_url as user_avatar,
         u.balance as user_balance,
+        u.is_premium as user_is_premium_flag,
+        u.premium_expire_date as user_premium_expire_date,
+        u.vip_expire_date as user_vip_expire_date,
+        u.role as user_role,
         u.vip_level, u.age, u.gender, u.job,
         u.interests as user_interests,
         u.bio as user_bio,
@@ -43,6 +48,12 @@ function sanitizeAdminChatRow(row, req) {
     const opPart = sanitizeUser({ avatar_url: row.operator_avatar }, req);
     return {
         ...row,
+        user_is_premium: isUserPremiumActive({
+            role: row.user_role,
+            is_premium: row.user_is_premium_flag,
+            premium_expire_date: row.user_premium_expire_date,
+            vip_expire_date: row.user_vip_expire_date,
+        }),
         user_avatar: userPart?.avatar_url || row.user_avatar,
         operator_avatar: opPart?.avatar_url || row.operator_avatar,
     };

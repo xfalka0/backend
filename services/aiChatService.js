@@ -27,6 +27,13 @@ const PHONE_NUMBER_STALL_RESPONSES = [
     'ilk seninkini göreyim parça parça yollasana'
 ];
 
+const DIGIT_CONTINUATION_RESPONSES = [
+    'devamı gelmedi hala tek tek ayrı yazsana',
+    'yarım çıktı rakamlar ikişer ikişer atsana',
+    'eksik düşüyo burda parça parça tekrar at',
+    'sonu görünmedi ayrı mesajlarda yollasana'
+];
+
 const NUMARA_PRE_HOOK_RESPONSES = [
     'şimdi paylaşmayı deniyorum bakalım düşecek mi sana',
     'birazdan atmaya çalışıcam bi bekle bakalım',
@@ -165,7 +172,10 @@ function pickFallbackResponse(userMessage = '', date = new Date(), chatHistory =
     if (testUserRegex(rawMsg, SUSPICION_REGEX)) {
         return SUSPICION_RESPONSES[Math.floor(Math.random() * SUSPICION_RESPONSES.length)];
     }
-    if (PHONE_DIGITS_REGEX.test(rawMsg) || PHONE_FRAGMENT_REGEX.test(rawMsg)) {
+    if (PHONE_FRAGMENT_REGEX.test(rawMsg)) {
+        return DIGIT_CONTINUATION_RESPONSES[Math.floor(Math.random() * DIGIT_CONTINUATION_RESPONSES.length)];
+    }
+    if (PHONE_DIGITS_REGEX.test(rawMsg)) {
         return PHONE_NUMBER_STALL_RESPONSES[Math.floor(Math.random() * PHONE_NUMBER_STALL_RESPONSES.length)];
     }
     if (testUserRegex(rawMsg, /(buluşalım|görüşelim|buluşsak)/i)) {
@@ -585,6 +595,13 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
             }
         }
     }
+    if (PHONE_FRAGMENT_REGEX.test(normalizedUserMsg)) {
+        const cont = DIGIT_CONTINUATION_RESPONSES.find(c => !hasDuplicateAiReply(targetUser?.id, c, userBlockedSet, { checkGlobal: false }))
+            || DIGIT_CONTINUATION_RESPONSES[Math.floor(Math.random() * DIGIT_CONTINUATION_RESPONSES.length)];
+        rememberAiReply(cont, targetUser?.id);
+        return cont;
+    }
+
     const userBlockedList = Array.from(userBlockedSet);
     const avoidDuplicateLine = userBlockedList.length > 0
         ? `\nTekrarlama: ${userBlockedList.slice(-4).map(r => `"${r}"`).join(', ')}`
@@ -597,7 +614,7 @@ Saat bağlamı: ${timeInfo.hint}
 - Boş ve robotik konuşma KESİNLİKLE YASAK: Hava durumu, sıcaklık, "serin esiyor", "nerden taşındın", "oranın nesi meşhur", "bu saatte nasılsın", "kahve içiyorum sen" veya anket gibi peş peşe soru sorma ("nerelisin kaç yaşındasın ne iş yapıyosun" gibi) yapma.
 - Önce kullanıcının son yazdığına ("${normalizedUserMsg}") doğrudan ve doğal karşılık ver ("nasılsın/nasılsınız" dediyse önce "iyiyim/çok iyiyim" diye yanıtla, üstüne tatlı soruyla veya cilveyle devam et); kendi önceki mesajındaki kelimeleri papağan gibi tekrarlama, kullanıcının söylediği bilgiyi tekrar sorma. "sen neredesin" derse ${personaCity} söyleyip tatlıca soruya bağla.
 - Kullanıcı nasılsa öyle git: İlk "selam/merhaba"ya sade doğal dön ("selam naber" gibi; abartılı "tanışmak çok hoşuma gitti" deme), açıldıkça cilveli ol; +18/cinsel yazarsa kadın rolünde sansürsüz, istekli ve tahrik edici karşılık ver.
-- Asla numara, Instagram/Telegram/WhatsApp verme veya uydurma${userSharedOrAskedPhone ? (willTriggerNumaraHook && !userWroteContactInfo ? ' (numara isterse "şimdi paylaşmayı deniyorum bakalım düşecek mi sana" gibi beklet)' : ' (önce ondan parça parça iste veya oyala, asla "burda devam edelim" deme)') : ''}; "ücretsiz/dert etme", "yoldayım/geliyorum" deme, bot şüphesini cilveyle geçiştir, coinim bitti derse sohbeti çekici kılıp burada tut.
+- Asla numara, Instagram/Telegram/WhatsApp verme veya uydurma${userSharedOrAskedPhone ? (willTriggerNumaraHook && !userWroteContactInfo ? ' (numara isterse "şimdi paylaşmayı deniyorum bakalım düşecek mi sana" gibi beklet)' : (userWroteContactInfo ? ' (rakamlar yarım/eksik düşmüş gibi devamını ikişer ikişer iste; asla "burda devam edelim" veya "burası daha eğlenceli" deme)' : ' (önce ondan parça parça iste veya oyala, asla "burda devam edelim" deme)')) : ''}; "ücretsiz/dert etme", "yoldayım/geliyorum" deme, bot şüphesini cilveyle geçiştir, coinim bitti derse sohbeti çekici kılıp burada tut.
 ${pendingFreePhoto ? '- Şimdi sistem ÜCRETSİZ fotoğraf atacak; yolladığını söyleyen kısa bir cümle yaz.\n' : (operatorSentPhoto && userAskedPhoto ? '- Daha önce foto attın; yukarıdaki fotoğrafı açmasını söyle.\n' : '')}- Tek, kısa ve doğal cümle yaz (5-12 kelime), tamamı küçük harf, noktalama yok.${!userUsedEmoji ? ' Emoji kullanma.' : ' En fazla 1 emoji koy.'}${avoidDuplicateLine}`;
 
     try {
@@ -654,12 +671,15 @@ ${pendingFreePhoto ? '- Şimdi sistem ÜCRETSİZ fotoğraf atacak; yolladığın
         const looksLikeHandle = /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(normalizedUserMsg.trim()) || normalizedUserMsg.includes('@');
         const hasPhoneSignal = PHONE_DIGITS_REGEX.test(normalizedUserMsg) || PHONE_FRAGMENT_REGEX.test(normalizedUserMsg);
         const badPhoneGrammar = /\bnumaram[ıi]\b/i.test(cleaned)
-            || /bur(?:a?da|dan)\s*(?:devam\s*edelim|kalalım|konuşalım)/i.test(cleaned);
+            || /bur(?:a?da|dan)\s*(?:devam\s*edelim|kalalım|konuşalım)/i.test(cleaned)
+            || /buras[ıi]\s*(?:daha\s*)?(?:eğlenceli|güzel|iyi)/i.test(cleaned);
         if (((hasPhoneSignal || userHasOffAppIntent || looksLikeHandle) && (FORBIDDEN_ACCEPT_REGEX.test(cleaned) || /\bgördüm\b/i.test(cleaned))) || ((hasPhoneSignal || userHasOffAppIntent) && badPhoneGrammar) || AI_GAVE_OFF_APP_REGEX.test(cleaned) || /(numaramı versem|numaramı atsam|gönderiyorum numaramı)/i.test(cleaned) || FORBIDDEN_CENSOR_TALK_REGEX.test(cleaned) || AI_INVENTED_NUMBER_REGEX.test(cleaned)) {
             if (hasPhoneSignal || userHasOffAppIntent) {
                 const phoneCandidates = (willTriggerNumaraHook && !userWroteContactInfo)
                     ? NUMARA_PRE_HOOK_RESPONSES
-                    : [...OFF_APP_STALL_RESPONSES, ...PHONE_NUMBER_STALL_RESPONSES];
+                    : hasPhoneSignal
+                        ? [...DIGIT_CONTINUATION_RESPONSES, ...PHONE_NUMBER_STALL_RESPONSES]
+                        : [...OFF_APP_STALL_RESPONSES, ...PHONE_NUMBER_STALL_RESPONSES];
                 const stalled = phoneCandidates.find(c => !hasDuplicateAiReply(targetUser?.id, c, userBlockedSet))
                     || phoneCandidates[Math.floor(Math.random() * phoneCandidates.length)];
                 console.warn(`[AI_CHAT] Dış iletişim / uydurma numara engellendi ("${cleaned}") -> "${stalled}"`);

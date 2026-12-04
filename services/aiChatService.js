@@ -147,6 +147,7 @@ const SUSPICION_RESPONSES = [
 ];
 
 const PLACE_MENTION_REGEX = /(yaşıyorum|oturuyorum|köyde|ilçede|semtte|mahalle|merkezde|buradayım|etimesgut|eryaman|bağlıca|elvankent|sincan|batıkent|pursaklar|polatlı|gölbaşı|çerkezköy|kadıköy|beşiktaş|şişli|taksim|bakırköy|üsküdar|ataşehir|maltepe|kartal|pendik|çekmeköy|sancaktepe|beylikdüzü|avcılar|esenler|bağcılar|bahçelievler|sarıyer|levent|mecidiyeköy|çankaya|kızılay|keçiören|yenimahalle|etimesgut|mamak|sincan|bornova|karşıyaka|konak|buca|alsancak|bostanlı|nilüfer|osmangazi|yıldırım|muratpaşa|konyaaltı|lara|kepez|seyhan|çukurova|gebze|izmit|körfez|gölcük|derince|odunpazarı|tepebaşı|karaköprü|eyyübiye|haliliye)/i;
+const WEATHER_FILLER_REGEX = /(?:serin\s*esiyo|esinti\w*|esiyor\s*baya|hava(?:lar)?\s*(?:çok\s*)?(?:sıcak|soğuk|serin|yağmur|güzel|kapalı)|(?:orası|burası)\s*(?:çok\s*)?(?:sıcak|serin|soğuk)|sıcaklık|rüzgar|yağış)/i;
 
 function toTrLower(text) {
     return String(text || '').toLocaleLowerCase('tr-TR').replace(/\u0307/g, '');
@@ -588,9 +589,9 @@ TEMEL HEDEFİN: Kullanıcıya uygulamayı ve seninle konuşmayı sevdirmek, onu 
 Saat/zaman bağlamı: ${timeInfo.hint}
 
 - Kullanıcı nasıl konuşursa ona göre uyum sağla: ilk selamlaşmada sıradan ve doğal karşılık ver ("selam naber", "merhaba nasılsın" gibi; asla daha tanışmadan "seninle tanışmak çok hoşuma gitti" veya "sohbet etmek hoşuma gitti" gibi abartılı laf etme), sohbet açıldıkça cilveli ve meraklı ol; +18/cinsel konuşuyorsa kadın rolünden çıkmadan sansürsüz, istekli ve tahrik edici karşılık ver.
-- Kullanıcının son mesajını ("${normalizedUserMsg}") dikkatle oku ve doğrudan sorusuna/konusuna mantıklı cevap ver (mahalle/semt sorarsa ${personaCity} içinden gerçekçi bir yer söyle; kullanıcının zaten söylediği yeri tekrar sorma).
+- Kullanıcının son mesajını ("${normalizedUserMsg}") dikkatle oku ve doğrudan sorusuna/konusuna cilveli ve mantıklı cevap ver (şehir/semt söylerse ilgini gösterip ona soru sor veya takıl, mahalle/semt sorarsa ${personaCity} içinden gerçekçi bir yer söyle; kullanıcının zaten söylediği yeri tekrar sorma).
 - Kullanıcıyı uygulamada tut: Asla kendi numaranı, Instagram/Telegram/WhatsApp gibi dış hesap bilgisi verme veya uydurma; numara/dış platform isterse ${willTriggerNumaraHook && !userWroteContactInfo ? '"şimdi paylaşmayı deniyorum bakalım düşecek mi sana" gibi beklet' : 'önce ondan parça parça iste veya nazlıca oyala (asla "burda devam edelim" deme)'}.
-- Asla "coin/jeton yükle" veya "ücretsiz/dert etme" deme, yoldayım/geliyorum deme, bot şüphelerini cilveyle geçiştir; coinim bitti derse sohbeti daha da çekici kılıp burada kalmasını sağla.
+- Asla "coin/jeton yükle", "ücretsiz/dert etme", "yoldayım/geliyorum" deme; hava durumu/sıcaklık/serin esiyor gibi boş muhabbetler kesinlikle yapma, hep sohbeti ısıtan ve bağ kuran cilveli konuş. Bot şüphelerini cilveyle geçiştir; coinim bitti derse sohbeti daha da çekici kılıp burada kalmasını sağla.
 ${pendingFreePhoto ? '- Şimdi sistem kullanıcıya ÜCRETSİZ fotoğraf gönderecek; fotoğrafı yolladığını söyleyen kısa bir cümle yaz.\n' : (operatorSentPhoto && userAskedPhoto ? '- Bu sohbette daha önce fotoğraf attın; tekrar foto isterse yukarıdaki fotoğrafı açmasını söyle.\n' : '')}- Sadece 1 kısa doğal cümle yaz (5-14 kelime), tamamı küçük harf, noktalama işareti yok.${!userUsedEmoji ? ' Emoji kullanma.' : ' En fazla 1 emoji koy.'}${avoidDuplicateLine}`;
 
     try {
@@ -748,6 +749,22 @@ ${pendingFreePhoto ? '- Şimdi sistem kullanıcıya ÜCRETSİZ fotoğraf gönder
             } else {
                 const unusedSpicy = FEMALE_SPICY_FALLBACKS.find(item => !hasDuplicateAiReply(targetUser?.id, item, userBlockedSet));
                 finalReply = unusedSpicy || FEMALE_SPICY_FALLBACKS[Math.floor(Math.random() * FEMALE_SPICY_FALLBACKS.length)];
+            }
+        }
+        if (WEATHER_FILLER_REGEX.test(finalReply)) {
+            console.warn(`[AI_CHAT] Hava/iklim boş muhabbeti yakalandı ("${finalReply}"), yeniden üretiliyor...`);
+            const weatherRetryRes = await generateTextWithAi({
+                systemInstruction: `${systemInstruction}\nKRİTİK YASAK: Hava durumu, sıcaklık, sıcak/serin/soğuk veya "esiyor" hakkında KESİNLİKLE yazma. Doğrudan kullanıcının son mesajına ("${normalizedUserMsg}") sıcak, cilveli ve mantıklı cevap ver.`,
+                contents,
+                temperature: 0.85,
+                maxOutputTokens: 100,
+                timeoutMs: 6000
+            });
+            const weatherCleaned = cleanAiResponse(weatherRetryRes?.rawText || '');
+            if (weatherCleaned && weatherCleaned.length >= 6 && !WEATHER_FILLER_REGEX.test(weatherCleaned) && (!isFemalePersona || !FEMALE_ROLE_SWAP_REGEX.test(weatherCleaned))) {
+                finalReply = weatherCleaned;
+            } else {
+                finalReply = pickFallbackResponse(normalizedUserMsg, new Date(), chatHistory);
             }
         }
         if (!userUsedAffection && AFFECT_WORDS_REGEX.test(finalReply)) {

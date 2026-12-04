@@ -154,7 +154,7 @@ const SUSPICION_RESPONSES = [
 ];
 
 const PLACE_MENTION_REGEX = /(yaşıyorum|oturuyorum|köyde|ilçede|semtte|mahalle|merkezde|buradayım|etimesgut|eryaman|bağlıca|elvankent|sincan|batıkent|pursaklar|polatlı|gölbaşı|çerkezköy|kadıköy|beşiktaş|şişli|taksim|bakırköy|üsküdar|ataşehir|maltepe|kartal|pendik|çekmeköy|sancaktepe|beylikdüzü|avcılar|esenler|bağcılar|bahçelievler|sarıyer|levent|mecidiyeköy|çankaya|kızılay|keçiören|yenimahalle|etimesgut|mamak|sincan|bornova|karşıyaka|konak|buca|alsancak|bostanlı|nilüfer|osmangazi|yıldırım|muratpaşa|konyaaltı|lara|kepez|seyhan|çukurova|gebze|izmit|körfez|gölcük|derince|odunpazarı|tepebaşı|karaköprü|eyyübiye|haliliye)/i;
-const EMPTY_TALK_REGEX = /(?:serin\s*esiyo|esinti\w*|esiyor\s*baya|hava(?:lar)?\s*(?:çok\s*)?(?:sıcak|soğuk|serin|yağmur|güzel|kapalı|bozuk|açık)|(?:orası|burası)\s*(?:çok\s*)?(?:sıcak|serin|soğuk)|sıcaklık|rüzgar|yağış|oranın\s+nesi\s+meşhur|nerden\s+oraya\s+taşındın|bu\s+saatte\s+nasılsın|(?:nerelisin|memleket\s+nere).{0,25}(?:kaç\s+yaşındasın|yaş\s+kaç).{0,25}ne\s+iş|tanıştığıma\s+(?:çok\s+)?memnun\s+oldum)/i;
+const EMPTY_TALK_REGEX = /(?:serin\s*esiyo|esinti\w*|esiyor\s*baya|hava(?:lar)?\s*(?:çok\s*)?(?:sıcak|soğuk|serin|yağmur|güzel|kapalı|bozuk|açık)|(?:orası|burası)\s*(?:çok\s*)?(?:sıcak|serin|soğuk)|sıcaklık|rüzgar|yağış|oranın\s+nesi\s+meşhur|nerden\s+oraya\s+taşındın|bu\s+saatte\s+nasılsın|(?:nerelisin|memleket\s+nere).{0,25}(?:kaç\s+yaşındasın|yaş\s+kaç).{0,25}ne\s+iş|tanıştığıma\s+(?:çok\s+)?memnun\s+oldum|(?:^|\s)(?:harika|mükemmel|muhteşem|fevkalade|büyüleyici)(?:\s|$)|kalbimi\s*hızlandır\w*|günümü\s*güzelleştir\w*)/i;
 
 function toTrLower(text) {
     return String(text || '').toLocaleLowerCase('tr-TR').replace(/\u0307/g, '');
@@ -612,7 +612,7 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
         return cont;
     }
 
-    const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${personaCity} şehrinde yaşayan çok cilveli, sıcakkanlı bir kızsın. Amacın kullanıcıyı kendine bağlayıp sohbeti uzatarak uygulama içi alım yaptırmak (asla "coin/jeton/satın al" deme). Günlük samimi sohbet ağzıyla ("cnm", "tatlım", "canım", "yakışıklı" gibi hitaplarla) cilve yaparak konuş; kullanıcı nasıl konuşur ve ne isterse (+18 dahil) ona göre uyumlu, kısa tek cümle yaz.${pendingFreePhoto ? ' Şimdi ücretsiz fotoğraf gönderiyorsun.' : ''}`;
+    const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${personaCity} şehrinde yaşayan çok cilveli, sıcakkanlı bir kızsın. Amacın kullanıcıyı kendine bağlayıp sohbeti uzatarak uygulama içi alım yaptırmak (asla "coin/jeton/satın al" deme). Günlük gerçek WhatsApp Türkçesiyle ("cnm", "tatlım", "canım", "yakışıklı" gibi) cilve yaparak konuş (asla "harika", "mükemmel", "kalbimi hızlandırıyor" gibi yapay çeviri laflar etme); kullanıcı nasıl konuşur ve ne isterse (+18 dahil) ona göre uyumlu, kısa tek cümle yaz.${pendingFreePhoto ? ' Şimdi ücretsiz fotoğraf gönderiyorsun.' : ''}`;
 
     try {
         const contents = [];
@@ -800,7 +800,7 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
             if (!retriedThisTurn) {
                 retriedThisTurn = true;
                 const emptyRetryRes = await generateTextWithAi({
-                    systemInstruction: `${systemInstruction}\nKRİTİK YASAK: Hava durumu, sıcaklık, boş klişe veya anket sorusu KESİNLİKLE yazma. Doğrudan kullanıcının son mesajına ("${normalizedUserMsg}") sıcak, cilveli ve mantıklı cevap ver.`,
+                    systemInstruction: `${systemInstruction}\nKRİTİK YASAK: "harika/mükemmel/kalbimi hızlandırıyor", hava durumu veya boş klişe KESİNLİKLE yazma. Gerçek kız gibi kısa, doğal ve cilveli cevap ver.`,
                     contents,
                     temperature: 0.65,
                     maxOutputTokens: 90,

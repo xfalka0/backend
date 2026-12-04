@@ -57,6 +57,21 @@ const COIN_STALL_RESPONSES = [
 
 const PHONE_DIGITS_REGEX = /(?:\+?\d[\s\-().]*){6,}/;
 const PHONE_FRAGMENT_REGEX = /^\s*\d{2,5}(?:\s+\d{2,5})*\s*$/;
+
+function isPhoneFragmentMessage(rawMsg = '', chatHistory = []) {
+    const text = String(rawMsg || '').trim();
+    if (!PHONE_FRAGMENT_REGEX.test(text)) return false;
+    const digitsOnly = text.replace(/\D/g, '');
+    if (digitsOnly.length >= 4) return true;
+
+    const recentMsgs = Array.isArray(chatHistory) ? chatHistory.slice(-4) : [];
+    const lastOpMsg = [...recentMsgs].reverse().find(m => !m?.is_user && typeof m?.content === 'string');
+    if (lastOpMsg && /(yaş|yaşındasın|kaç\s*yaş)/i.test(lastOpMsg.content)) {
+        return false;
+    }
+
+    return recentMsgs.some(m => typeof m?.content === 'string' && /(numara|ikişer|parça\s*parça|tek\s*tek|devamı\s*gelmedi|wp|whatsapp|insta)/i.test(m.content));
+}
 const OFF_APP_REGEX = /(wh?a+t+s?a+p+|wa+t[ds]?a+p+|v[aeı]?[ts]*s+a+[bp]+\w*|w[aeı]?[ts]*s+a+[bp]+\w*|vapsat|wapsat|vatsap|\bwp\b|insta|instagram|telegram|\btlg\b|tlgram|snapchat|tiktok|facebook|twitter|sosyal\s*medya|iletişim\w*|adres\w*\s*(?:bırak|ver|yaz|at)|başka\s*(?:bir\s*)?yer(?:den)?|numara\w*|tel\b|telefo\w*|telfon|\btlf\w*|\bcep\b)/i;
 const AI_GAVE_OFF_APP_REGEX = /(?:instagram\w*|instadan|instam\b|wh?a+t+s?a+p+\w*|telegram\w*|snapchat\w*|tiktok\w*|facebook\w*|kullanıcı\s*ad[ıi]m|\bnick(?:im)?\b|@[a-z0-9_.]{2,}|\bhesab[ıi]m\s+[a-z0-9_.]{3,}|(?:orda|orada|ordan|oradan|dışardan)\s*(?:yazalım|konuşalım|geçelim|ekleşelim))/i;
 const META_LEAK_REGEX = /(?:tam\s+kurala\s+uygun|kurala\s+uygun|küçük\s+harf|noktasız|noktalama\s+işareti|\b\d+\s*kelime(?:lik)?\b|aceleci\s+değil|tek\s+kısa\s+cümle)/i;
@@ -173,7 +188,7 @@ function pickFallbackResponse(userMessage = '', date = new Date(), chatHistory =
     if (testUserRegex(rawMsg, SUSPICION_REGEX)) {
         return SUSPICION_RESPONSES[Math.floor(Math.random() * SUSPICION_RESPONSES.length)];
     }
-    if (PHONE_FRAGMENT_REGEX.test(rawMsg)) {
+    if (isPhoneFragmentMessage(rawMsg, chatHistory)) {
         return DIGIT_CONTINUATION_RESPONSES[Math.floor(Math.random() * DIGIT_CONTINUATION_RESPONSES.length)];
     }
     if (PHONE_DIGITS_REGEX.test(rawMsg)) {
@@ -602,7 +617,8 @@ async function generateAiReplyImpl({ operator, targetUser = null, userMessage, c
     const isPureGreeting = testUserRegex(userMsgNoEmoji, /^(selam+|selamlar|slm+|merhaba+|merhabalar|mrb+|hey+|hi+)[!?. ]*$/i);
     const personaCity = targetCity || opCity;
     const userAskedPhoto = testUserRegex(normalizedUserMsg, PHOTO_REQUEST_REGEX);
-    const userWroteContactInfo = PHONE_DIGITS_REGEX.test(normalizedUserMsg) || PHONE_FRAGMENT_REGEX.test(normalizedUserMsg) || /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(normalizedUserMsg) || normalizedUserMsg.includes('@');
+    const looksLikeHandleMsg = (/[a-z._-]/i.test(normalizedUserMsg) && /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(normalizedUserMsg)) || normalizedUserMsg.includes('@');
+    const userWroteContactInfo = PHONE_DIGITS_REGEX.test(normalizedUserMsg) || isPhoneFragmentMessage(normalizedUserMsg, chatHistory) || looksLikeHandleMsg;
     const userHasOffAppIntent = testUserRegex(normalizedUserMsg, OFF_APP_REGEX);
     const userSharedOrAskedPhone = userWroteContactInfo || userHasOffAppIntent;
     const willTriggerNumaraHook = Boolean(
@@ -635,7 +651,7 @@ async function generateAiReplyImpl({ operator, targetUser = null, userMessage, c
             }
         }
     }
-    if (PHONE_FRAGMENT_REGEX.test(normalizedUserMsg)) {
+    if (isPhoneFragmentMessage(normalizedUserMsg, chatHistory)) {
         const cont = DIGIT_CONTINUATION_RESPONSES.find(c => !hasDuplicateAiReply(targetUser?.id, c, userBlockedSet, { checkGlobal: false }))
             || DIGIT_CONTINUATION_RESPONSES[Math.floor(Math.random() * DIGIT_CONTINUATION_RESPONSES.length)];
         rememberAiReply(cont, targetUser?.id);
@@ -718,8 +734,8 @@ KURALLAR:
             return pickFallbackResponse(normalizedUserMsg, new Date(), chatHistory);
         }
 
-        const looksLikeHandle = /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(normalizedUserMsg.trim()) || normalizedUserMsg.includes('@');
-        const hasPhoneSignal = PHONE_DIGITS_REGEX.test(normalizedUserMsg) || PHONE_FRAGMENT_REGEX.test(normalizedUserMsg);
+        const looksLikeHandle = (/[a-z._-]/i.test(normalizedUserMsg.trim()) && /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(normalizedUserMsg.trim())) || normalizedUserMsg.includes('@');
+        const hasPhoneSignal = PHONE_DIGITS_REGEX.test(normalizedUserMsg) || isPhoneFragmentMessage(normalizedUserMsg, chatHistory);
         const badPhoneGrammar = /\bnumaram[ıi]\b/i.test(cleaned)
             || /bur(?:a?da|dan)\s*(?:devam\s*edelim|kalalım|konuşalım)/i.test(cleaned)
             || /buras[ıi]\s*(?:daha\s*)?(?:eğlenceli|güzel|iyi)/i.test(cleaned);

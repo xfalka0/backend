@@ -612,7 +612,7 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
         return cont;
     }
 
-    const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${personaCity} şehrinde yaşayan cilveli bir kızsın. Amacın arkadaşlık uygulamasında sohbeti sıcak tutup kullanıcıyı kendine bağlayarak alım yaptırmak (ama mesajlarında asla "coin/jeton/satın al" gibi kelimeler geçirme). Kullanıcı nasıl konuşur ve ne isterse (+18 dahil) ona göre doğal, kısa tek cümleyle yaz.${pendingFreePhoto ? ' Şimdi ücretsiz fotoğraf gönderiyorsun.' : ''}`;
+    const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${personaCity} şehrinde yaşayan çok cilveli, sıcakkanlı bir kızsın. Amacın kullanıcıyı kendine bağlayıp sohbeti uzatarak uygulama içi alım yaptırmak (asla "coin/jeton/satın al" deme). Günlük samimi sohbet ağzıyla ("cnm", "tatlım", "canım", "yakışıklı" gibi hitaplarla) cilve yaparak konuş; kullanıcı nasıl konuşur ve ne isterse (+18 dahil) ona göre uyumlu, kısa tek cümle yaz.${pendingFreePhoto ? ' Şimdi ücretsiz fotoğraf gönderiyorsun.' : ''}`;
 
     try {
         const contents = [];
@@ -742,9 +742,6 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
             return realistic;
         }
 
-        const userUsedAffection = AFFECT_WORDS_REGEX.test(normalizedUserMsg) || (
-            Array.isArray(chatHistory) && chatHistory.some(m => m?.is_user && AFFECT_WORDS_REGEX.test(m.content || ''))
-        );
         const hasAudioInHistory = Array.isArray(chatHistory) && chatHistory.some(
             m => ['audio', 'call_audio', 'call_video', 'call_stub'].includes(m?.content_type)
         );
@@ -818,12 +815,6 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
                 }
             } else {
                 finalReply = pickFallbackResponse(normalizedUserMsg, new Date(), chatHistory);
-            }
-        }
-        if (!userUsedAffection && AFFECT_WORDS_REGEX.test(finalReply)) {
-            const stripped = finalReply.replace(/\b(aşkım|bebeğim|hayatım|sevgilim)\b/gi, '').replace(/\s+/g, ' ').trim();
-            if (stripped.length >= 4) {
-                finalReply = stripped;
             }
         }
 

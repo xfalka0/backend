@@ -92,6 +92,40 @@ async function ensureZeroCoinNudgeColumn() {
     return nudgeColumnPromise;
 }
 
+async function pickUnusedMessageForUser(userId, primaryPool, secondaryPool = null) {
+    const sentSet = new Set();
+    try {
+        const sentRes = await db.query(
+            `SELECT m.content
+             FROM messages m
+             JOIN chats c ON m.chat_id = c.id
+             WHERE c.user_id = $1
+               AND m.sender_id::text <> $1::text
+               AND m.content_type = 'text'
+               AND m.content IS NOT NULL`,
+            [userId]
+        );
+        for (const row of sentRes.rows) {
+            const norm = String(row.content || '').toLocaleLowerCase('tr-TR').trim();
+            if (norm) sentSet.add(norm);
+        }
+    } catch (_) {
+        // DB hatasında rastgele havuzdan devam et
+    }
+
+    const unusedPrimary = primaryPool.filter(m => !sentSet.has(m.toLocaleLowerCase('tr-TR').trim()));
+    if (unusedPrimary.length > 0) {
+        return unusedPrimary[Math.floor(Math.random() * unusedPrimary.length)];
+    }
+    if (Array.isArray(secondaryPool) && secondaryPool.length > 0) {
+        const unusedSecondary = secondaryPool.filter(m => !sentSet.has(m.toLocaleLowerCase('tr-TR').trim()));
+        if (unusedSecondary.length > 0) {
+            return unusedSecondary[Math.floor(Math.random() * unusedSecondary.length)];
+        }
+    }
+    return primaryPool[Math.floor(Math.random() * primaryPool.length)];
+}
+
 /**
  * Kullanıcıya tek bir otomatik bot/operatör mesajı gönderir
  * Kural: Kesinlikle daha önce bu kullanıcıya mesaj atmamış FARKLI bir operatör seçilir.
@@ -182,11 +216,14 @@ async function sendSingleAutoMessage(io, userId, isFirstRound = false, options =
         const selectedOp = candidateOps[Math.floor(Math.random() * candidateOps.length)];
         session.usedOpIds.add(selectedOp.id.toString());
 
-        // 3. Mesaj metnini seç (0 coinde coin aldırmaya yönelik doğal dürtme mesajı)
+        // 3. Mesaj metnini seç (0 coinde coin aldırmaya yönelik doğal dürtme mesajı - aynı kullanıcıya asla tekrar atma)
         const messagePool = isZeroCoin
             ? ZERO_COIN_NUDGE_MESSAGES
             : (isFirstRound ? REALISTIC_FIRST_MESSAGES : REALISTIC_ONGOING_MESSAGES);
-        const msgText = messagePool[Math.floor(Math.random() * messagePool.length)];
+        const backupPool = isZeroCoin
+            ? REALISTIC_ONGOING_MESSAGES
+            : (isFirstRound ? REALISTIC_ONGOING_MESSAGES : REALISTIC_FIRST_MESSAGES);
+        const msgText = await pickUnusedMessageForUser(userId, messagePool, backupPool);
 
         if (isZeroCoin) {
             await db.query('UPDATE users SET last_zero_coin_nudge_at = NOW() WHERE id = $1', [userId]).catch(() => {});
@@ -463,7 +500,7 @@ async function runOfflineHookNotifications(io) {
 
             if (opRes.rows.length === 0) continue;
             const op = opRes.rows[0];
-            const hookText = OFFLINE_HOOK_MESSAGES[Math.floor(Math.random() * OFFLINE_HOOK_MESSAGES.length)];
+            const hookText = await pickUnusedMessageForUser(u.id, OFFLINE_HOOK_MESSAGES, REALISTIC_FIRST_MESSAGES);
 
             // Sohbeti bul veya aç
             let chatRes = await db.query(

@@ -44,7 +44,7 @@ export default function SocialPage() {
             const headers = { Authorization: `Bearer ${token}` };
 
             const [opsRes, socialRes] = await Promise.all([
-                axios.get(`${API_URL}/api/operators`, { headers }),
+                axios.get(`${API_URL}/api/operators?limit=1000`, { headers }),
                 axios.get(`${API_URL}/api/social/explore`)
             ]);
 

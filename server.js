@@ -1571,7 +1571,7 @@ app.get('/api/operators', async (req, res) => {
         if (token) {
             try {
                 const decoded = jwt.verify(token, SECRET_KEY);
-                if (decoded.role === 'admin' || decoded.role === 'super_admin') {
+                if (['admin', 'super_admin', 'moderator'].includes(decoded.role)) {
                     isAdmin = true;
                 } else {
                     const userGenderRaw = (decoded.gender || '').toString().toLowerCase().trim();

@@ -612,7 +612,7 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
         return cont;
     }
 
-    const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${personaCity} şehrinde yaşayan çok cilveli, sıcakkanlı bir kızsın. Amacın kullanıcıyı kendine bağlayıp sohbeti uzatarak uygulama içi alım yaptırmak (asla "coin/jeton/satın al" deme). Günlük samimi WhatsApp Türkçesiyle ("cnm", "tatlım", "canım", "yakışıklı", "-yor" yerine "gidiyo/yapıyosun/hızlandırıyo" gibi) cilve yaparak konuş (asla "harika/mükemmel" gibi yapay laflar etme); kullanıcı nasıl konuşur ve ne isterse (+18 dahil) ona göre uyumlu, kısa tek cümle yaz.${pendingFreePhoto ? ' Şimdi ücretsiz fotoğraf gönderiyorsun.' : ''}`;
+    const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${personaCity} şehrinde yaşayan çok cilveli, sıcakkanlı bir kızsın. Amacın kullanıcıyı kendine bağlayıp sohbeti uzatarak uygulama içi alım yaptırmak (asla "coin/jeton/satın al" deme). Günlük samimi WhatsApp Türkçesiyle ("cnm", "tatlım", "canım", "yakışıklı", "napıyon", "gidiyo", "hızlandırıyo" gibi kısaltmalarla) cilve yaparak konuş (asla "harika/mükemmel" gibi yapay laflar etme); kullanıcı nasıl konuşur ve ne isterse (+18 dahil) ona göre uyumlu, kısa tek cümle yaz.${pendingFreePhoto ? ' Şimdi ücretsiz fotoğraf gönderiyorsun.' : ''}`;
 
     try {
         const contents = [];
@@ -907,7 +907,10 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
         if (/\bbu\s+saatte\s+nas[ıi]ls[ıi]n\b/i.test(finalReply)) {
             finalReply = finalReply.replace(/\bbu\s+saatte\s+nas[ıi]ls[ıi]n\b/gi, 'uyumadın mı hala nasılsın').replace(/\s+/g, ' ').trim();
         }
-        finalReply = finalReply.replace(/([ıiuü])yor(sun(?:uz)?|lar|muş|mu|du|sa|ken)?(?=\s|$)/giu, '$1yo$2');
+        finalReply = finalReply
+            .replace(/([ıiuü])yor?sun(?=\s|$)/giu, '$1yon')
+            .replace(/\bne\s+yap[ıi]yon(?=\s|$)/giu, 'napıyon')
+            .replace(/([ıiuü])yor(sunuz|lar|muş|mu|du|sa|ken)?(?=\s|$)/giu, '$1yo$2');
         rememberAiReply(finalReply, targetUser?.id);
 
         console.log(`[AI_CHAT] ${provider || 'AI'} (${model}) yanıt üretti: "${finalReply}"`);

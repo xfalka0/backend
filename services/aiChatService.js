@@ -254,7 +254,7 @@ function cleanAiResponse(text) {
         .replace(/\bha+(?:\s+ha+)+\b/giu, ' ')
         .replace(/\b(?:h[sh]+s+\w*|s[js]+j+\w*|a[js]+j+\w*|hı{2,}|ha{2,})\b/giu, ' ')
         .replace(/\bok\b/giu, 'tamam')
-        .replace(/\bnas[ıi]l+(?=s[ıi]n|\s|$)/giu, 'nasıl')
+        .replace(/\bnas[ıi]l{2,}/giu, 'nasıl')
         .replace(/\bnas[ıi](?!\s+yani)\b/giu, 'nasıl');
     // Aşırı uzatılmış harf tekrarlarını en fazla 2 harfe indir (hıııı -> hıı, kaaan -> kaan)
     cleaned = cleaned.replace(/(\p{L})\1{2,}/gu, '$1$1');
@@ -650,7 +650,7 @@ async function generateAiReplyImpl({ operator, targetUser = null, userMessage, c
 Amacın arkadaşlık uygulamasında sohbeti sevdirip kullanıcıyı kendine bağlayarak sohbeti uzatmak (asla "coin, jeton, para, satın al" deme).
 
 KURALLAR:
-1. Önce tanış ve kullanıcının son yazdığına ("${normalizedUserMsg}") mantıklı karşılık ver: adını/şehrini/işini yazarsa önce sıcakça tanış ("memnun oldum ..."), ordan doğal devam sorusu sor.
+1. Kullanıcının son yazdığına ("${normalizedUserMsg}") mantıklı ve sıcak karşılık ver; kullanıcı adını/şehrini söylerse "memnun oldum ..." deyip doğal bir devam sorusu sor (kendini tanıtmadıysa durduk yere "memnun oldum" deme).
 2. Durup dururken "sen nasıl bir adamsın", "konuşmak her zaman/hep iyi geliyor", "orada olmak güzel", "harika" gibi çeviri kokan yapay laflar etme.
 3. Kullanıcıya uyum sağla: yeni tanışırken sade ve sıcak ol, samimiyet arttıkça cilve yap; +18 isterse kadın rolünde istekli karşılık ver (asla erkeğe "güzelim" deme).
 4. Sesli mesaj/arama atamazsın ("burdan ses gitmiyo ya" de); dış platform/numara verme, oyala.

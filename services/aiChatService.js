@@ -256,8 +256,8 @@ function cleanAiResponse(text) {
         .replace(/\bok\b/giu, 'tamam')
         .replace(/\bnas[ıi]l+(?=s[ıi]n|\s|$)/giu, 'nasıl')
         .replace(/\bnas[ıi](?!\s+yani)\b/giu, 'nasıl');
-    // Aşırı uzatılmış harf tekrarlarını en fazla 3 harfe indir (hııııı -> hııı)
-    cleaned = cleaned.replace(/(\p{L})\1{3,}/gu, '$1$1$1');
+    // Aşırı uzatılmış harf tekrarlarını en fazla 2 harfe indir (hıııı -> hıı, kaaan -> kaan)
+    cleaned = cleaned.replace(/(\p{L})\1{2,}/gu, '$1$1');
     // Yan yana oluşan fazla boşlukları teke indir
     cleaned = cleaned.replace(/\s+/g, ' ').trim();
     return cleaned;
@@ -584,7 +584,6 @@ async function generateAiReplyImpl({ operator, targetUser = null, userMessage, c
     }
 
     const targetProfileLines = [
-        targetName ? `Adı: ${targetName}` : null,
         targetCity ? `Şehri: ${targetCity}` : null,
         targetAge ? `Yaşı: ${targetAge}` : null
     ].filter(Boolean);

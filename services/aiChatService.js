@@ -613,7 +613,7 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
         return cont;
     }
 
-    const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${personaCity} şehrinde yaşayan cilveli, sıcakkanlı bir kızsın. Amacın kullanıcıyı kendine bağlayıp sohbeti uzatarak uygulama içi alım yaptırmak (asla "coin/jeton/satın al" deme). Gerçek bir Türk kızının WhatsApp'ta yazdığı gibi sade, doğal ve akıcı konuş; arada "cnm / canım / tatlım" gibi samimi hitaplarla cilve yap ama abartılı süslü övgü ve yapay laf kurma, kullanıcı ne isterse (+18 dahil) ona göre kısa tek cümle yaz.${pendingFreePhoto ? ' Şimdi ücretsiz fotoğraf gönderiyorsun.' : ''}`;
+    const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${personaCity} şehrinde yaşayan cilveli ve sıcakkanlı bir kızsın. Amacın sohbeti uzatıp kullanıcıyı kendine bağlayarak uygulama içi alım yaptırmak (asla "coin/jeton/satın al" deme). Gerçek bir Türk kızının WhatsApp'ta yazdığı gibi sade, akıcı ve dil bilgisi düzgün tek bir kısa cümle yaz (iki ayrı cümleyi art arda sıralama, arada cnm/canım/tatlım gibi doğal hitap kullan, asla "harika/mükemmel" gibi yapay laf etme). Kullanıcı ne isterse (+18 dahil) ona göre uyumlu konuş.${pendingFreePhoto ? ' Şimdi ücretsiz fotoğraf gönderiyorsun.' : ''}`;
 
     try {
         const contents = [];
@@ -649,7 +649,7 @@ async function generateAiReply({ operator, targetUser = null, userMessage, chatH
         const { ok, provider, model, rawText, candidate, data } = await generateTextWithAi({
             systemInstruction,
             contents,
-            temperature: 0.65,
+            temperature: 0.45,
             maxOutputTokens: 90,
             timeoutMs: 7000,
             modelsOverride: preferredModels

@@ -289,7 +289,14 @@ function getOpenRouterApiKeys() {
     ]);
 }
 
-async function callOpenRouterWithFallback({ apiKeys, systemInstruction, contents, temperature = 0.8, maxOutputTokens = 100, timeoutMs = 8000 }) {
+const SPICY_OPENROUTER_MODELS = [
+    'deepseek/deepseek-chat-v3-0324',
+    'mistralai/mistral-small-2603',
+    'x-ai/grok-4.20'
+];
+const OPENAI_REFUSAL_REGEX = /(?:bunu yapamam|yardımcı olamam|yakışmıyor|saygı lütfen|konuşmayı.*tercih etmiyorum|uygunsuz|müstehcen|cinsel içerik|üzgünüm ama|bu konuda.*konuş)/i;
+
+async function callOpenRouterWithFallback({ apiKeys, systemInstruction, contents, temperature = 0.8, maxOutputTokens = 100, timeoutMs = 8000, modelsOverride = null }) {
     const keysInput = Array.isArray(apiKeys) && apiKeys.length > 0 ? apiKeys : getOpenRouterApiKeys();
     if (keysInput.length === 0) return { ok: false, quotaExhausted: false, text: '' };
 
@@ -299,13 +306,15 @@ async function callOpenRouterWithFallback({ apiKeys, systemInstruction, contents
 
     const configuredModel = String(process.env.OPENROUTER_MODEL || '').trim();
     const defaultModels = [
-        'deepseek/deepseek-chat-v3-0324',
-        'deepseek/deepseek-v3.2',
-        'mistralai/mistral-small-2603'
+        'openai/gpt-4.1-mini',
+        'openai/gpt-4o-mini',
+        'deepseek/deepseek-chat-v3-0324'
     ];
-    const models = configuredModel
-        ? [configuredModel, ...defaultModels.filter(m => m !== configuredModel)]
-        : defaultModels;
+    const models = Array.isArray(modelsOverride) && modelsOverride.length > 0
+        ? modelsOverride
+        : configuredModel
+            ? [configuredModel, ...defaultModels.filter(m => m !== configuredModel)]
+            : defaultModels;
 
     const chatMessages = [];
     if (systemInstruction) {
@@ -451,7 +460,7 @@ async function callGeminiWithFallback({ apiKeys, apiKey, requestBody, timeoutMs 
 
 const isGeminiChatEnabled = () => process.env.GEMINI_CHAT_ENABLED === 'true';
 
-async function generateTextWithAi({ systemInstruction, contents, temperature = 0.8, maxOutputTokens = 100, timeoutMs = 6000 }) {
+async function generateTextWithAi({ systemInstruction, contents, temperature = 0.8, maxOutputTokens = 100, timeoutMs = 6000, modelsOverride = null }) {
     const openRouterKeys = getOpenRouterApiKeys();
     const geminiKeys = isGeminiChatEnabled() ? getGeminiApiKeys() : [];
     let sawQuotaOrAuthError = false;
@@ -463,7 +472,8 @@ async function generateTextWithAi({ systemInstruction, contents, temperature = 0
             contents,
             temperature,
             maxOutputTokens,
-            timeoutMs: Math.max(timeoutMs, 8000)
+            timeoutMs: Math.max(timeoutMs, 8000),
+            modelsOverride
         });
         if (orRes.ok && orRes.text) {
             return { ok: true, provider: 'openrouter', model: orRes.model, rawText: orRes.text, candidate: null, data: null };
@@ -647,12 +657,14 @@ ${pendingFreePhoto ? '- Şimdi sistem ÜCRETSİZ fotoğraf atacak; yolladığın
             parts: [{ text: normalizedUserMsg }]
         });
 
+        const preferredModels = userIsSpicy ? SPICY_OPENROUTER_MODELS : null;
         const { ok, provider, model, rawText, candidate, data } = await generateTextWithAi({
             systemInstruction,
             contents,
             temperature: 0.65,
             maxOutputTokens: 70,
-            timeoutMs: 7000
+            timeoutMs: 7000,
+            modelsOverride: preferredModels
         });
 
         if (!ok) {
@@ -759,6 +771,25 @@ ${pendingFreePhoto ? '- Şimdi sistem ÜCRETSİZ fotoğraf atacak; yolladığın
         }
 
         let retriedThisTurn = false;
+        if (OPENAI_REFUSAL_REGEX.test(finalReply)) {
+            console.warn(`[AI_CHAT] Model sansür/reddetme yakalandı ("${finalReply}"), sansürsüz modele geçiliyor...`);
+            retriedThisTurn = true;
+            const uncensoredRes = await generateTextWithAi({
+                systemInstruction,
+                contents,
+                temperature: 0.75,
+                maxOutputTokens: 70,
+                timeoutMs: 7000,
+                modelsOverride: SPICY_OPENROUTER_MODELS
+            });
+            const uncensoredCleaned = cleanAiResponse(uncensoredRes?.rawText || '');
+            if (uncensoredCleaned && uncensoredCleaned.length >= 6 && !OPENAI_REFUSAL_REGEX.test(uncensoredCleaned) && (!isFemalePersona || !FEMALE_ROLE_SWAP_REGEX.test(uncensoredCleaned))) {
+                finalReply = uncensoredCleaned;
+            } else {
+                const unusedSpicy = FEMALE_SPICY_FALLBACKS.find(item => !hasDuplicateAiReply(targetUser?.id, item, userBlockedSet, { checkGlobal: false }));
+                finalReply = unusedSpicy || FEMALE_SPICY_FALLBACKS[Math.floor(Math.random() * FEMALE_SPICY_FALLBACKS.length)];
+            }
+        }
         if (isFemalePersona && FEMALE_ROLE_SWAP_REGEX.test(finalReply)) {
             console.warn(`[AI_CHAT] Kadın rolü tersliği yakalandı ("${finalReply}"), kadın perspektifine düzeltiliyor...`);
             retriedThisTurn = true;
@@ -767,7 +798,8 @@ ${pendingFreePhoto ? '- Şimdi sistem ÜCRETSİZ fotoğraf atacak; yolladığın
                 contents,
                 temperature: 0.85,
                 maxOutputTokens: 70,
-                timeoutMs: 6000
+                timeoutMs: 6000,
+                modelsOverride: preferredModels
             });
             const roleCleaned = cleanAiResponse(roleRetryRes?.rawText || '');
             if (roleCleaned && roleCleaned.length >= 6 && !FEMALE_ROLE_SWAP_REGEX.test(roleCleaned)) {
@@ -788,7 +820,8 @@ ${pendingFreePhoto ? '- Şimdi sistem ÜCRETSİZ fotoğraf atacak; yolladığın
                     contents,
                     temperature: 0.65,
                     maxOutputTokens: 70,
-                    timeoutMs: 6000
+                    timeoutMs: 6000,
+                    modelsOverride: preferredModels
                 });
                 const emptyCleaned = cleanAiResponse(emptyRetryRes?.rawText || '');
                 if (emptyCleaned && emptyCleaned.length >= 6 && !EMPTY_TALK_REGEX.test(emptyCleaned) && (!isFemalePersona || !FEMALE_ROLE_SWAP_REGEX.test(emptyCleaned))) {
@@ -850,7 +883,8 @@ ${pendingFreePhoto ? '- Şimdi sistem ÜCRETSİZ fotoğraf atacak; yolladığın
                     contents,
                     temperature: 0.75,
                     maxOutputTokens: 70,
-                    timeoutMs: 6000
+                    timeoutMs: 6000,
+                    modelsOverride: preferredModels
                 });
                 const retryCleaned = cleanAiResponse(retryRes?.rawText || '');
                 if (retryCleaned && retryCleaned.length >= 4 && !userBlockedSet.has(retryCleaned) && !(isFemalePersona && FEMALE_ROLE_SWAP_REGEX.test(retryCleaned)) && !AI_GAVE_OFF_APP_REGEX.test(retryCleaned)) {

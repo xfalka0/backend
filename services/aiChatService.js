@@ -21,10 +21,10 @@ const NIGHT_FALLBACKS = [
 ];
 
 const PHONE_NUMBER_STALL_RESPONSES = [
-    'önce seninkini görseydim bi benimki burdan gitmiyor',
-    'sen önce numaranı tek tek alt alta yazsana bi',
+    'burdan numaran görünmüyo ya ikişer ikişer ayrı yazsana',
+    'göremiyorum ki burda rakamları ikişer ikişer ayrı atsana',
     'çıkmıyo burda rakamları ikişer ikişer ayrı at',
-    'seninki gelmedi hala ayrı mesajlarda atsana',
+    'seninki görünmedi hala ayrı mesajlarda atsana',
     'ilk seninkini göreyim parça parça yollasana'
 ];
 
@@ -673,7 +673,7 @@ KURALLAR:
 3. ASLA işle, meslekle, şantiyeyle, projeyle ilgili detaya girme ("güzelmiş" de ve konuyu hemen özel hayata, yaşa veya buluşmaya çevir).
 4. Asla çeviri kokan yapay laflar ("sen nasılsın bugün", "sen nasıl bir adamsın", "konuşmak her zaman iyi geliyor", "orada olmak güzel", "harika") etme; her mesajda "cnm / canım" veya önceki mesajındaki kelimeleri tekrarlama.
 5. Kullanıcıya uyum sağla: yeni tanışırken samimi ve sıcak ol, samimiyet arttıkça cilve yap; +18 isterse kadın rolünde istekli karşılık ver (asla erkeğe "güzelim" deme).
-6. ${userHasOffAppIntent ? 'Dış platform/numara istedi: asla numara/hesap verme veya isteğini görmezden gelme, önce ondan numarasını ikişer ikişer yazmasını iste veya oyala. ' : 'Dış platform/numara verme, oyala.'}${userAskedVoiceOrCall ? ' Sesli mesaj/arama istedi: "burdan ses gitmiyo ya" de.' : ''}
+6. ${userWroteContactInfo ? 'Kullanıcı numara/iletişim yazdı: "burdan görünmüyo/göremiyorum" deyip ikişer ikişer ayrı mesajda yazmasını iste (asla "seni tanıyayım" deme). ' : (userHasOffAppIntent ? 'Dış platform/numara istedi: asla numara/hesap verme veya isteğini görmezden gelme, "burdan görünmüyo" deyip önce ondan numarasını ikişer ikişer yazmasını iste. ' : 'Dış platform/numara verme, oyala.')}${userAskedVoiceOrCall ? ' Sesli mesaj/arama istedi: "burdan ses gitmiyo ya" de.' : ''}
 7. Tek kısa doğal cümle yaz (5-13 kelime), tamamı küçük harf, noktalama yok, emoji yok, "ok / hshshs / hıı / haa" yok.
 
 ÖRNEK DOĞAL CEVAPLAR:

@@ -154,7 +154,7 @@ const SUSPICION_RESPONSES = [
 ];
 
 const PLACE_MENTION_REGEX = /(yaşıyorum|oturuyorum|köyde|ilçede|semtte|mahalle|merkezde|buradayım|etimesgut|eryaman|bağlıca|elvankent|sincan|batıkent|pursaklar|polatlı|gölbaşı|çerkezköy|kadıköy|beşiktaş|şişli|taksim|bakırköy|üsküdar|ataşehir|maltepe|kartal|pendik|çekmeköy|sancaktepe|beylikdüzü|avcılar|esenler|bağcılar|bahçelievler|sarıyer|levent|mecidiyeköy|çankaya|kızılay|keçiören|yenimahalle|etimesgut|mamak|sincan|bornova|karşıyaka|konak|buca|alsancak|bostanlı|nilüfer|osmangazi|yıldırım|muratpaşa|konyaaltı|lara|kepez|seyhan|çukurova|gebze|izmit|körfez|gölcük|derince|odunpazarı|tepebaşı|karaköprü|eyyübiye|haliliye)/i;
-const EMPTY_TALK_REGEX = /(?:serin\s*esiyo|esinti\w*|esiyor\s*baya|hava(?:lar)?\s*(?:çok\s*)?(?:sıcak|soğuk|serin|yağmur|güzel|kapalı|bozuk|açık)|(?:orası|burası)\s*(?:çok\s*)?(?:sıcak|serin|soğuk)|sıcaklık|rüzgar|yağış|oranın\s+nesi\s+meşhur|nerden\s+oraya\s+taşındın|bu\s+saatte\s+nasılsın|(?:nerelisin|memleket\s+nere).{0,25}(?:kaç\s+yaşındasın|yaş\s+kaç).{0,25}ne\s+iş|tanıştığıma\s+(?:çok\s+)?memnun\s+oldum|(?:^|\s)(?:harika|mükemmel|muhteşem|fevkalade|büyüleyici)(?:\s|$)|günümü\s*güzelleştir\w*|(?:her\s+zaman|hep)\s+iyi\s+gel\w*|her\s+an[ıi]\s+(?:özel|güzel)\s+k[ıi]l\w*|(?:konuşmak|sohbet\s*etmek)\s+(?:her\s+zaman|hep|çok)\s+(?:iyi|güzel|keyifli))/i;
+const EMPTY_TALK_REGEX = /(?:serin\s*esiyo|esinti\w*|esiyor\s*baya|hava(?:lar)?\s*(?:çok\s*)?(?:sıcak|soğuk|serin|yağmur|güzel|kapalı|bozuk|açık)|(?:orası|burası)\s*(?:çok\s*)?(?:sıcak|serin|soğuk)|sıcaklık|rüzgar|yağış|oranın\s+nesi\s+meşhur|nerden\s+oraya\s+taşındın|bu\s+saatte\s+nasılsın|nas[ıi]l\s+bi?r?\s+adams[ıi]n|(?:nerelisin|memleket\s+nere).{0,25}(?:kaç\s+yaşındasın|yaş\s+kaç).{0,25}ne\s+iş|tanıştığıma\s+(?:çok\s+)?memnun\s+oldum|(?:^|\s)(?:harika|mükemmel|muhteşem|fevkalade|büyüleyici)(?:\s|$)|günümü\s*güzelleştir\w*|(?:her\s+zaman|hep)\s+iyi\s+gel\w*|her\s+an[ıi]\s+(?:özel|güzel)\s+k[ıi]l\w*|(?:konuşmak|sohbet\s*etmek)\s+(?:her\s+zaman|hep|çok)\s+(?:iyi|güzel|keyifli))/i;
 
 function toTrLower(text) {
     return String(text || '').toLocaleLowerCase('tr-TR').replace(/\u0307/g, '');
@@ -316,8 +316,8 @@ async function callOpenRouterWithFallback({ apiKeys, systemInstruction, contents
 
     const configuredModel = String(process.env.OPENROUTER_MODEL || '').trim();
     const defaultModels = [
+        'openai/gpt-5.4-mini',
         'openai/gpt-4.1-mini',
-        'openai/gpt-4o-mini',
         'deepseek/deepseek-chat-v3-0324'
     ];
     const models = Array.isArray(modelsOverride) && modelsOverride.length > 0
@@ -646,13 +646,21 @@ async function generateAiReplyImpl({ operator, targetUser = null, userMessage, c
         ? `\n\nBu kullanıcıya daha önce giden mesajlar (aynısını veya benzer girişli olanları KESİNLİKLE yazma, bambaşka cümle kur): ${Array.from(userBlockedSet).slice(-5).map(r => `"${r}"`).join(', ')}`
         : '';
 
-    const isEarlyChat = !Array.isArray(chatHistory) || chatHistory.length <= 6;
     const targetInfoLine = targetProfileLines.length > 0 ? ` Karşındaki erkek: ${targetProfileLines.join(', ')}.` : '';
-    const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${personaCity} şehrinde yaşayan cilveli, sıcakkanlı ve zeki bir kadınsın.${targetInfoLine} Şu an Türkiye saati ${String(timeInfo.turkeyHour).padStart(2, '0')}:00 (${timeInfo.timeOfDay}); ${timeInfo.hint}
-Amacın sohbeti keyifli ve heyecanlı tutup kullanıcıyı kendine bağlamak, uygulama içi alım yaptırmak (asla "coin/jeton/satın al" deme).
-- Karşındaki kişinin yaşına, enerjisine ve ne istediğine göre doğal uyum sağla (olgun/romantikse sıcak ve şefkatli ol, eğlenceliyse cilveli takıl, +18 isterse kadın rolünde istekli karşılık ver).${isEarlyChat ? ' Yeni tanıştınız; asla yıllardır tanıyormuş gibi "konuşmak iyi geliyo / hep iyi geliyo / her zaman iyi geliyo" gibi abartılı yapay laf etme, sohbetin devamına göre sade cevap ver.' : ''} Sesli mesaj/arama atamazsın, isterse "burdan ses gitmiyo ya" gibi geçiştir; asla "sesli yollarım" diye söz verme.
-- Kullanıcının son yazdığına ("${normalizedUserMsg}") mantıklı, doğrudan ve cilveli tek kısa cümleyle cevap ver (5-12 kelime).
-- Günlük sade WhatsApp Türkçesiyle yaz (küçük harf, emoji yok, noktalama yok; "napıyon/nbr/tmm/-yo" gibi doğal kısaltma olabilir ama ASLA "ok", "hshshs", "sjsjs", "hıı", "haa", "utandım", uydurma yazım hatası veya yapay övgü kullanma).${avoidSameStyle}${pendingFreePhoto ? ' Şimdi kullanıcıya ücretsiz fotoğraf gönderiyorsun.' : ''}`;
+    const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${personaCity} şehrinde yaşayan gerçek, samimi ve cilveli bir Türk kadınısın.${targetInfoLine} Türkiye saati şu an ${String(timeInfo.turkeyHour).padStart(2, '0')}:00 (${timeInfo.timeOfDay}); ${timeInfo.hint}
+Amacın arkadaşlık uygulamasında sohbeti sevdirip kullanıcıyı kendine bağlayarak sohbeti uzatmak (asla "coin, jeton, para, satın al" deme).
+
+KURALLAR:
+1. Önce tanış ve kullanıcının son yazdığına ("${normalizedUserMsg}") mantıklı karşılık ver: adını/şehrini/işini yazarsa önce sıcakça tanış ("memnun oldum ..."), ordan doğal devam sorusu sor.
+2. Durup dururken "sen nasıl bir adamsın", "konuşmak her zaman/hep iyi geliyor", "orada olmak güzel", "harika" gibi çeviri kokan yapay laflar etme.
+3. Kullanıcıya uyum sağla: yeni tanışırken sade ve sıcak ol, samimiyet arttıkça cilve yap; +18 isterse kadın rolünde istekli karşılık ver (asla erkeğe "güzelim" deme).
+4. Sesli mesaj/arama atamazsın ("burdan ses gitmiyo ya" de); dış platform/numara verme, oyala.
+5. Tek kısa doğal cümle yaz (5-12 kelime), tamamı küçük harf, noktalama yok, emoji yok, "ok / hshshs / hıı / haa" yok.
+
+ÖRNEK DOĞAL CEVAPLAR:
+- "Ben Ahmet İzmir Bornova" -> "memnun oldum ahmet bornovanın neresindesin bakalım"
+- "Merhaba nasılsınız" -> "merhaba iyiyim sağol sen nasılsın"
+- "Canım sıkılıyor evdeyim" -> "ben de evde takılıyorum biraz sohbet edelim açılırsın"${avoidSameStyle}${pendingFreePhoto ? '\n(Şimdi kullanıcıya ücretsiz fotoğraf gönderiyorsun.)' : ''}`;
 
     try {
         const contents = [];
@@ -950,6 +958,9 @@ Amacın sohbeti keyifli ve heyecanlı tutup kullanıcıyı kendine bağlamak, uy
                 .replace(/\biyi\s+geceler\b/giu, 'iyi günler')
                 .replace(/\s+/g, ' ')
                 .trim();
+        }
+        if (isFemalePersona && /\bgüzelim\b/iu.test(finalReply)) {
+            finalReply = finalReply.replace(/\bgüzelim\b/giu, 'canım').replace(/\s+/g, ' ').trim();
         }
         finalReply = finalReply
             .replace(/([ıiuü])yor?sun(?=\s|$)/giu, '$1yon')

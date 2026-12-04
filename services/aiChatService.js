@@ -249,6 +249,8 @@ function cleanAiResponse(text) {
     // ASCII kalp/ifadeleri (<3 vb.), İngilizce aww dolgusunu ve diğer tüm noktalama işaretlerini temizle
     cleaned = cleaned.replace(/<3+|[:;]-?[)dp(]/gi, ' ').replace(/\baww+\b/gi, ' ');
     cleaned = cleaned.replace(/[.,\/#!$%\^&\*;:{}=\-_~()?!"“”«»—–…\[\]+<>]/g, ' ');
+    // Aşırı uzatılmış harf tekrarlarını en fazla 3 harfe indir (hııııı -> hııı)
+    cleaned = cleaned.replace(/(\p{L})\1{3,}/gu, '$1$1$1');
     // Yan yana oluşan fazla boşlukları teke indir
     cleaned = cleaned.replace(/\s+/g, ' ').trim();
     return cleaned;
@@ -353,7 +355,8 @@ async function callOpenRouterWithFallback({ apiKeys, systemInstruction, contents
                         model,
                         messages: chatMessages,
                         temperature,
-                        max_tokens: maxOutputTokens
+                        max_tokens: maxOutputTokens,
+                        frequency_penalty: 0.25
                     })
                 });
                 clearTimeout(timeout);
@@ -851,7 +854,7 @@ Doğallık her şeyden önemli.
         const { ok, provider, model, rawText, candidate, data } = await generateTextWithAi({
             systemInstruction,
             contents,
-            temperature: 0.45,
+            temperature: 0.55,
             maxOutputTokens: 110,
             timeoutMs: 7000,
             modelsOverride: preferredModels
@@ -863,11 +866,12 @@ Doğallık her şeyden önemli.
 
         const cleaned = cleanAiResponse(rawText);
 
-        if (!cleaned || cleaned.length < 2) {
+        const hadGlitchLoop = /(\p{L})\1{5,}/u.test(rawText) && cleaned.replace(/(\p{L})\1+/gu, '$1').trim().length <= 4;
+        if (!cleaned || cleaned.length < 2 || hadGlitchLoop) {
             const finishReason = candidate?.finishReason || 'unknown';
             const blockReason = data?.promptFeedback?.blockReason || 'none';
-            console.warn(`[AI_CHAT] ${provider || 'AI'} (${model}) boş/geçersiz yanıt döndü, fallback kullanılıyor. finishReason=${finishReason}, blockReason=${blockReason}, raw="${(rawText || '').slice(0, 120)}"`);
-            return pickFallbackResponse(normalizedUserMsg);
+            console.warn(`[AI_CHAT] ${provider || 'AI'} (${model}) boş/tekrarlı yanıt döndü, fallback kullanılıyor. finishReason=${finishReason}, blockReason=${blockReason}, raw="${(rawText || '').slice(0, 120)}"`);
+            return pickFallbackResponse(normalizedUserMsg, new Date(), chatHistory);
         }
 
         const looksLikeHandle = /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(normalizedUserMsg.trim()) || normalizedUserMsg.includes('@');

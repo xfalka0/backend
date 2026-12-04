@@ -13,6 +13,30 @@ const NET_FACTOR = 0.65; // %35 Google Play / vergi kesintisi sonrası net gelir
 const toNet = (val) => Number((parseFloat(val || 0) * NET_FACTOR).toFixed(2));
 const toGross = (val) => Number(parseFloat(val || 0).toFixed(2));
 
+const OVERVIEW_CACHE_TTL_MS = 30000;
+let overviewCache = { data: null, expiresAt: 0 };
+let overviewInFlight = null;
+let statsIndexesPromise = null;
+
+async function ensureStatsIndexes() {
+    if (!statsIndexesPromise) {
+        statsIndexesPromise = (async () => {
+            try {
+                await db.query('CREATE INDEX IF NOT EXISTS idx_payments_created_at ON payments (created_at DESC)');
+                await db.query('CREATE INDEX IF NOT EXISTS idx_payments_user_id_text ON payments ((user_id::text))');
+                await db.query('CREATE INDEX IF NOT EXISTS idx_messages_created_at ON messages (created_at DESC)');
+                await db.query('CREATE INDEX IF NOT EXISTS idx_activities_action_created ON activities (action_type, created_at DESC)');
+                await db.query('CREATE INDEX IF NOT EXISTS idx_activities_user_action ON activities (user_id, action_type)');
+                await db.query('CREATE INDEX IF NOT EXISTS idx_users_role_created ON users (role, created_at DESC)');
+            } catch (err) {
+                statsIndexesPromise = null;
+                console.warn('[STATS] Index ensure warning:', err.message);
+            }
+        })();
+    }
+    return statsIndexesPromise;
+}
+
 function calcDeltaPct(current, previous) {
     const cur = Number(current) || 0;
     const prev = Number(previous) || 0;
@@ -32,7 +56,29 @@ function parseDateRange(startStr, endStr) {
  * Computes full executive overview metrics for the redesigned Admin Dashboard.
  */
 async function getDashboardOverviewStats(req) {
-    await ensureMessageAttributionColumns();
+    const forceRefresh = req?.query?.refresh === '1';
+    if (!forceRefresh && overviewCache.data && Date.now() < overviewCache.expiresAt) {
+        return overviewCache.data;
+    }
+    if (!forceRefresh && overviewInFlight) {
+        return overviewInFlight;
+    }
+
+    overviewInFlight = (async () => {
+        try {
+            const result = await computeDashboardOverviewStats(req);
+            overviewCache = { data: result, expiresAt: Date.now() + OVERVIEW_CACHE_TTL_MS };
+            return result;
+        } finally {
+            overviewInFlight = null;
+        }
+    })();
+
+    return overviewInFlight;
+}
+
+async function computeDashboardOverviewStats(req) {
+    await Promise.all([ensureMessageAttributionColumns(), ensureStatsIndexes()]);
     const activeIds = getActiveCustomerIds();
 
     const [
@@ -171,14 +217,29 @@ async function getDashboardOverviewStats(req) {
             WHERE role = 'user' AND COALESCE(account_status, 'active') != 'deleted'
         `),
 
-        // 7. Conversion funnel (All time & Last 7 days)
+        // 7. Conversion funnel (All time & Last 7 days) - pre-aggregated CTEs (no per-row subqueries)
         db.query(`
-            WITH cust AS (
-                SELECT u.id, u.onboarding_completed, u.balance, u.created_at,
-                       EXISTS (SELECT 1 FROM messages m WHERE m.sender_id = u.id) AS has_messaged,
-                       EXISTS (SELECT 1 FROM activities a WHERE a.user_id = u.id AND a.action_type = 'free_messages_exhausted') AS has_exhausted_event,
-                       COALESCE((SELECT COUNT(*) FROM payments p WHERE p.user_id::text = u.id::text AND COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')), 0)::int AS pay_count
+            WITH msg_senders AS (
+                SELECT DISTINCT sender_id FROM messages
+            ),
+            exhausted_users AS (
+                SELECT DISTINCT user_id FROM activities WHERE action_type = 'free_messages_exhausted'
+            ),
+            pay_agg AS (
+                SELECT user_id::text AS uid, COUNT(*)::int AS pay_count
+                FROM payments
+                WHERE COALESCE(status, 'completed') IN ('completed', 'completed_vip')
+                GROUP BY user_id::text
+            ),
+            cust AS (
+                SELECT u.onboarding_completed, u.balance, u.created_at,
+                       (ms.sender_id IS NOT NULL) AS has_messaged,
+                       (eu.user_id IS NOT NULL) AS has_exhausted_event,
+                       COALESCE(pa.pay_count, 0) AS pay_count
                 FROM users u
+                LEFT JOIN msg_senders ms ON ms.sender_id = u.id
+                LEFT JOIN exhausted_users eu ON eu.user_id = u.id
+                LEFT JOIN pay_agg pa ON pa.uid = u.id::text
                 WHERE u.role = 'user' AND COALESCE(u.account_status, 'active') != 'deleted'
             )
             SELECT
@@ -308,7 +369,7 @@ async function getDashboardOverviewStats(req) {
                 (SELECT COUNT(*)::int FROM users u WHERE u.role = 'user' AND COALESCE(u.ai_hook_sent, false) = true AND EXISTS (SELECT 1 FROM payments p WHERE p.user_id::text = u.id::text AND COALESCE(p.status, 'completed') IN ('completed', 'completed_vip'))) AS ai_hooks_paid
         `),
 
-        // 16. New users periods summary + conversion % per period
+        // 16. New users periods summary + conversion % per period (filtered to prev_month_start..now + single pay JOIN)
         db.query(`
             WITH bounds AS (
                 SELECT
@@ -320,11 +381,20 @@ async function getDashboardOverviewStats(req) {
                     (date_trunc('month', NOW() AT TIME ZONE '${TR_TZ}') AT TIME ZONE '${TR_TZ}') AS month_start,
                     ((date_trunc('month', NOW() AT TIME ZONE '${TR_TZ}') - INTERVAL '1 month') AT TIME ZONE '${TR_TZ}') AS prev_month_start
             ),
+            pay_totals AS (
+                SELECT user_id::text AS uid, COALESCE(SUM(amount), 0)::numeric(12,2) AS paid_tl
+                FROM payments
+                WHERE COALESCE(status, 'completed') IN ('completed', 'completed_vip')
+                GROUP BY user_id::text
+            ),
             u_pay AS (
-                SELECT u.id, u.created_at,
-                       COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.user_id::text = u.id::text AND COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')), 0)::numeric(12,2) AS paid_tl
+                SELECT u.id, u.created_at, COALESCE(pt.paid_tl, 0)::numeric(12,2) AS paid_tl
                 FROM users u
-                WHERE u.role = 'user' AND COALESCE(u.account_status, 'active') != 'deleted'
+                CROSS JOIN bounds b
+                LEFT JOIN pay_totals pt ON pt.uid = u.id::text
+                WHERE u.role = 'user'
+                  AND COALESCE(u.account_status, 'active') != 'deleted'
+                  AND u.created_at >= LEAST(b.prev_month_start, b.prev_week_start, b.day_before_start)
             )
             SELECT
                 COUNT(*) FILTER (WHERE u.created_at >= b.today_start)::int AS today_count,
@@ -362,26 +432,24 @@ async function getDashboardOverviewStats(req) {
                     INTERVAL '1 day'
                 )::date AS day
             ),
+            pay_totals_14d AS (
+                SELECT user_id::text AS uid, COALESCE(SUM(amount), 0)::numeric(12,2) AS paid_total
+                FROM payments
+                WHERE COALESCE(status, 'completed') IN ('completed', 'completed_vip')
+                GROUP BY user_id::text
+            ),
             u_cohort AS (
                 SELECT
                     ((u.created_at AT TIME ZONE 'UTC') AT TIME ZONE '${TR_TZ}')::date AS reg_day,
                     COUNT(*)::int AS registered_count,
-                    COUNT(*) FILTER (WHERE EXISTS (
-                        SELECT 1 FROM payments p
-                        WHERE p.user_id::text = u.id::text
-                          AND COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')
-                    ))::int AS cohort_paying_count,
-                    COALESCE((
-                        SELECT SUM(p.amount)
-                        FROM payments p
-                        WHERE p.user_id::text = u.id::text
-                          AND COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')
-                    ), 0) AS user_paid_total
+                    COUNT(*) FILTER (WHERE COALESCE(pt.paid_total, 0) > 0)::int AS cohort_paying_count,
+                    COALESCE(pt.paid_total, 0) AS user_paid_total
                 FROM users u
+                LEFT JOIN pay_totals_14d pt ON pt.uid = u.id::text
                 WHERE u.role = 'user'
                   AND COALESCE(u.account_status, 'active') != 'deleted'
                   AND u.created_at >= ((date_trunc('day', NOW() AT TIME ZONE '${TR_TZ}') - INTERVAL '13 days') AT TIME ZONE '${TR_TZ}')
-                GROUP BY 1, u.id
+                GROUP BY 1, u.id, pt.paid_total
             ),
             u_day_agg AS (
                 SELECT reg_day AS day,
@@ -830,18 +898,33 @@ async function getDashboardOverviewStats(req) {
 
 function fetchNewUsersPeriodList(whereTimeClause, activeIds) {
     return db.query(`
-        SELECT u.id, u.username, u.display_name, u.email, u.gender, u.city, u.age,
-               u.balance, u.vip_level, u.is_premium, u.premium_expire_date, u.vip_expire_date,
-               u.created_at, u.avatar_url,
-               (u.id::text = ANY($1::text[])) AS is_online,
-               COALESCE((SELECT COUNT(*) FROM payments p WHERE p.user_id::text = u.id::text AND COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')), 0)::int AS payment_count,
-               COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.user_id::text = u.id::text AND COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')), 0)::numeric(12,2) AS paid_total
-        FROM users u
-        WHERE u.role = 'user'
-          AND COALESCE(u.account_status, 'active') != 'deleted'
-          AND (${whereTimeClause})
-        ORDER BY u.created_at DESC
-        LIMIT 20
+        WITH target_users AS (
+            SELECT u.id, u.username, u.display_name, u.email, u.gender, u.city, u.age,
+                   u.balance, u.vip_level, u.is_premium, u.premium_expire_date, u.vip_expire_date,
+                   u.created_at, u.avatar_url
+            FROM users u
+            WHERE u.role = 'user'
+              AND COALESCE(u.account_status, 'active') != 'deleted'
+              AND (${whereTimeClause})
+            ORDER BY u.created_at DESC
+            LIMIT 20
+        ),
+        pay_agg AS (
+            SELECT p.user_id::text AS uid,
+                   COUNT(*)::int AS payment_count,
+                   COALESCE(SUM(p.amount), 0)::numeric(12,2) AS paid_total
+            FROM payments p
+            JOIN target_users tu ON tu.id::text = p.user_id::text
+            WHERE COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')
+            GROUP BY p.user_id::text
+        )
+        SELECT tu.*,
+               (tu.id::text = ANY($1::text[])) AS is_online,
+               COALESCE(pa.payment_count, 0)::int AS payment_count,
+               COALESCE(pa.paid_total, 0)::numeric(12,2) AS paid_total
+        FROM target_users tu
+        LEFT JOIN pay_agg pa ON pa.uid = tu.id::text
+        ORDER BY tu.created_at DESC
     `, [activeIds]);
 }
 

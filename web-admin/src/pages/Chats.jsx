@@ -139,6 +139,8 @@ const Chats = () => {
     const [operatorNotes, setOperatorNotes] = useState('');
     const [savingOperatorNotes, setSavingOperatorNotes] = useState(false);
     const [operatorNotesSavedStatus, setOperatorNotesSavedStatus] = useState('');
+    const [coinAdjustInput, setCoinAdjustInput] = useState('10');
+    const [coinAdjustLoading, setCoinAdjustLoading] = useState(false);
     const socketRef = useRef(null);
     const messagesEndRef = useRef(null);
     const typingTimeoutRef = useRef(null);
@@ -1201,6 +1203,38 @@ const Chats = () => {
         ));
     }, [messages, selectedChat, user?.id]);
 
+    const handleAdjustUserCoins = async (delta) => {
+        const userId = selectedChat?.user_id;
+        const amount = parseInt(delta, 10);
+        if (!userId || !amount || coinAdjustLoading) return;
+        setCoinAdjustLoading(true);
+        try {
+            const res = await fetch(`${API_URL}/api/admin/users/${userId}/balance`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({
+                    amount,
+                    reason: amount > 0 ? 'Sohbet ekranından coin eklendi' : 'Sohbet ekranından coin eksiltildi',
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                alert(data?.error || 'Coin güncellenemedi.');
+                return;
+            }
+            const nextBal = data.newBalance;
+            setSelectedChat((prev) => (prev && prev.user_id == userId ? { ...prev, user_balance: nextBal } : prev));
+            setChats((prev) => prev.map((c) => (c.user_id == userId ? { ...c, user_balance: nextBal } : c)));
+        } catch (err) {
+            alert('Coin güncellenirken hata oluştu.');
+        } finally {
+            setCoinAdjustLoading(false);
+        }
+    };
+
     const totalUnreadChats = React.useMemo(
         () => chats.reduce((acc, c) => acc + (Number(c.unread_count) > 0 ? 1 : 0), 0),
         [chats]
@@ -1769,15 +1803,48 @@ const Chats = () => {
                                             </p>
                                         )}
 
-                                        {/* Coin Balance Pill */}
-                                        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-amber-500/10 border border-amber-500/25 rounded-full">
-                                            <span className="text-xs">🪙</span>
-                                            <span className="text-amber-400 font-black text-xs">
-                                                {selectedChat.user_balance !== undefined && selectedChat.user_balance !== null
-                                                    ? Number(selectedChat.user_balance).toLocaleString()
-                                                    : '0'}
-                                            </span>
-                                            <span className="text-amber-500/80 text-[9px] font-bold uppercase">Coin</span>
+                                        {/* Coin Balance Pill + Quick +/- */}
+                                        <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-amber-500/10 border border-amber-500/25 rounded-full">
+                                                <span className="text-xs">🪙</span>
+                                                <span className="text-amber-400 font-black text-xs">
+                                                    {selectedChat.user_balance !== undefined && selectedChat.user_balance !== null
+                                                        ? Number(selectedChat.user_balance).toLocaleString()
+                                                        : '0'}
+                                                </span>
+                                                <span className="text-amber-500/80 text-[9px] font-bold uppercase">Coin</span>
+                                            </div>
+                                            {['admin', 'super_admin'].includes(user?.role) && (
+                                                <div className="inline-flex items-center gap-1 bg-slate-950/70 border border-white/10 rounded-full px-1.5 py-0.5">
+                                                    <button
+                                                        type="button"
+                                                        disabled={coinAdjustLoading}
+                                                        onClick={() => handleAdjustUserCoins(-(Math.abs(parseInt(coinAdjustInput || '10', 10)) || 10))}
+                                                        className="w-5 h-5 rounded-full bg-rose-500/20 hover:bg-rose-500/40 text-rose-300 text-xs font-black flex items-center justify-center transition disabled:opacity-40"
+                                                        title="Coin Eksilt"
+                                                    >
+                                                        −
+                                                    </button>
+                                                    <input
+                                                        type="number"
+                                                        min="1"
+                                                        value={coinAdjustInput}
+                                                        onChange={(e) => setCoinAdjustInput(e.target.value)}
+                                                        placeholder="10"
+                                                        aria-label="Coin miktarı"
+                                                        className="w-12 bg-transparent text-center text-[11px] font-bold text-white outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        disabled={coinAdjustLoading}
+                                                        onClick={() => handleAdjustUserCoins(Math.abs(parseInt(coinAdjustInput || '10', 10)) || 10)}
+                                                        className="w-5 h-5 rounded-full bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-300 text-xs font-black flex items-center justify-center transition disabled:opacity-40"
+                                                        title="Coin Artır"
+                                                    >
+                                                        +
+                                                    </button>
+                                                </div>
+                                            )}
                                         </div>
                                     </div>
                                 </div>

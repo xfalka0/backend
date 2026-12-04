@@ -843,6 +843,8 @@ const initializeDatabase = async () => {
         // Users & Chats table enhancements
         await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS device_id VARCHAR(255)');
         await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS managed_by UUID REFERENCES users(id) ON DELETE SET NULL');
+        await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_messages_count INTEGER DEFAULT 0');
+        await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_hook_sent BOOLEAN DEFAULT FALSE');
         await db.query('ALTER TABLE chats ADD COLUMN IF NOT EXISTS last_message TEXT');
         await db.query("ALTER TABLE chats ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT ''");
         await db.query("ALTER TABLE chats ADD COLUMN IF NOT EXISTS user_notes TEXT DEFAULT ''");

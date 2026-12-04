@@ -366,13 +366,26 @@ const Chats = () => {
                 if (chatListRef.current && chatListRef.current.scrollTop > 0) {
                     pendingChatListScrollRef.current = chatListRef.current.scrollTop;
                 }
-                setChats(prev => prev.map(c => c.id == msg.chat_id ? {
-                    ...c,
-                    last_message: msg.content ?? c.last_message,
-                    last_message_sender_id: msg.sender_id,
-                    last_message_at: msg.created_at || c.last_message_at,
-                    unread_count: 0
-                } : c));
+                setChats(prev => prev.map(c => {
+                    if (c.id != msg.chat_id) return c;
+                    const nextAiCount = msg.sender_source === 'ai'
+                        ? Math.min(5, Number(c.user_ai_messages_count || 0) + 1)
+                        : c.user_ai_messages_count;
+                    return {
+                        ...c,
+                        last_message: msg.content ?? c.last_message,
+                        last_message_sender_id: msg.sender_id,
+                        last_message_at: msg.created_at || c.last_message_at,
+                        user_ai_messages_count: nextAiCount,
+                        unread_count: 0
+                    };
+                }));
+                if (msg.sender_source === 'ai') {
+                    setSelectedChat(prev => (prev && prev.id == msg.chat_id)
+                        ? { ...prev, user_ai_messages_count: Math.min(5, Number(prev.user_ai_messages_count || 0) + 1) }
+                        : prev
+                    );
+                }
                 return;
             }
             fetchChats();
@@ -998,6 +1011,23 @@ const Chats = () => {
                                     {getWaitingTime(chat)}
                                 </span>
                             )}
+                            {!chat.user_has_real_payment && (
+                                Number(chat.user_ai_messages_count || 0) < 5 ? (
+                                    <span
+                                        className="text-[10px] font-bold text-cyan-300 bg-cyan-500/15 px-2 py-0.5 rounded border border-cyan-500/35 mt-1 inline-block truncate"
+                                        title={`Yeni üye — AI otomatik cevaplıyor (${Number(chat.user_ai_messages_count || 0)}/5)`}
+                                    >
+                                        🤖 AI Cevaplıyor ({Number(chat.user_ai_messages_count || 0)}/5)
+                                    </span>
+                                ) : (
+                                    <span
+                                        className="text-[10px] font-bold text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded border border-amber-500/35 mt-1 inline-block truncate"
+                                        title="AI 5/5 mesaj kotasını doldurdu — artık personel yazabilir"
+                                    >
+                                        🤖 AI Bitti (5/5)
+                                    </span>
+                                )
+                            )}
                         </div>
 
                         <div className="flex flex-col items-end gap-2 ml-2">
@@ -1148,8 +1178,23 @@ const Chats = () => {
                             )}
                         </div>
                     )}
-                    <p className={`text-[10px] opacity-50 ${msg.sender_id == selectedChat.operator_id || msg.sender_id == user?.id ? 'text-right' : 'text-left'}`}>
-                        {formatTime(msg.created_at)}
+                    <p className={`text-[10px] opacity-60 flex items-center gap-1.5 ${msg.sender_id == selectedChat.operator_id || msg.sender_id == user?.id ? 'justify-end text-right' : 'justify-start text-left'}`}>
+                        {msg.sender_id == selectedChat.operator_id && msg.sender_source === 'ai' && (
+                            <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-400/30 font-bold text-[9px]">🤖 AI</span>
+                        )}
+                        {msg.sender_id == selectedChat.operator_id && msg.sender_source === 'auto_message' && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/30 font-bold text-[9px]">⚡ Oto</span>
+                        )}
+                        {msg.sender_id == selectedChat.operator_id && msg.sender_source === 'locked_promo' && (
+                            <span className="px-1.5 py-0.5 rounded bg-pink-500/20 text-pink-200 border border-pink-400/30 font-bold text-[9px]">🔒 Promo</span>
+                        )}
+                        {msg.sender_id == selectedChat.operator_id && msg.sender_source === 'numara_hook' && (
+                            <span className="px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-200 border border-violet-400/30 font-bold text-[9px]">📞 Hook</span>
+                        )}
+                        {msg.sender_id == selectedChat.operator_id && msg.sender_source === 'staff' && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 font-bold text-[9px]">👤 Personel</span>
+                        )}
+                        <span>{formatTime(msg.created_at)}</span>
                     </p>
                 </div>
             </div>
@@ -1267,6 +1312,17 @@ const Chats = () => {
                                         <span className="text-amber-400">🪙 {Number(selectedChat.user_balance || 0).toLocaleString()}</span>
                                         {selectedChat.operator_name && (
                                             <span className="text-fuchsia-300/80 truncate">• 🎭 {selectedChat.operator_name}</span>
+                                        )}
+                                        {!selectedChat.user_has_real_payment && (
+                                            Number(selectedChat.user_ai_messages_count || 0) < 5 ? (
+                                                <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/35 text-cyan-300 text-[9px] font-black shrink-0">
+                                                    🤖 AI {Number(selectedChat.user_ai_messages_count || 0)}/5
+                                                </span>
+                                            ) : (
+                                                <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[9px] font-black shrink-0">
+                                                    🤖 AI Bitti (5/5)
+                                                </span>
+                                            )
                                         )}
                                     </div>
                                 </div>
@@ -1651,6 +1707,17 @@ const Chats = () => {
                                         <span className="text-[10px] font-black text-amber-300 bg-amber-500/20 border border-amber-500/40 px-2 py-0.5 rounded-full shrink-0">
                                             💎 VIP Lv.{selectedChat.vip_level}
                                         </span>
+                                    )}
+                                    {!selectedChat.user_has_real_payment && (
+                                        Number(selectedChat.user_ai_messages_count || 0) < 5 ? (
+                                            <span className="text-[10px] font-black text-cyan-300 bg-cyan-500/15 border border-cyan-500/35 px-2 py-0.5 rounded-full shrink-0">
+                                                🤖 AI Cevaplıyor ({Number(selectedChat.user_ai_messages_count || 0)}/5)
+                                            </span>
+                                        ) : (
+                                            <span className="text-[10px] font-black text-amber-300 bg-amber-500/15 border border-amber-500/35 px-2 py-0.5 rounded-full shrink-0">
+                                                🤖 AI Bitti (5/5)
+                                            </span>
+                                        )
                                     )}
                                 </div>
                             </div>

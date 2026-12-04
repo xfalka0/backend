@@ -20,6 +20,13 @@ const ADMIN_CHAT_SELECT = `
         u.premium_expire_date as user_premium_expire_date,
         u.vip_expire_date as user_vip_expire_date,
         u.role as user_role,
+        COALESCE(u.ai_messages_count, 0) as user_ai_messages_count,
+        COALESCE(u.ai_hook_sent, false) as user_ai_hook_sent,
+        EXISTS (
+            SELECT 1 FROM payments p
+            WHERE p.user_id::text = u.id::text
+              AND COALESCE(p.status, 'completed') = 'completed'
+        ) as user_has_real_payment,
         u.vip_level, u.age, u.gender, u.job,
         u.interests as user_interests,
         u.bio as user_bio,

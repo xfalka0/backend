@@ -195,14 +195,20 @@ function pickFallbackResponse(userMessage = '', date = new Date(), chatHistory =
         return COIN_STALL_RESPONSES[Math.floor(Math.random() * COIN_STALL_RESPONSES.length)];
     }
 
-    const turkeyHour = (date.getUTCHours() + 3) % 24;
-    const isNight = turkeyHour >= 23 || turkeyHour < 5;
-    const rawPool = isNight ? [...TIMELESS_FALLBACKS, ...NIGHT_FALLBACKS] : TIMELESS_FALLBACKS;
     const priorOpTexts = new Set(
         Array.isArray(chatHistory)
             ? chatHistory.filter(m => !m?.is_user && m?.content).map(m => String(m.content).toLowerCase().trim())
             : []
     );
+    if (testUserRegex(rawMsg, HOW_ARE_YOU_REGEX)) {
+        const freshHow = HOW_ARE_YOU_RESPONSES.filter(item => !priorOpTexts.has(item.toLowerCase().trim()));
+        const howPool = freshHow.length > 0 ? freshHow : HOW_ARE_YOU_RESPONSES;
+        return howPool[Math.floor(Math.random() * howPool.length)];
+    }
+
+    const turkeyHour = (date.getUTCHours() + 3) % 24;
+    const isNight = turkeyHour >= 23 || turkeyHour < 5;
+    const rawPool = isNight ? [...TIMELESS_FALLBACKS, ...NIGHT_FALLBACKS] : TIMELESS_FALLBACKS;
     const freshPool = rawPool.filter(item => !priorOpTexts.has(item.toLowerCase().trim()));
     const pool = freshPool.length > 0 ? freshPool : rawPool;
 
@@ -796,11 +802,17 @@ ${pendingFreePhoto ? '- Şimdi sistem ÜCRETSİZ fotoğraf atacak; yolladığın
             }
         }
 
-        if (hasDuplicateAiReply(targetUser?.id, finalReply, userBlockedSet)) {
+        const userAskedHowAreYou = testUserRegex(normalizedUserMsg, HOW_ARE_YOU_REGEX);
+        if (hasDuplicateAiReply(targetUser?.id, finalReply, userBlockedSet, { checkGlobal: false })) {
             if (isPureGreeting) {
-                const unusedGreetings = VARIED_GREETING_POOL.filter(g => !hasDuplicateAiReply(targetUser?.id, g, userBlockedSet));
+                const unusedGreetings = VARIED_GREETING_POOL.filter(g => !hasDuplicateAiReply(targetUser?.id, g, userBlockedSet, { checkGlobal: false }));
                 if (unusedGreetings.length > 0) {
                     finalReply = unusedGreetings[Math.floor(Math.random() * unusedGreetings.length)];
+                }
+            } else if (userAskedHowAreYou) {
+                const unusedHow = HOW_ARE_YOU_RESPONSES.filter(g => !hasDuplicateAiReply(targetUser?.id, g, userBlockedSet, { checkGlobal: false }));
+                if (unusedHow.length > 0) {
+                    finalReply = unusedHow[Math.floor(Math.random() * unusedHow.length)];
                 }
             } else {
                 const bannedListText = Array.from(new Set([...userBlockedList, finalReply])).slice(-8).map(r => `"${r}"`).join(', ');
@@ -808,7 +820,7 @@ ${pendingFreePhoto ? '- Şimdi sistem ÜCRETSİZ fotoğraf atacak; yolladığın
                 const retryRes = await generateTextWithAi({
                     systemInstruction: retryPrompt,
                     contents,
-                    temperature: 0.95,
+                    temperature: 0.75,
                     maxOutputTokens: 100,
                     timeoutMs: 6000
                 });
@@ -822,13 +834,14 @@ ${pendingFreePhoto ? '- Şimdi sistem ÜCRETSİZ fotoğraf atacak; yolladığın
         if (userBlockedSet.has(cleanAiResponse(finalReply) || finalReply)) {
             const safetyPool = (hasPhoneSignal || userHasOffAppIntent)
                 ? [...OFF_APP_STALL_RESPONSES, ...PHONE_NUMBER_STALL_RESPONSES]
-                : isPureGreeting
-                    ? VARIED_GREETING_POOL
-                    : [
-                        'sen neler yapıyosun şu an keyfin yerinde mi',
-                        'şu an müsait misin biraz sohbet edelim mi',
-                        ...TIMELESS_FALLBACKS
-                    ];
+                : userAskedHowAreYou
+                    ? HOW_ARE_YOU_RESPONSES
+                    : isPureGreeting
+                        ? VARIED_GREETING_POOL
+                        : [
+                            'şu an müsait misin biraz sohbet edelim mi',
+                            ...TIMELESS_FALLBACKS
+                        ];
             const unusedSafe = safetyPool.find(item => !userBlockedSet.has(cleanAiResponse(item) || item));
             if (unusedSafe) {
                 finalReply = unusedSafe;
@@ -1348,6 +1361,15 @@ function startAiHookSweeper(io) {
     }, 30000);
     if (typeof recoveryTimer.unref === 'function') recoveryTimer.unref();
 }
+
+const HOW_ARE_YOU_REGEX = /(?:^|\s)(?:nas[ıi]ls[ıi]n\w*|nasilsin\w*|naber|ne\s*haber|keyfin\s*nas[ıi]l|iyi\s*misin\w*)(?:\s|$|[?!.,])/i;
+const HOW_ARE_YOU_RESPONSES = [
+    'iyiyim tatlım sen nasılsın neler yapıyosun',
+    'çok iyiyim ya seni görünce daha iyi oldum sen nasılsın',
+    'iyiyim yakışıklı senin keyfin nasıl bakalım',
+    'süperim ya senden ne haber neler yapıyosun',
+    'iyiyim canım biraz sıkılıyordum sen geldin iyi oldu sen nasılsın'
+];
 
 const VARIED_GREETING_POOL = [
     'selamm naber nasıl gidiyo',

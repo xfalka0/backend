@@ -251,11 +251,11 @@ function cleanAiResponse(text) {
     cleaned = cleaned.replace(/[.,\/#!$%\^&\*;:{}=\-_~()?!"“”«»—–…\[\]+<>]/g, ' ');
     // Saçma dolgu gülüş/nida ifadelerini (hshshs, sjsjs, hıı, ha haa), "ok" ve bozuk "nası/nasıllsın" yazımını temizle
     cleaned = cleaned
-        .replace(/\bha+(?:\s+ha+)+\b/giu, ' ')
-        .replace(/\b(?:h[sh]+s+\w*|s[js]+j+\w*|a[js]+j+\w*|hı{2,}|ha{2,})\b/giu, ' ')
-        .replace(/\bok\b/giu, 'tamam')
-        .replace(/\bnas[ıi]l{2,}/giu, 'nasıl')
-        .replace(/\bnas[ıi](?!\s+yani)\b/giu, 'nasıl');
+        .replace(/(^|\s)ha+(?:\s+ha+)+(?=\s|$)/giu, '$1')
+        .replace(/(^|\s)(?:h[sh]+s+\p{L}*|s[js]+j+\p{L}*|a[js]+j+\p{L}*|hı{2,}|ha{2,})(?=\s|$)/giu, '$1')
+        .replace(/(^|\s)ok(?=\s|$)/giu, '$1tamam')
+        .replace(/(^|\s)nas[ıi]l{2,}(?=s[ıi]n|\s|$)/giu, '$1nasıl')
+        .replace(/(^|\s)nas[ıi](?=\s|$)(?!\s+yani(?:\s|$))/giu, '$1nasıl');
     // Aşırı uzatılmış harf tekrarlarını en fazla 2 harfe indir (hıııı -> hıı, kaaan -> kaan)
     cleaned = cleaned.replace(/(\p{L})\1{2,}/gu, '$1$1');
     // Yan yana oluşan fazla boşlukları teke indir

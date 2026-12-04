@@ -249,9 +249,12 @@ function cleanAiResponse(text) {
     // ASCII kalp/ifadeleri (<3 vb.), İngilizce aww dolgusunu ve diğer tüm noktalama işaretlerini temizle
     cleaned = cleaned.replace(/<3+|[:;]-?[)dp(]/gi, ' ').replace(/\baww+\b/gi, ' ');
     cleaned = cleaned.replace(/[.,\/#!$%\^&\*;:{}=\-_~()?!"“”«»—–…\[\]+<>]/g, ' ');
-    // Saçma dolgu gülüş/nida ifadelerini (hshshs, sjsjs, hıı, haa) ve bozuk "nası" kısaltmasını temizle
-    cleaned = cleaned.replace(/\b(?:h[sh]+s+\w*|s[js]+j+\w*|a[js]+j+\w*|hı{2,}|ha{2,})\b/giu, ' ');
-    cleaned = cleaned.replace(/\bnas[ıi](?!\s+yani)\b/giu, 'nasıl');
+    // Saçma dolgu gülüş/nida ifadelerini (hshshs, sjsjs, hıı, ha haa) ve bozuk "nası/nasıll" kısaltmasını temizle
+    cleaned = cleaned
+        .replace(/\bha+(?:\s+ha+)+\b/giu, ' ')
+        .replace(/\b(?:h[sh]+s+\w*|s[js]+j+\w*|a[js]+j+\w*|hı{2,}|ha{2,})\b/giu, ' ')
+        .replace(/\bnas[ıi]l+\b/giu, 'nasıl')
+        .replace(/\bnas[ıi](?!\s+yani)\b/giu, 'nasıl');
     // Aşırı uzatılmış harf tekrarlarını en fazla 3 harfe indir (hııııı -> hııı)
     cleaned = cleaned.replace(/(\p{L})\1{3,}/gu, '$1$1$1');
     // Yan yana oluşan fazla boşlukları teke indir

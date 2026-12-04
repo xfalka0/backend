@@ -4,6 +4,104 @@ const db = require('../db');
 const { authenticateToken, authorizeRole } = require('../middleware/auth');
 const { sanitizeUser } = require('../utils/helpers');
 const { getRtcProvider } = require('../utils/rtcProvider');
+const { listTopBuyers, nudgeBuyer } = require('../services/topBuyersNudgeService');
+
+const ADMIN_CHAT_SELECT = `
+    SELECT c.*, 
+        COALESCE(c.user_notes, c.notes, '') as user_notes,
+        COALESCE(c.notes, c.user_notes, '') as notes,
+        COALESCE(c.operator_notes, op.admin_notes, '') as operator_notes,
+        COALESCE(u.display_name, u.username, 'Bilinmeyen Kullanıcı') as user_name,
+        u.email as user_email,
+        u.avatar_url as user_avatar,
+        u.balance as user_balance,
+        u.vip_level, u.age, u.gender, u.job,
+        u.interests as user_interests,
+        u.bio as user_bio,
+        u.city as user_city,
+        COALESCE(op.display_name, op.username, 'Bilinmeyen Operatör') as operator_name,
+        op.avatar_url as operator_avatar,
+        op.city as operator_city,
+        op.age as operator_age,
+        op.gender as operator_gender,
+        op.job as operator_job,
+        op.bio as operator_bio,
+        op.interests as operator_interests,
+        op.managed_by as managed_by_id,
+        (SELECT content FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message,
+        (SELECT content_type FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message_type,
+        (SELECT sender_id FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message_sender_id,
+        (SELECT created_at FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message_time,
+        (SELECT COUNT(*)::int FROM messages WHERE chat_id = c.id AND sender_id = c.user_id AND is_read = false) as unread_count
+    FROM chats c
+    LEFT JOIN users u ON c.user_id = u.id
+    LEFT JOIN users op ON c.operator_id = op.id
+`;
+
+function sanitizeAdminChatRow(row, req) {
+    const userPart = sanitizeUser({ avatar_url: row.user_avatar }, req);
+    const opPart = sanitizeUser({ avatar_url: row.operator_avatar }, req);
+    return {
+        ...row,
+        user_avatar: userPart?.avatar_url || row.user_avatar,
+        operator_avatar: opPart?.avatar_url || row.operator_avatar,
+    };
+}
+
+// TOP BUYERS LIST (Admin, Super Admin & Moderator only)
+router.get('/top-buyers', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
+    try {
+        const data = await listTopBuyers({
+            filter: req.query.filter || 'all',
+            search: req.query.search || '',
+            limit: req.query.limit || 50,
+            offset: req.query.offset || 0,
+            includeOperators: req.query.includeOperators !== '0',
+        }, req);
+        res.json(data);
+    } catch (err) {
+        console.error('GET /api/chats/top-buyers ERROR:', err.message);
+        res.status(err.status || 500).json({ error: err.message });
+    }
+});
+
+// NUDGE TOP BUYER (Admin, Super Admin & Moderator only)
+router.post('/top-buyers/:userId/nudge', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
+    try {
+        const result = await nudgeBuyer({
+            userId: req.params.userId,
+            operatorId: req.body.operatorId,
+            message: req.body.message,
+            bonusCoins: req.body.bonusCoins,
+            pushTitle: req.body.pushTitle,
+            sendMessage: req.body.sendMessage !== false,
+            sendPush: req.body.sendPush !== false,
+            adminId: req.user.id,
+            io: req.app.get('io'),
+            req,
+        });
+        res.json(result);
+    } catch (err) {
+        console.error('POST /api/chats/top-buyers/:userId/nudge ERROR:', err.message);
+        res.status(err.status || 500).json({ error: err.message });
+    }
+});
+
+// GET SINGLE CHAT (Admin)
+router.get('/admin/by-id/:chatId', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
+    try {
+        const result = await db.query(
+            `${ADMIN_CHAT_SELECT} WHERE c.id::text = $1::text LIMIT 1`,
+            [String(req.params.chatId)]
+        );
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Sohbet bulunamadı.' });
+        }
+        res.json(sanitizeAdminChatRow(result.rows[0], req));
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
 
 // GET ALL CHATS (Admin)
 router.get('/admin', authenticateToken, authorizeRole('admin', 'super_admin', 'operator', 'moderator', 'staff'), async (req, res) => {
@@ -11,37 +109,7 @@ router.get('/admin', authenticateToken, authorizeRole('admin', 'super_admin', 'o
     const offset = parseInt(req.query.offset) || 0;
 
     try {
-        let query = `
-            SELECT c.*, 
-                COALESCE(c.user_notes, c.notes, '') as user_notes,
-                COALESCE(c.notes, c.user_notes, '') as notes,
-                COALESCE(c.operator_notes, op.admin_notes, '') as operator_notes,
-                COALESCE(u.display_name, u.username, 'Bilinmeyen Kullanıcı') as user_name,
-                u.email as user_email,
-                u.avatar_url as user_avatar,
-                u.balance as user_balance,
-                u.vip_level, u.age, u.gender, u.job,
-                u.interests as user_interests,
-                u.bio as user_bio,
-                u.city as user_city,
-                COALESCE(op.display_name, op.username, 'Bilinmeyen Operatör') as operator_name,
-                op.avatar_url as operator_avatar,
-                op.city as operator_city,
-                op.age as operator_age,
-                op.gender as operator_gender,
-                op.job as operator_job,
-                op.bio as operator_bio,
-                op.interests as operator_interests,
-                op.managed_by as managed_by_id,
-                (SELECT content FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message,
-                (SELECT content_type FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message_type,
-                (SELECT sender_id FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message_sender_id,
-                (SELECT created_at FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message_time,
-                (SELECT COUNT(*)::int FROM messages WHERE chat_id = c.id AND sender_id = c.user_id AND is_read = false) as unread_count
-            FROM chats c
-            LEFT JOIN users u ON c.user_id = u.id
-            LEFT JOIN users op ON c.operator_id = op.id
-        `;
+        let query = ADMIN_CHAT_SELECT;
         const params = [];
         // All staff, operators, moderators and admins see all chats that have messages
         query += ` WHERE EXISTS (SELECT 1 FROM messages m WHERE m.chat_id = c.id) `;
@@ -49,12 +117,7 @@ router.get('/admin', authenticateToken, authorizeRole('admin', 'super_admin', 'o
         params.push(limit, offset);
 
         const result = await db.query(query, params);
-        const sanitizedRows = result.rows.map(row => {
-            const userPart = sanitizeUser({ avatar_url: row.user_avatar }, req);
-            const opPart = sanitizeUser({ avatar_url: row.operator_avatar }, req);
-            return { ...row, user_avatar: userPart?.avatar_url || row.user_avatar, operator_avatar: opPart?.avatar_url || row.operator_avatar };
-        });
-        res.json(sanitizedRows);
+        res.json(result.rows.map((row) => sanitizeAdminChatRow(row, req)));
     } catch (err) {
         res.status(500).json({ error: err.message });
     }

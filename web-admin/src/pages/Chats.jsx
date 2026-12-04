@@ -4,6 +4,7 @@ import io from 'socket.io-client';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { isPhoneDevice, useIsPhone } from '../utils/mobile';
+import TopBuyersPanel from '../components/TopBuyersPanel';
 
 const API_URL = '';
 const SOCKET_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
@@ -113,6 +114,8 @@ const getSmartHints = (chat) => {
 const Chats = () => {
     const { token, user, logout } = useAuth();
     const isPhone = useIsPhone();
+    const canSeeTopBuyers = ['admin', 'super_admin', 'moderator'].includes(user?.role);
+    const [sidebarTab, setSidebarTab] = useState('chats');
     const [chats, setChats] = useState([]);
     const [selectedChat, setSelectedChat] = useState(null);
     const [showMobileDetails, setShowMobileDetails] = useState(false);
@@ -587,6 +590,29 @@ const Chats = () => {
             }
         } catch (err) {
             console.error('Error fetching messages:', err);
+        }
+    };
+
+    const handleOpenChatById = async (chatId) => {
+        if (!chatId) return;
+        const existing = chatsRef.current.find((c) => String(c.id) === String(chatId));
+        if (existing) {
+            fetchMessages(existing);
+            return;
+        }
+        try {
+            const res = await axios.get(`${API_URL}/api/chats/admin/by-id/${chatId}`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            if (res.data) {
+                setChats((prev) => {
+                    if (prev.some((c) => String(c.id) === String(res.data.id))) return prev;
+                    return [res.data, ...prev];
+                });
+                fetchMessages(res.data);
+            }
+        } catch (err) {
+            console.error('Error opening chat by ID:', err);
         }
     };
 
@@ -1123,10 +1149,38 @@ const Chats = () => {
     return (
         <div className={`${isPhone ? 'fixed inset-0 z-20 flex flex-col h-[100dvh]' : 'flex flex-col md:flex-row h-[100dvh] md:h-screen'} w-full bg-slate-950/50 overflow-hidden`}>
             <div className={`${isPhone ? (selectedChat ? 'hidden' : 'flex w-full') : `${selectedChat ? 'hidden md:flex' : 'flex'} w-full md:w-96`} h-full border-r border-white/5 flex-col bg-slate-900/50`}>
-                <div className="px-5 py-5 md:p-7 border-b border-white/10 md:border-white/5 bg-slate-950/80 md:bg-transparent backdrop-blur-xl flex items-center justify-between gap-3 shrink-0">
-                    <div className="flex items-center gap-3 min-w-0">
-                        <h2 className="text-3xl md:text-2xl font-black tracking-tight text-white">Sohbetler</h2>
-                        {totalUnreadChats > 0 && (
+                <div className="px-4 py-4 md:px-5 md:py-5 border-b border-white/10 md:border-white/5 bg-slate-950/80 md:bg-transparent backdrop-blur-xl flex items-center justify-between gap-2 shrink-0">
+                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                        <button
+                            type="button"
+                            onClick={() => setSidebarTab('chats')}
+                            className={`text-left transition cursor-pointer ${
+                                canSeeTopBuyers
+                                    ? `px-3 py-1.5 rounded-xl border text-base md:text-lg font-black tracking-tight ${
+                                        sidebarTab === 'chats'
+                                            ? 'bg-white/10 border-white/20 text-white shadow'
+                                            : 'bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-white/5'
+                                    }`
+                                    : 'text-3xl md:text-2xl font-black tracking-tight text-white border-0 bg-transparent p-0'
+                            }`}
+                        >
+                            Sohbetler
+                        </button>
+                        {canSeeTopBuyers && (
+                            <button
+                                type="button"
+                                onClick={() => setSidebarTab('top_buyers')}
+                                className={`px-3 py-1.5 rounded-xl border text-xs font-black tracking-tight flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
+                                    sidebarTab === 'top_buyers'
+                                        ? 'bg-gradient-to-r from-amber-500/25 to-orange-500/20 border-amber-400/50 text-amber-300 shadow-lg shadow-amber-500/10'
+                                        : 'bg-white/5 border-white/10 text-slate-300 hover:text-amber-300 hover:border-amber-500/30'
+                                }`}
+                            >
+                                <span>👑</span>
+                                <span>En Çok Alım Yapanlar</span>
+                            </button>
+                        )}
+                        {totalUnreadChats > 0 && sidebarTab === 'chats' && (
                             <span className={`${isPhone ? 'inline-flex' : 'md:hidden'} bg-fuchsia-600/25 border border-fuchsia-500/40 text-fuchsia-300 text-xs font-black px-2.5 py-1 rounded-full shrink-0`}>
                                 {totalUnreadChats} yeni
                             </span>
@@ -1135,24 +1189,32 @@ const Chats = () => {
                     <button
                         type="button"
                         onClick={logout}
-                        className={`${isPhone ? 'inline-flex' : 'md:hidden'} px-3 py-2 rounded-xl bg-white/5 hover:bg-rose-500/15 border border-white/10 text-slate-300 hover:text-rose-300 text-xs font-bold transition`}
+                        className={`${isPhone ? 'inline-flex' : 'md:hidden'} px-3 py-2 rounded-xl bg-white/5 hover:bg-rose-500/15 border border-white/10 text-slate-300 hover:text-rose-300 text-xs font-bold transition shrink-0`}
                     >
                         Çıkış
                     </button>
                 </div>
-                <div
-                    ref={chatListRef}
-                    onScroll={handleChatListScroll}
-                    className="flex-1 overflow-y-auto pb-4 md:pb-0"
-                    style={{ overflowAnchor: 'none' }}
-                >
-                    {memoizedChatList}
-                    {loadingMoreChats && (
-                        <div className="p-4 text-center text-xs font-bold text-slate-500 animate-pulse uppercase tracking-widest">
-                            Daha fazla sohbet yükleniyor...
-                        </div>
-                    )}
-                </div>
+                {canSeeTopBuyers && sidebarTab === 'top_buyers' ? (
+                    <TopBuyersPanel
+                        token={token}
+                        isActive={sidebarTab === 'top_buyers'}
+                        onOpenChat={handleOpenChatById}
+                    />
+                ) : (
+                    <div
+                        ref={chatListRef}
+                        onScroll={handleChatListScroll}
+                        className="flex-1 overflow-y-auto pb-4 md:pb-0"
+                        style={{ overflowAnchor: 'none' }}
+                    >
+                        {memoizedChatList}
+                        {loadingMoreChats && (
+                            <div className="p-4 text-center text-xs font-bold text-slate-500 animate-pulse uppercase tracking-widest">
+                                Daha fazla sohbet yükleniyor...
+                            </div>
+                        )}
+                    </div>
+                )}
             </div>
 
             <div className={`${isPhone ? (selectedChat && !showMobileDetails ? 'flex' : 'hidden') : (selectedChat && !showMobileDetails ? 'flex' : 'hidden md:flex')} flex-1 min-w-0 w-full h-full flex-col bg-slate-950/20`}>

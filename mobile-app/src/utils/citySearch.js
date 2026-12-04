@@ -35,3 +35,4 @@ export function findCanonicalCity(cities = [], query = '') {
     if (!q) return null;
     return cities.find((c) => normalizeTurkishSearch(c) === q) || null;
 }
+

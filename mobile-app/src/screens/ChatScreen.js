@@ -2611,6 +2611,107 @@ export default function ChatScreen({ route, navigation }) {
 
         let content = <Text style={[styles.messageText, { color: theme.colors.text }]}>{item.content}</Text>;
 
+        const renderLockedOverlay = (cost, isVideo = false) => (
+            <LinearGradient
+                pointerEvents="none"
+                colors={['rgba(12, 8, 24, 0.18)', 'rgba(15, 10, 28, 0.42)', 'rgba(14, 6, 26, 0.88)']}
+                locations={[0, 0.55, 1]}
+                style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    justifyContent: 'space-between',
+                    padding: 10,
+                    borderRadius: 18,
+                }}
+            >
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <View
+                        style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            backgroundColor: 'rgba(15, 10, 28, 0.72)',
+                            borderWidth: 1,
+                            borderColor: 'rgba(244, 114, 182, 0.45)',
+                            paddingHorizontal: 8,
+                            paddingVertical: 4,
+                            borderRadius: 999,
+                            gap: 4,
+                        }}
+                    >
+                        <Ionicons name={isVideo ? 'videocam' : 'flame'} size={11} color="#f472b6" />
+                        <Text style={{ color: '#fce7f3', fontSize: 9.5, fontWeight: '800', letterSpacing: 0.4 }}>
+                            {isVideo ? 'ÖZEL VİDEO' : 'ÖZEL FOTOĞRAF'}
+                        </Text>
+                    </View>
+                </View>
+
+                <View style={{ alignItems: 'center', justifyContent: 'center' }}>
+                    <View
+                        style={{
+                            width: 54,
+                            height: 54,
+                            borderRadius: 27,
+                            backgroundColor: 'rgba(15, 10, 28, 0.58)',
+                            borderWidth: 1.5,
+                            borderColor: 'rgba(244, 114, 182, 0.65)',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            shadowColor: '#ec4899',
+                            shadowOffset: { width: 0, height: 0 },
+                            shadowOpacity: 0.55,
+                            shadowRadius: 12,
+                            elevation: 6,
+                        }}
+                    >
+                        <Ionicons name="lock-closed" size={22} color="#f9a8d4" />
+                    </View>
+                </View>
+
+                <LinearGradient
+                    colors={['#ec4899', '#8b5cf6']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        paddingHorizontal: 12,
+                        paddingVertical: 9,
+                        borderRadius: 13,
+                        shadowColor: '#ec4899',
+                        shadowOffset: { width: 0, height: 4 },
+                        shadowOpacity: 0.4,
+                        shadowRadius: 8,
+                        elevation: 5,
+                    }}
+                >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                        <Ionicons name="eye" size={14} color="#fff" />
+                        <Text style={{ color: '#fff', fontWeight: '900', fontSize: 12, letterSpacing: 0.2 }}>
+                            {isVideo ? 'Videoyu Aç' : 'Fotoğrafı Aç'}
+                        </Text>
+                    </View>
+                    <View
+                        style={{
+                            backgroundColor: 'rgba(15, 10, 28, 0.35)',
+                            paddingHorizontal: 8,
+                            paddingVertical: 3,
+                            borderRadius: 999,
+                            borderWidth: 1,
+                            borderColor: 'rgba(255,255,255,0.25)',
+                        }}
+                    >
+                        <Text style={{ color: '#fef08a', fontWeight: '900', fontSize: 11 }}>
+                            {cost || 200} Coin
+                        </Text>
+                    </View>
+                </LinearGradient>
+            </LinearGradient>
+        );
+
         if (item.content_type === 'image' || item.type === 'image' || item.content_type === 'locked_image' || item.type === 'locked_image') {
             const isLocked = (item.content_type === 'locked_image' || item.type === 'locked_image') && !item.is_unlocked && !isUser;
             content = (
@@ -2624,12 +2725,23 @@ export default function ChatScreen({ route, navigation }) {
                         }
                     }}
                 >
-                    <View style={{ position: 'relative' }}>
+                    <View
+                        style={{
+                            position: 'relative',
+                            width: isLocked ? 232 : 220,
+                            height: isLocked ? 256 : 220,
+                            borderRadius: 18,
+                            overflow: 'hidden',
+                            backgroundColor: '#0f172a',
+                            borderWidth: isLocked ? 1.5 : 0,
+                            borderColor: isLocked ? 'rgba(236, 72, 153, 0.55)' : 'transparent',
+                        }}
+                    >
                         <Image
                             source={{ uri: resolveImageUrl(item.content) }}
-                            style={{ width: 220, height: 220, borderRadius: 16, backgroundColor: '#0f172a', opacity: isLocked ? 0.12 : 1 }}
+                            style={{ width: '100%', height: '100%', opacity: isLocked ? 0.92 : 1 }}
                             resizeMode="cover"
-                            blurRadius={isLocked ? 95 : 0}
+                            blurRadius={isLocked ? (Platform.OS === 'android' ? 18 : 26) : 0}
                         />
                         {isUser && (item.content_type === 'locked_image' || item.type === 'locked_image') && (
                             <View style={{ position: 'absolute', top: 8, right: 8, backgroundColor: item.is_unlocked ? 'rgba(5, 150, 105, 0.92)' : 'rgba(225, 29, 72, 0.92)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12, flexDirection: 'row', alignItems: 'center', zIndex: 10 }}>
@@ -2637,25 +2749,7 @@ export default function ChatScreen({ route, navigation }) {
                                 <Text style={{ color: '#fff', fontSize: 10, fontWeight: 'bold' }}>{item.is_unlocked ? 'Açıldı' : 'Açılmadı'}</Text>
                             </View>
                         )}
-                        {isLocked && (
-                            <View 
-                                pointerEvents="none"
-                                style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(15, 23, 42, 0.88)', borderRadius: 16 }}
-                            >
-                                <LinearGradient
-                                    colors={['rgba(236, 72, 153, 0.9)', 'rgba(139, 92, 246, 0.95)']}
-                                    start={{ x: 0, y: 0 }}
-                                    end={{ x: 1, y: 1 }}
-                                    style={{ paddingHorizontal: 14, paddingVertical: 12, borderRadius: 20, alignItems: 'center', shadowColor: '#ec4899', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.35, shadowRadius: 10, elevation: 6, width: '85%' }}
-                                >
-                                    <Ionicons name="lock-closed" size={24} color="#fff" style={{ marginBottom: 6 }} />
-                                    <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 11, textAlign: 'center', lineHeight: 15 }}>
-                                        Fotoğrafı görmek için{"\n"}
-                                        <Text style={{ fontWeight: '900', fontSize: 13, color: '#fff' }}>{item.unlock_cost || 200} Coin</Text> ile açın
-                                    </Text>
-                                </LinearGradient>
-                            </View>
-                        )}
+                        {isLocked && renderLockedOverlay(item.unlock_cost || 200, false)}
                     </View>
                 </TouchableOpacity>
             );
@@ -2668,25 +2762,21 @@ export default function ChatScreen({ route, navigation }) {
                             activeOpacity={0.9} 
                             onPress={() => stableConfirmUnlock(item)}
                         >
-                            <View style={{ width: 220, height: 220, borderRadius: 16, backgroundColor: '#0f172a', justifyContent: 'center', alignItems: 'center' }}>
-                                <Ionicons name="videocam" size={48} color="rgba(255,255,255,0.1)" />
-                                <View 
-                                    pointerEvents="none"
-                                    style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(15, 23, 42, 0.88)', borderRadius: 16 }}
-                                >
-                                    <LinearGradient
-                                        colors={['rgba(236, 72, 153, 0.9)', 'rgba(139, 92, 246, 0.95)']}
-                                        start={{ x: 0, y: 0 }}
-                                        end={{ x: 1, y: 1 }}
-                                        style={{ paddingHorizontal: 14, paddingVertical: 12, borderRadius: 20, alignItems: 'center', shadowColor: '#ec4899', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.35, shadowRadius: 10, elevation: 6, width: '85%' }}
-                                    >
-                                        <Ionicons name="lock-closed" size={24} color="#fff" style={{ marginBottom: 6 }} />
-                                        <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 11, textAlign: 'center', lineHeight: 15 }}>
-                                            Videoyu görmek için{"\n"}
-                                            <Text style={{ fontWeight: '900', fontSize: 13, color: '#fff' }}>{item.unlock_cost || 200} Coin</Text> ile açın
-                                        </Text>
-                                    </LinearGradient>
-                                </View>
+                            <View
+                                style={{
+                                    width: 232,
+                                    height: 256,
+                                    borderRadius: 18,
+                                    overflow: 'hidden',
+                                    backgroundColor: '#130b24',
+                                    justifyContent: 'center',
+                                    alignItems: 'center',
+                                    borderWidth: 1.5,
+                                    borderColor: 'rgba(236, 72, 153, 0.55)',
+                                }}
+                            >
+                                <Ionicons name="videocam" size={64} color="rgba(244, 114, 182, 0.16)" />
+                                {renderLockedOverlay(item.unlock_cost || 200, true)}
                             </View>
                         </TouchableOpacity>
                     ) : (

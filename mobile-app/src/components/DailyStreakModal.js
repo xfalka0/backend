@@ -9,7 +9,7 @@ import {
     StyleSheet,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, FontAwesome5 } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
@@ -222,11 +222,11 @@ export default function DailyStreakModal({ visible, onClose, initialStatus = nul
                                                 )}
                                                 <Text style={styles.dayLabel}>{item.label}</Text>
                                                 <View style={styles.coinRow}>
-                                                    <Ionicons
-                                                        name={isClaimed ? 'checkmark-circle' : 'logo-bitcoin'}
-                                                        size={18}
-                                                        color={isClaimed ? '#34d399' : '#fbbf24'}
-                                                    />
+                                                    {isClaimed ? (
+                                                        <Ionicons name="checkmark-circle" size={18} color="#34d399" />
+                                                    ) : (
+                                                        <FontAwesome5 name="coins" size={15} color="#fbbf24" />
+                                                    )}
                                                     <Text
                                                         style={[
                                                             styles.coinValue,
@@ -264,16 +264,17 @@ export default function DailyStreakModal({ visible, onClose, initialStatus = nul
                                             <View style={styles.giftBadge}>
                                                 <Ionicons name="gift" size={20} color="#fde047" />
                                             </View>
-                                            <View>
+                                            <View style={{ flex: 1, minWidth: 0 }}>
                                                 <Text style={styles.grandTitle}>7. Gün Büyük Ödül</Text>
-                                                <Text style={styles.grandSub}>
+                                                <Text style={styles.grandSub} numberOfLines={1}>
                                                     {grandDay.status === 'claimed'
-                                                        ? 'Bu haftanın büyük ödülü alındı!'
-                                                        : 'Seriyi bozma, büyük bonusu kap'}
+                                                        ? 'Haftalık büyük ödül alındı!'
+                                                        : 'Seriyi bozma, bonusu kap'}
                                                 </Text>
                                             </View>
                                         </View>
                                         <View style={styles.grandCoinBadge}>
+                                            <FontAwesome5 name="coins" size={11} color="#fde047" />
                                             <Text style={styles.grandCoinText}>+{grandDay.coins} Coin</Text>
                                         </View>
                                     </LinearGradient>
@@ -574,6 +575,8 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         gap: 10,
         flex: 1,
+        minWidth: 0,
+        paddingRight: 8,
     },
     giftBadge: {
         width: 38,
@@ -594,16 +597,20 @@ const styles = StyleSheet.create({
         marginTop: 1,
     },
     grandCoinBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        flexShrink: 0,
         backgroundColor: 'rgba(245, 158, 11, 0.25)',
         borderWidth: 1,
         borderColor: 'rgba(251, 191, 36, 0.45)',
         paddingHorizontal: 10,
-        paddingVertical: 5,
+        paddingVertical: 6,
         borderRadius: 999,
     },
     grandCoinText: {
         color: '#fde047',
-        fontSize: 12,
+        fontSize: 11.5,
         fontWeight: '900',
     },
     successBanner: {

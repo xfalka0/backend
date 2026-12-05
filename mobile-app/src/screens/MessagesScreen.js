@@ -312,20 +312,25 @@ export default function MessagesScreen({ navigation, route }) {
                 }
             }
 
-            // If it's a URL (Image or Audio)
-            if (msg.startsWith('http')) {
-                if (msg.includes('image') || msg.includes('cloudinary') || msg.match(/\.(jpg|jpeg|png|webp|gif)/i)) {
-                    return '📷 Fotoğraf';
-                }
-                if (msg.includes('audio') || msg.match(/\.(m4a|mp3|wav|ogg)/i)) {
-                    return '🎤 Ses Mesajı';
-                }
-            }
-            
-            // Check by type if available (some backends send type)
+            if (type === 'locked_video') return '🔒 Kilitli Video';
+            if (type === 'video') return '🎥 Video';
+            if (type === 'locked_image') return '🔒 Kilitli Fotoğraf';
             if (type === 'image') return '📷 Fotoğraf';
             if (type === 'audio') return '🎤 Ses Mesajı';
             if (type === 'gift') return '🎁 Hediye';
+
+            // If it's a URL (Video, Audio, or Image)
+            if (msg.startsWith('http')) {
+                if (msg.includes('/video/') || msg.match(/\.(mp4|mov|webm|m4v|avi)(\?.*)?$/i)) {
+                    return '🎥 Video';
+                }
+                if (msg.includes('/audio/') || msg.includes('audio') || msg.match(/\.(m4a|mp3|wav|ogg)(\?.*)?$/i)) {
+                    return '🎤 Ses Mesajı';
+                }
+                if (msg.includes('/image/') || msg.includes('cloudinary') || msg.match(/\.(jpg|jpeg|png|webp|gif)(\?.*)?$/i)) {
+                    return '📷 Fotoğraf';
+                }
+            }
             
             return msg;
         };

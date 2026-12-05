@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, Image, Animated, StyleSheet } from 'react
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import { API_URL } from '../config';
 import { useAppStore } from '../store/useAppStore';
@@ -28,7 +29,7 @@ export default function PendingChatBanner({ activeUser, currentRouteName }) {
     const fetchPendingReply = useCallback(async () => {
         if (!isEligibleUser) return;
         try {
-            const token = useAppStore.getState().token;
+            const token = await AsyncStorage.getItem('token');
             if (!token) return;
             const res = await axios.get(`${API_URL}/chats/pending-reply`, {
                 headers: { Authorization: `Bearer ${token}` },

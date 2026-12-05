@@ -103,7 +103,7 @@ function MainTabs({ route }) {
         let cancelled = false;
         const timer = setTimeout(async () => {
             try {
-                const token = useAppStore.getState().token;
+                const token = await AsyncStorage.getItem('token');
                 if (!token) return;
                 const res = await axios.get(`${API_URL}/daily-streak/status`, {
                     headers: { Authorization: `Bearer ${token}` },

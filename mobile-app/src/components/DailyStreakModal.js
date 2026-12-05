@@ -11,9 +11,20 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import { API_URL } from '../config';
 import { useAppStore } from '../store/useAppStore';
+
+const FALLBACK_DAYS = [
+    { day: 1, coins: 10, label: '1. Gün', status: 'claimable' },
+    { day: 2, coins: 10, label: '2. Gün', status: 'locked' },
+    { day: 3, coins: 10, label: '3. Gün', status: 'locked' },
+    { day: 4, coins: 10, label: '4. Gün', status: 'locked' },
+    { day: 5, coins: 10, label: '5. Gün', status: 'locked' },
+    { day: 6, coins: 10, label: '6. Gün', status: 'locked' },
+    { day: 7, coins: 100, label: '7. Gün', isGrand: true, status: 'locked' },
+];
 
 export default function DailyStreakModal({ visible, onClose, initialStatus = null, onClaimSuccess }) {
     const [status, setStatus] = useState(initialStatus);
@@ -51,8 +62,11 @@ export default function DailyStreakModal({ visible, onClose, initialStatus = nul
         setLoading(true);
         setErrorMsg('');
         try {
-            const token = useAppStore.getState().token;
-            if (!token) return;
+            const token = await AsyncStorage.getItem('token');
+            if (!token) {
+                setErrorMsg('Oturum bilgisi bulunamadı.');
+                return;
+            }
             const res = await axios.get(`${API_URL}/daily-streak/status`, {
                 headers: { Authorization: `Bearer ${token}` },
             });
@@ -69,7 +83,11 @@ export default function DailyStreakModal({ visible, onClose, initialStatus = nul
         setClaiming(true);
         setErrorMsg('');
         try {
-            const token = useAppStore.getState().token;
+            const token = await AsyncStorage.getItem('token');
+            if (!token) {
+                setErrorMsg('Oturum bilgisi bulunamadı.');
+                return;
+            }
             const res = await axios.post(
                 `${API_URL}/daily-streak/claim`,
                 {},
@@ -77,7 +95,7 @@ export default function DailyStreakModal({ visible, onClose, initialStatus = nul
             );
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
             if (res.data?.newBalance !== undefined) {
-                useAppStore.getState().setUserBalance(res.data.newBalance);
+                useAppStore.getState().setBalance(res.data.newBalance, true);
             }
             setStatus(res.data);
             setClaimedResult({
@@ -97,7 +115,7 @@ export default function DailyStreakModal({ visible, onClose, initialStatus = nul
         }
     };
 
-    const days = status?.days || [];
+    const days = status?.days?.length ? status.days : FALLBACK_DAYS;
     const regularDays = days.filter((d) => !d.isGrand);
     const grandDay = days.find((d) => d.isGrand);
     const completedDays = days.filter((d) => d.status === 'claimed').length;
@@ -142,42 +160,40 @@ export default function DailyStreakModal({ visible, onClose, initialStatus = nul
                             )}
                         </View>
 
-                        {status && (
-                            <View style={styles.progressSection}>
-                                <View style={styles.progressHeader}>
-                                    <Text style={styles.progressLabel}>Haftalık Seri İlerlemesi</Text>
-                                    <Text style={styles.progressCount}>{completedDays} / 7 Gün</Text>
-                                </View>
-                                <View style={styles.progressTrack}>
-                                    <LinearGradient
-                                        colors={['#f59e0b', '#ec4899', '#8b5cf6']}
-                                        start={{ x: 0, y: 0 }}
-                                        end={{ x: 1, y: 0 }}
-                                        style={[styles.progressFill, { width: `${Math.max(progressPct, 6)}%` }]}
-                                    />
-                                </View>
-                                <View style={styles.milestoneRow}>
-                                    {[1, 2, 3, 4, 5, 6, 7].map((d) => {
-                                        const done = d <= completedDays;
-                                        const current = !status.claimedToday && d === status.activeDay;
-                                        return (
-                                            <View
-                                                key={d}
-                                                style={[
-                                                    styles.milestoneDot,
-                                                    done && styles.milestoneDotDone,
-                                                    current && styles.milestoneDotCurrent,
-                                                ]}
-                                            >
-                                                <Text style={[styles.milestoneText, (done || current) && { color: '#fff' }]}>
-                                                    {d}
-                                                </Text>
-                                            </View>
-                                        );
-                                    })}
-                                </View>
+                        <View style={styles.progressSection}>
+                            <View style={styles.progressHeader}>
+                                <Text style={styles.progressLabel}>Haftalık Seri İlerlemesi</Text>
+                                <Text style={styles.progressCount}>{completedDays} / 7 Gün</Text>
                             </View>
-                        )}
+                            <View style={styles.progressTrack}>
+                                <LinearGradient
+                                    colors={['#f59e0b', '#ec4899', '#8b5cf6']}
+                                    start={{ x: 0, y: 0 }}
+                                    end={{ x: 1, y: 0 }}
+                                    style={[styles.progressFill, { width: `${Math.max(progressPct, 6)}%` }]}
+                                />
+                            </View>
+                            <View style={styles.milestoneRow}>
+                                {[1, 2, 3, 4, 5, 6, 7].map((d) => {
+                                    const done = d <= completedDays;
+                                    const current = !(status?.claimedToday) && d === (status?.activeDay || 1);
+                                    return (
+                                        <View
+                                            key={d}
+                                            style={[
+                                                styles.milestoneDot,
+                                                done && styles.milestoneDotDone,
+                                                current && styles.milestoneDotCurrent,
+                                            ]}
+                                        >
+                                            <Text style={[styles.milestoneText, (done || current) && { color: '#fff' }]}>
+                                                {d}
+                                            </Text>
+                                        </View>
+                                    );
+                                })}
+                            </View>
+                        </View>
 
                         {loading && !status ? (
                             <View style={styles.loaderBox}>

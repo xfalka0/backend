@@ -4445,6 +4445,9 @@ app.get('/api/messages/:chatId', async (req, res) => {
             SELECT * FROM (
                 SELECT m.*, 
                        COALESCE(u.display_name, u.username, 'Bilinmeyen Kullanıcı') as sender_name,
+                       st.email as staff_email,
+                       st.username as staff_username,
+                       COALESCE(NULLIF(st.email, ''), NULLIF(st.username, ''), st.display_name) as staff_name,
                        g.name as gift_name, 
                        g.cost as gift_cost, 
                        g.icon_url as gift_icon,
@@ -4456,6 +4459,7 @@ app.get('/api/messages/:chatId', async (req, res) => {
                        nt.name_color as nobility_name_color
                 FROM messages m
                 LEFT JOIN users u ON m.sender_id = u.id
+                LEFT JOIN users st ON m.sent_by_staff_id IS NOT NULL AND m.sent_by_staff_id::text = st.id::text
                 LEFT JOIN gifts g ON m.gift_id = g.id
                 LEFT JOIN user_nobility un ON u.id = un.user_id AND un.is_active = TRUE AND un.expires_at > NOW()
                 LEFT JOIN nobility_titles nt ON un.title_id = nt.id

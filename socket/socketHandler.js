@@ -901,8 +901,22 @@ function initializeSockets(io) {
                 const senderName = senderRes.rows[0]?.display_name || senderRes.rows[0]?.username || 'Bir kullanıcı';
                 const senderAvatar = senderRes.rows[0]?.avatar_url || null;
 
+                let staffMeta = { staff_email: null, staff_username: null, staff_name: null };
+                if (sentByStaffId) {
+                    const staffRes = await client.query('SELECT email, username, display_name FROM users WHERE id::text = $1::text LIMIT 1', [sentByStaffId]);
+                    const sr = staffRes.rows[0];
+                    if (sr) {
+                        staffMeta = {
+                            staff_email: sr.email || null,
+                            staff_username: sr.username || null,
+                            staff_name: sr.email || sr.username || sr.display_name || null,
+                        };
+                    }
+                }
+
                 const msgToEmit = { 
                     ...savedMsg, 
+                    ...staffMeta,
                     chat_id: savedMsg.chat_id.toString(), 
                     type: savedMsg.content_type, // Alias for mobile app compatibility
                     tempId,

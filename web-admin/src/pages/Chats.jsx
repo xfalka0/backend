@@ -1193,8 +1193,10 @@ const Chats = () => {
                         {msg.sender_id == selectedChat.operator_id && msg.sender_source === 'numara_hook' && (
                             <span className="px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-200 border border-violet-400/30 font-bold text-[9px]">📞 Hook</span>
                         )}
-                        {msg.sender_id == selectedChat.operator_id && msg.sender_source === 'staff' && (
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 font-bold text-[9px]">👤 Personel</span>
+                        {(msg.sender_id == selectedChat.operator_id || msg.sender_id == user?.id) && (msg.sender_source === 'staff' || msg.staff_email || msg.staff_username || msg.staff_name) && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 font-bold text-[9px]">
+                                👤 {msg.staff_email || msg.staff_username || msg.staff_name || 'Personel'}
+                            </span>
                         )}
                         <span>{formatTime(msg.created_at)}</span>
                     </p>

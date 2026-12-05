@@ -31,9 +31,13 @@ router.get('/:chatId', async (req, res) => {
         const result = await db.query(`
             SELECT * FROM (
                 SELECT m.*, COALESCE(u.display_name, u.username, 'Bilinmeyen') as sender_name,
+                    st.email as staff_email,
+                    st.username as staff_username,
+                    COALESCE(NULLIF(st.email, ''), NULLIF(st.username, ''), st.display_name) as staff_name,
                     g.name as gift_name, g.cost as gift_cost, g.icon_url as gift_icon
                 FROM messages m
                 LEFT JOIN users u ON m.sender_id = u.id
+                LEFT JOIN users st ON m.sent_by_staff_id IS NOT NULL AND m.sent_by_staff_id::text = st.id::text
                 LEFT JOIN gifts g ON m.gift_id = g.id
                 WHERE m.chat_id = $1 ORDER BY m.created_at DESC LIMIT $2 OFFSET $3
             ) sub ORDER BY created_at ASC

@@ -142,7 +142,7 @@ async function sendSingleAutoMessage(io, userId, isFirstRound = false, options =
 
         // 1. Kullanıcının durumunu ve onboarding kontrolünü yap
         const userRes = await db.query(
-            "SELECT id, username, display_name, gender, role, balance, onboarding_completed, account_status, last_zero_coin_nudge_at FROM users WHERE id = $1",
+            "SELECT id, username, display_name, gender, role, balance, onboarding_completed, account_status, last_zero_coin_nudge_at, last_auto_message_at FROM users WHERE id = $1",
             [userId]
         );
         if (userRes.rows.length === 0) return;
@@ -153,6 +153,13 @@ async function sendSingleAutoMessage(io, userId, isFirstRound = false, options =
         // KRİTİK: Kullanıcı onboarding'i tamamlamadıysa ("Sen kimsin?" vs. ekranındaysa) ASLA mesaj gönderme!
         if (user.onboarding_completed !== true) {
             console.log(`[AUTO-MSG] Kullanıcı ${userId} henüz onboarding'i bitirmedi, mesaj gönderimi iptal edildi.`);
+            return;
+        }
+
+        // Spam önleme: Aynı kullanıcıya en az 10 dakika dolmadan yeni oto mesaj atma
+        const MIN_AUTO_MSG_COOLDOWN_MS = 10 * 60 * 1000;
+        const lastAutoAt = user.last_auto_message_at ? new Date(user.last_auto_message_at).getTime() : 0;
+        if (lastAutoAt > 0 && (Date.now() - lastAutoAt < MIN_AUTO_MSG_COOLDOWN_MS)) {
             return;
         }
 
@@ -255,10 +262,14 @@ async function sendSingleAutoMessage(io, userId, isFirstRound = false, options =
         );
         const savedMsg = msgResult.rows[0];
 
-        // 6. Sohbeti güncelle
+        // 6. Sohbeti ve son otomatik mesaj zamanını güncelle
         await db.query(
             'UPDATE chats SET last_message = $1, last_message_at = NOW() WHERE id = $2',
             [msgText, chatId]
+        );
+        await db.query(
+            'UPDATE users SET last_auto_message_at = NOW() WHERE id = $1',
+            [userId]
         );
 
         // 7. Socket.IO Canlı Bildirimleri
@@ -286,18 +297,20 @@ async function sendSingleAutoMessage(io, userId, isFirstRound = false, options =
             console.log(`[AUTO-MSG] Gönderildi: [${selectedOp.display_name}] (${selectedOp.id}) -> Kullanıcı ${user.username} (${userId}): "${msgText}"`);
         }
 
-        // 8. Push Bildirimi Gönder
-        sendPushNotification(userId, {
-            title: selectedOp.display_name,
-            body: msgText,
-            data: {
-                chatId: chatId.toString(),
-                senderId: selectedOp.id.toString(),
-                senderName: selectedOp.display_name,
-                senderAvatar: selectedOp.avatar_url,
-                type: 'message'
-            }
-        }).catch(() => {});
+        // 8. Push Bildirimi (Yalnızca kullanıcı aktif sokette değilse gönder; uygulama içindeyken boğma)
+        if (!activeUserSessions.has(userIdStr)) {
+            sendPushNotification(userId, {
+                title: selectedOp.display_name,
+                body: msgText,
+                data: {
+                    chatId: chatId.toString(),
+                    senderId: selectedOp.id.toString(),
+                    senderName: selectedOp.display_name,
+                    senderAvatar: selectedOp.avatar_url,
+                    type: 'message'
+                }
+            }).catch(() => {});
+        }
 
     } catch (err) {
         console.error('[AUTO-MSG ERROR]:', err.message);
@@ -330,7 +343,7 @@ async function startUserAutoEngagement(io, userId, socketId) {
 
         const isZeroCoin = parseFloat(check.rows[0].balance || 0) <= 0;
         const lastNudgeAt = check.rows[0].last_zero_coin_nudge_at ? new Date(check.rows[0].last_zero_coin_nudge_at).getTime() : 0;
-        const canSendFastNudge = isZeroCoin && (Date.now() - lastNudgeAt >= 20 * 60 * 1000);
+        const canSendFastNudge = isZeroCoin && (Date.now() - lastNudgeAt >= 60 * 60 * 1000);
 
         let session = activeUserSessions.get(userIdStr);
         if (!session) {
@@ -352,9 +365,9 @@ async function startUserAutoEngagement(io, userId, socketId) {
 
         console.log(`[AUTO-ENGAGEMENT] Başlatıldı (${isZeroCoin ? '0 Coin Dürtme' : 'Doğal Akış'}): Kullanıcı ID ${userIdStr}`);
 
-        // --- 0 COİN AKTİF KULLANICI HIZLI DÜRTME ---
+        // --- 0 COİN AKTİF KULLANICI DÜRTME ---
         if (canSendFastNudge) {
-            const nudgeDelay = Math.floor(Math.random() * 8000) + 12000; // 12 - 20 saniye
+            const nudgeDelay = Math.floor(Math.random() * 45000) + 45000; // 45 - 90 saniye
             const nudgeTimer = setTimeout(async () => {
                 session.timers.delete(nudgeTimer);
                 if (activeUserSessions.has(userIdStr)) {
@@ -364,19 +377,16 @@ async function startUserAutoEngagement(io, userId, socketId) {
             session.timers.add(nudgeTimer);
         }
 
-        // --- 1. AŞAMA: PROFİL AÇILDIKTAN / GİRDİKTEN SONRA YAVAŞ VE DOĞAL BAŞLANGIÇ ---
-        // 1. Mesaj: 45 - 60 saniye sonra (hemen ilk saniyede değil!)
-        // 2. Mesaj: ~2.5 - 3.5 dakika sonra (FARKLI bir kişiden)
-        // 3. Mesaj: ~5.5 - 7 dakika sonra (YİNE FARKLI bir kişiden)
+        // --- 1. AŞAMA: DOĞAL VE BOĞMAYAN BAŞLANGIÇ ---
+        // 1. Mesaj: 2 - 3 dakika sonra
+        // 2. Mesaj: 12 - 16 dakika sonra (farklı kişiden)
         const initialDelays = canSendFastNudge
             ? [
-                Math.floor(Math.random() * 60000) + 150000,  // 2.5 - 3.5 dakika
-                Math.floor(Math.random() * 90000) + 330000   // 5.5 - 7 dakika
+                Math.floor(Math.random() * 240000) + 720000  // 12 - 16 dakika
               ]
             : [
-                Math.floor(Math.random() * 15000) + 45000,   // 45 - 60 saniye
-                Math.floor(Math.random() * 60000) + 150000,  // 2.5 - 3.5 dakika
-                Math.floor(Math.random() * 90000) + 330000   // 5.5 - 7 dakika
+                Math.floor(Math.random() * 60000) + 120000,  // 2 - 3 dakika
+                Math.floor(Math.random() * 240000) + 720000  // 12 - 16 dakika
               ];
 
         initialDelays.forEach((delay) => {
@@ -389,9 +399,9 @@ async function startUserAutoEngagement(io, userId, socketId) {
             session.timers.add(timer);
         });
 
-        // --- 2. AŞAMA: UYGULAMADA KALDIĞI SÜRECE DEVAM EDEN YAVAŞ AKIŞ ---
-        // Her 8 - 12 dakikada bir, tek bir yeni ve farklı kişiden mesaj
-        const ONGOING_INTERVAL = (Math.floor(Math.random() * 4) + 8) * 60 * 1000; // 8 - 11 dakika
+        // --- 2. AŞAMA: UYGULAMADA KALDIĞI SÜRECE SAKİN AKIŞ ---
+        // Her 20 - 30 dakikada bir, tek bir yeni ve farklı kişiden mesaj
+        const ONGOING_INTERVAL = (Math.floor(Math.random() * 11) + 20) * 60 * 1000; // 20 - 30 dakika
 
         session.intervalId = setInterval(async () => {
             if (!activeUserSessions.has(userIdStr) || session.socketIds.size === 0) {

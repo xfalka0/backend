@@ -6,9 +6,11 @@ export default function AdminManagement() {
     const [users, setUsers] = useState([]);
     const [loading, setLoading] = useState(true);
     const [showModal, setShowModal] = useState(false);
+    const [editingUser, setEditingUser] = useState(null);
 
     // Form State
     const [newData, setNewData] = useState({ username: '', email: '', password: '', role: 'moderator' });
+    const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
 
     const API_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
@@ -38,29 +40,65 @@ export default function AdminManagement() {
         }
     };
 
-    const handleCreate = async (e) => {
+    const openCreateModal = () => {
+        setEditingUser(null);
+        setError('');
+        setNewData({ username: '', email: '', password: '', role: 'moderator' });
+        setShowModal(true);
+    };
+
+    const openEditModal = (u) => {
+        setEditingUser(u);
+        setError('');
+        setNewData({
+            username: u.username || '',
+            email: u.email || '',
+            password: '',
+            role: u.role || 'moderator'
+        });
+        setShowModal(true);
+    };
+
+    const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
+        setSaving(true);
 
         try {
-            const res = await fetch(`${API_URL}/api/admin/staff`, {
-                method: 'POST',
+            const isEdit = Boolean(editingUser);
+            const url = isEdit
+                ? `${API_URL}/api/admin/staff/${editingUser.id}`
+                : `${API_URL}/api/admin/staff`;
+            const payload = isEdit
+                ? {
+                    username: newData.username.trim(),
+                    email: newData.email.trim(),
+                    role: newData.role,
+                    ...(newData.password.trim() ? { password: newData.password.trim() } : {})
+                }
+                : newData;
+
+            const res = await fetch(url, {
+                method: isEdit ? 'PUT' : 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${token}`
                 },
-                body: JSON.stringify(newData)
+                body: JSON.stringify(payload)
             });
 
             const data = await res.json();
 
-            if (!res.ok) throw new Error(data.error || 'Oluşturma başarısız');
+            if (!res.ok) throw new Error(data.error || (isEdit ? 'Güncelleme başarısız' : 'Oluşturma başarısız'));
 
             setShowModal(false);
+            setEditingUser(null);
             setNewData({ username: '', email: '', password: '', role: 'moderator' });
             fetchUsers();
         } catch (err) {
             setError(err.message);
+        } finally {
+            setSaving(false);
         }
     };
 
@@ -108,7 +146,7 @@ export default function AdminManagement() {
                     <p className="text-slate-500 mt-2">Sadece Yönetici ve Moderatör hesaplarını yönetin</p>
                 </div>
                 <button
-                    onClick={() => setShowModal(true)}
+                    onClick={openCreateModal}
                     className="bg-pink-600 hover:bg-pink-700 text-white px-4 py-2 rounded font-bold"
                 >
                     + Yeni Personel Ekle
@@ -150,7 +188,13 @@ export default function AdminManagement() {
                                 >
                                     {user.referral_code || '-'}
                                 </td>
-                                <td className="p-4 text-right">
+                                <td className="p-4 text-right space-x-3">
+                                    <button
+                                        onClick={() => openEditModal(user)}
+                                        className="text-sky-400 hover:text-sky-300 font-bold text-xs"
+                                    >
+                                        DÜZENLE
+                                    </button>
                                     <button
                                         onClick={() => handleDelete(user.id)}
                                         className="text-red-400 hover:text-red-300 font-bold text-xs"
@@ -175,11 +219,13 @@ export default function AdminManagement() {
             {showModal && (
                 <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50">
                     <div className="bg-slate-800 p-8 rounded-xl max-w-md w-full border border-white/10">
-                        <h2 className="text-2xl font-bold text-white mb-6">Yeni Personel Ekle</h2>
+                        <h2 className="text-2xl font-bold text-white mb-6">
+                            {editingUser ? 'Personeli Düzenle' : 'Yeni Personel Ekle'}
+                        </h2>
 
                         {error && <div className="bg-red-500/20 text-red-400 p-3 rounded mb-4 text-sm">{error}</div>}
 
-                        <form onSubmit={handleCreate} className="space-y-4">
+                        <form onSubmit={handleSubmit} className="space-y-4">
                             <div>
                                 <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Kullanıcı Adı</label>
                                 <input
@@ -199,13 +245,16 @@ export default function AdminManagement() {
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Şifre</label>
+                                <label className="block text-xs font-bold text-slate-400 uppercase mb-1">
+                                    {editingUser ? 'Yeni Şifre (Opsiyonel)' : 'Şifre'}
+                                </label>
                                 <input
                                     type="password"
                                     className="w-full bg-slate-900 border border-white/10 rounded p-2 text-white focus:outline-none focus:border-pink-500"
                                     value={newData.password}
                                     onChange={e => setNewData({ ...newData, password: e.target.value })}
-                                    required
+                                    placeholder={editingUser ? 'Değiştirmek istemiyorsanız boş bırakın' : ''}
+                                    required={!editingUser}
                                 />
                             </div>
                             <div>
@@ -225,16 +274,20 @@ export default function AdminManagement() {
                             <div className="flex justify-end gap-3 mt-6">
                                 <button
                                     type="button"
-                                    onClick={() => setShowModal(false)}
+                                    onClick={() => {
+                                        setShowModal(false);
+                                        setEditingUser(null);
+                                    }}
                                     className="text-slate-400 hover:text-white font-bold text-sm px-4"
                                 >
                                     İptal
                                 </button>
                                 <button
                                     type="submit"
-                                    className="bg-pink-600 hover:bg-pink-700 text-white px-6 py-2 rounded font-bold"
+                                    disabled={saving}
+                                    className="bg-pink-600 hover:bg-pink-700 disabled:opacity-50 text-white px-6 py-2 rounded font-bold"
                                 >
-                                    Oluştur
+                                    {saving ? 'Kaydediliyor...' : (editingUser ? 'Kaydet' : 'Oluştur')}
                                 </button>
                             </div>
                         </form>

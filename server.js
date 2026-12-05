@@ -3168,6 +3168,53 @@ app.post('/api/admin/staff', authenticateToken, authorizeRole('admin', 'super_ad
 });
 
 
+// UPDATE STAFF (Username, Email, Role, Optional Password)
+app.put('/api/admin/staff/:id', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+    const { id } = req.params;
+    const username = typeof req.body.username === 'string' ? req.body.username.trim() : '';
+    const email = typeof req.body.email === 'string' ? req.body.email.trim() : '';
+    const role = typeof req.body.role === 'string' ? req.body.role.trim() : '';
+    const password = typeof req.body.password === 'string' ? req.body.password.trim() : '';
+
+    if (!username || !email) {
+        return res.status(400).json({ error: 'Kullanıcı adı ve e-posta zorunludur.' });
+    }
+    if (!['admin', 'moderator', 'operator', 'staff', 'affiliater'].includes(role)) {
+        return res.status(400).json({ error: 'Geçersiz rol.' });
+    }
+
+    try {
+        let result;
+        if (password) {
+            const hashedPassword = await bcrypt.hash(password, 10);
+            result = await db.query(
+                `UPDATE users
+                 SET username = $1, email = $2, role = $3, password = $4, password_hash = $4
+                 WHERE id = $5
+                 RETURNING id, username, email, role, referral_code`,
+                [username, email, role, hashedPassword, id]
+            );
+        } else {
+            result = await db.query(
+                `UPDATE users
+                 SET username = $1, email = $2, role = $3
+                 WHERE id = $4
+                 RETURNING id, username, email, role, referral_code`,
+                [username, email, role, id]
+            );
+        }
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Personel bulunamadı.' });
+        }
+
+        res.json(result.rows[0]);
+    } catch (err) {
+        if (err.code === '23505') return res.status(400).json({ error: 'Kullanıcı adı veya E-posta kullanımda.' });
+        res.status(500).json({ error: err.message });
+    }
+});
+
 // DELETE STAFF
 app.delete('/api/admin/staff/:id', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
     const { id } = req.params;

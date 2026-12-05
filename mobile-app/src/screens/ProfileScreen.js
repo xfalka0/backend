@@ -10,6 +10,7 @@ import {
     Platform,
     StatusBar,
     Animated,
+    Easing,
     ActivityIndicator,
     Alert,
     Modal,
@@ -214,6 +215,48 @@ const ProfileScreen = ({ route }) => {
     const { shouldAnimate } = useScreenActive();
     const nobilityScale = React.useRef(new Animated.Value(1)).current;
     const nobilityOpacity = React.useRef(new Animated.Value(0.75)).current;
+    const streakFlameAnim = React.useRef(new Animated.Value(0)).current;
+
+    useEffect(() => {
+        if (!shouldAnimate) {
+            streakFlameAnim.stopAnimation();
+            streakFlameAnim.setValue(0);
+            return;
+        }
+        const swayLoop = Animated.loop(
+            Animated.sequence([
+                Animated.timing(streakFlameAnim, {
+                    toValue: 1,
+                    duration: 850,
+                    easing: Easing.inOut(Easing.sin),
+                    useNativeDriver: true,
+                }),
+                Animated.timing(streakFlameAnim, {
+                    toValue: -1,
+                    duration: 850,
+                    easing: Easing.inOut(Easing.sin),
+                    useNativeDriver: true,
+                }),
+                Animated.timing(streakFlameAnim, {
+                    toValue: 0,
+                    duration: 750,
+                    easing: Easing.inOut(Easing.sin),
+                    useNativeDriver: true,
+                }),
+            ])
+        );
+        swayLoop.start();
+        return () => swayLoop.stop();
+    }, [shouldAnimate, streakFlameAnim]);
+
+    const streakFlameRotate = streakFlameAnim.interpolate({
+        inputRange: [-1, 0, 1],
+        outputRange: ['-7deg', '0deg', '7deg'],
+    });
+    const streakFlameScale = streakFlameAnim.interpolate({
+        inputRange: [-1, 0, 1],
+        outputRange: [1.03, 0.98, 1.07],
+    });
 
     useEffect(() => {
         if (!shouldAnimate || !PERFORMANCE.enableExtendedIdleAnimations) {
@@ -1167,6 +1210,32 @@ const ProfileScreen = ({ route }) => {
                         </View>
                     )}
 
+                    <TouchableOpacity style={styles.unifiedCardItem} activeOpacity={0.7} onPress={() => setShowDailyStreakModal(true)}>
+                        <View style={styles.boostCard}>
+                            <View style={styles.boostLeft}>
+                                <Animated.View
+                                    style={[
+                                        styles.boostIconCircle,
+                                        {
+                                            transform: [
+                                                { rotate: streakFlameRotate },
+                                                { scale: streakFlameScale },
+                                            ],
+                                        },
+                                    ]}
+                                >
+                                    <GradientIcon IconComponent={Ionicons} name="flame" size={20} colors={['#f59e0b', '#ec4899']} />
+                                </Animated.View>
+                                <View style={{ flex: 1, minWidth: 0 }}>
+                                    <Text style={styles.boostMainText}>Günlük Giriş Serisi</Text>
+                                    <Text style={styles.boostSubText} numberOfLines={1}>Her gün 10, 7. günde 100 Coin!</Text>
+                                </View>
+                            </View>
+                            <Ionicons name="chevron-forward" size={16} color="#8e85a6" />
+                        </View>
+                    </TouchableOpacity>
+                    <View style={styles.unifiedDivider} />
+
                     <View>
                         <TouchableOpacity style={styles.unifiedCardItem} activeOpacity={0.7} onPress={handleBoost}>
                             <View style={styles.boostCard}>
@@ -1193,22 +1262,6 @@ const ProfileScreen = ({ route }) => {
                         </TouchableOpacity>
                         <View style={styles.unifiedDivider} />
                     </View>
-
-                    <TouchableOpacity style={styles.unifiedCardItem} activeOpacity={0.7} onPress={() => setShowDailyStreakModal(true)}>
-                        <View style={styles.boostCard}>
-                            <View style={styles.boostLeft}>
-                                <View style={styles.boostIconCircle}>
-                                    <GradientIcon IconComponent={Ionicons} name="flame" size={20} colors={['#f59e0b', '#ec4899']} />
-                                </View>
-                                <View style={{ flex: 1, minWidth: 0 }}>
-                                    <Text style={styles.boostMainText}>Günlük Giriş Serisi</Text>
-                                    <Text style={styles.boostSubText} numberOfLines={1}>Her gün 10, 7. günde 100 Coin!</Text>
-                                </View>
-                            </View>
-                            <Ionicons name="chevron-forward" size={16} color="#8e85a6" />
-                        </View>
-                    </TouchableOpacity>
-                    <View style={styles.unifiedDivider} />
 
                     <TouchableOpacity style={styles.unifiedCardItem} activeOpacity={0.7} onPress={() => navigation.navigate('Invite')}>
                         <View style={styles.boostCard}>

@@ -1200,9 +1200,9 @@ const ProfileScreen = ({ route }) => {
                                 <View style={styles.boostIconCircle}>
                                     <GradientIcon IconComponent={Ionicons} name="flame" size={20} colors={['#f59e0b', '#ec4899']} />
                                 </View>
-                                <View>
+                                <View style={{ flex: 1, minWidth: 0 }}>
                                     <Text style={styles.boostMainText}>Günlük Giriş Serisi</Text>
-                                    <Text style={styles.boostSubText}>Her gün 10 Coin, 7. günde 100 Coin kazan!</Text>
+                                    <Text style={styles.boostSubText} numberOfLines={1}>Her gün 10, 7. günde 100 Coin!</Text>
                                 </View>
                             </View>
                             <Ionicons name="chevron-forward" size={16} color="#8e85a6" />

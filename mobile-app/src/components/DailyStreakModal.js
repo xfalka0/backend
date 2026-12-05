@@ -6,6 +6,7 @@ import {
     TouchableOpacity,
     ActivityIndicator,
     Animated,
+    Easing,
     StyleSheet,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -33,6 +34,9 @@ export default function DailyStreakModal({ visible, onClose, initialStatus = nul
     const [claimedResult, setClaimedResult] = useState(null);
     const [errorMsg, setErrorMsg] = useState('');
     const scaleAnim = useRef(new Animated.Value(0.92)).current;
+    const flameAnim = useRef(new Animated.Value(0)).current;
+    const haloAnim = useRef(new Animated.Value(0)).current;
+    const ctaPulseAnim = useRef(new Animated.Value(1)).current;
 
     useEffect(() => {
         if (initialStatus) {
@@ -53,9 +57,76 @@ export default function DailyStreakModal({ visible, onClose, initialStatus = nul
             useNativeDriver: true,
         }).start();
 
+        const flameLoop = Animated.loop(
+            Animated.sequence([
+                Animated.timing(flameAnim, {
+                    toValue: 1,
+                    duration: 550,
+                    easing: Easing.inOut(Easing.sin),
+                    useNativeDriver: true,
+                }),
+                Animated.timing(flameAnim, {
+                    toValue: -1,
+                    duration: 550,
+                    easing: Easing.inOut(Easing.sin),
+                    useNativeDriver: true,
+                }),
+                Animated.timing(flameAnim, {
+                    toValue: 0,
+                    duration: 450,
+                    easing: Easing.inOut(Easing.sin),
+                    useNativeDriver: true,
+                }),
+            ])
+        );
+
+        const haloLoop = Animated.loop(
+            Animated.sequence([
+                Animated.timing(haloAnim, {
+                    toValue: 1,
+                    duration: 1200,
+                    easing: Easing.inOut(Easing.ease),
+                    useNativeDriver: true,
+                }),
+                Animated.timing(haloAnim, {
+                    toValue: 0,
+                    duration: 1200,
+                    easing: Easing.inOut(Easing.ease),
+                    useNativeDriver: true,
+                }),
+            ])
+        );
+
+        const ctaLoop = Animated.loop(
+            Animated.sequence([
+                Animated.timing(ctaPulseAnim, {
+                    toValue: 1.03,
+                    duration: 900,
+                    easing: Easing.inOut(Easing.ease),
+                    useNativeDriver: true,
+                }),
+                Animated.timing(ctaPulseAnim, {
+                    toValue: 1,
+                    duration: 900,
+                    easing: Easing.inOut(Easing.ease),
+                    useNativeDriver: true,
+                }),
+            ])
+        );
+
+        flameLoop.start();
+        haloLoop.start();
+        ctaLoop.start();
+
         if (!initialStatus) {
             fetchStatus();
         }
+
+        return () => {
+            flameLoop.stop();
+            haloLoop.stop();
+            ctaLoop.stop();
+        };
     }, [visible]);
 
     const fetchStatus = async () => {
@@ -93,7 +164,7 @@ export default function DailyStreakModal({ visible, onClose, initialStatus = nul
                 {},
                 { headers: { Authorization: `Bearer ${token}` } }
             );
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => { });
             if (res.data?.newBalance !== undefined) {
                 useAppStore.getState().setBalance(res.data.newBalance, true);
             }
@@ -121,6 +192,23 @@ export default function DailyStreakModal({ visible, onClose, initialStatus = nul
     const completedDays = days.filter((d) => d.status === 'claimed').length;
     const progressPct = Math.round((completedDays / 7) * 100);
 
+    const flameRotate = flameAnim.interpolate({
+        inputRange: [-1, 0, 1],
+        outputRange: ['-10deg', '0deg', '10deg'],
+    });
+    const flameScale = flameAnim.interpolate({
+        inputRange: [-1, 0, 1],
+        outputRange: [1.04, 0.98, 1.1],
+    });
+    const haloScale = haloAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [1, 1.42],
+    });
+    const haloOpacity = haloAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0.55, 0],
+    });
+
     return (
         <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
             <View style={styles.backdrop}>
@@ -135,18 +223,34 @@ export default function DailyStreakModal({ visible, onClose, initialStatus = nul
 
                         {/* Header */}
                         <View style={styles.header}>
-                            <LinearGradient colors={['#f59e0b', '#ec4899']} style={styles.flameCircle}>
-                                <Ionicons name="flame" size={26} color="#fff" />
-                            </LinearGradient>
+                            <View style={styles.flameWrap}>
+                                <Animated.View
+                                    style={[
+                                        styles.flameHalo,
+                                        {
+                                            opacity: haloOpacity,
+                                            transform: [{ scale: haloScale }],
+                                        },
+                                    ]}
+                                />
+                                <LinearGradient colors={['#f59e0b', '#ec4899']} style={styles.flameCircle}>
+                                    <Animated.View
+                                        style={{
+                                            transform: [{ rotate: flameRotate }, { scale: flameScale }],
+                                        }}
+                                    >
+                                        <Ionicons name="flame" size={28} color="#fff" />
+                                    </Animated.View>
+                                </LinearGradient>
+                            </View>
                             <Text style={styles.title}>Günlük Giriş Serisi</Text>
                             <Text style={styles.subtitle}>
-                                Her gün giriş yap +10 Coin kazan, 7. günde +100 Coin kap! Bir gün girmezsen seri baştan başlar.
+                                Her gün giriş yap +10 Coin kazan 7. günde +100 Coin kap! Bir gün girmezsen seri baştan başlar.
                             </Text>
                             {status && (
                                 <View style={styles.streakPill}>
-                                    <Ionicons name="sparkles" size={13} color="#fde047" />
                                     <Text style={styles.streakPillText}>
-                                        Mevcut Seri: {status.currentStreak || 0} Gün
+                                        Seri: {status.currentStreak || 0} Gün
                                     </Text>
                                 </View>
                             )}
@@ -293,30 +397,31 @@ export default function DailyStreakModal({ visible, onClose, initialStatus = nul
 
                                 {/* Action Button */}
                                 {status?.canClaim ? (
-                                    <TouchableOpacity
-                                        onPress={handleClaim}
-                                        disabled={claiming}
-                                        activeOpacity={0.9}
-                                        style={{ marginTop: 14 }}
-                                    >
-                                        <LinearGradient
-                                            colors={['#ec4899', '#8b5cf6']}
-                                            start={{ x: 0, y: 0 }}
-                                            end={{ x: 1, y: 0 }}
-                                            style={styles.ctaButton}
+                                    <Animated.View style={{ marginTop: 14, transform: [{ scale: ctaPulseAnim }] }}>
+                                        <TouchableOpacity
+                                            onPress={handleClaim}
+                                            disabled={claiming}
+                                            activeOpacity={0.9}
                                         >
-                                            {claiming ? (
-                                                <ActivityIndicator color="#fff" />
-                                            ) : (
-                                                <>
-                                                    <Ionicons name="gift-outline" size={20} color="#fff" />
-                                                    <Text style={styles.ctaText}>
-                                                        +{status.todayRewardCoins} Coin Ödülünü Al
-                                                    </Text>
-                                                </>
-                                            )}
-                                        </LinearGradient>
-                                    </TouchableOpacity>
+                                            <LinearGradient
+                                                colors={['#ec4899', '#8b5cf6']}
+                                                start={{ x: 0, y: 0 }}
+                                                end={{ x: 1, y: 0 }}
+                                                style={styles.ctaButton}
+                                            >
+                                                {claiming ? (
+                                                    <ActivityIndicator color="#fff" />
+                                                ) : (
+                                                    <>
+                                                        <Ionicons name="gift-outline" size={20} color="#fff" />
+                                                        <Text style={styles.ctaText}>
+                                                            +{status.todayRewardCoins} Coin Ödülünü Al
+                                                        </Text>
+                                                    </>
+                                                )}
+                                            </LinearGradient>
+                                        </TouchableOpacity>
+                                    </Animated.View>
                                 ) : (
                                     <TouchableOpacity
                                         onPress={onClose}
@@ -324,7 +429,7 @@ export default function DailyStreakModal({ visible, onClose, initialStatus = nul
                                         style={[styles.secondaryBtn, { marginTop: 14 }]}
                                     >
                                         <Text style={styles.secondaryBtnText}>
-                                            {claimedResult ? 'Harika, Devam Et' : 'Yarın Tekrar Gel 🔥'}
+                                            {claimedResult ? 'Devam Et' : 'Yarın görüşürüz! 🔥'}
                                         </Text>
                                     </TouchableOpacity>
                                 )}
@@ -376,13 +481,27 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         marginBottom: 16,
     },
+    flameWrap: {
+        width: 58,
+        height: 58,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginBottom: 10,
+    },
+    flameHalo: {
+        position: 'absolute',
+        width: 54,
+        height: 54,
+        borderRadius: 27,
+        borderWidth: 2,
+        borderColor: '#f59e0b',
+    },
     flameCircle: {
         width: 52,
         height: 52,
         borderRadius: 26,
         alignItems: 'center',
         justifyContent: 'center',
-        marginBottom: 10,
     },
     title: {
         color: '#fff',

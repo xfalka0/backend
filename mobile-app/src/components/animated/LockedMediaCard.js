@@ -1,7 +1,17 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, Image, Animated, Easing, Platform } from 'react-native';
+import { View, Text, TouchableOpacity, Image, Animated, Easing, Platform, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { BlurView } from 'expo-blur';
+import { Video, ResizeMode } from 'expo-av';
 import { Ionicons } from '@expo/vector-icons';
+
+function getBlurredVideoThumb(uri) {
+    if (!uri || typeof uri !== 'string') return null;
+    if (!uri.includes('/video/upload/')) return null;
+    return uri
+        .replace('/video/upload/', '/video/upload/so_0,e_blur:1600,w_280,q_35/')
+        .replace(/\.(mp4|mov|webm|m4v)(\?.*)?$/i, '.jpg$2');
+}
 
 /**
  * Sleek animated card for locked photos and locked videos in chat.
@@ -111,14 +121,49 @@ export default function LockedMediaCard({
                 }}
             >
                 {isVideo ? (
-                    <LinearGradient
-                        colors={['#2a0a3d', '#160a2c', '#3b0764']}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
-                        style={{ width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center' }}
-                    >
-                        <Ionicons name="film-outline" size={88} color="rgba(244, 114, 182, 0.14)" />
-                    </LinearGradient>
+                    (() => {
+                        const blurredThumb = getBlurredVideoThumb(imageUri);
+                        if (blurredThumb) {
+                            return (
+                                <Image
+                                    source={{ uri: blurredThumb }}
+                                    style={{ width: '100%', height: '100%', opacity: 0.65 }}
+                                    resizeMode="cover"
+                                    blurRadius={Platform.OS === 'android' ? 22 : 32}
+                                />
+                            );
+                        }
+                        if (imageUri) {
+                            return (
+                                <View style={{ width: '100%', height: '100%', backgroundColor: '#140926' }}>
+                                    <Video
+                                        source={{ uri: imageUri }}
+                                        style={{ width: '100%', height: '100%', opacity: 0.45 }}
+                                        resizeMode={ResizeMode.COVER}
+                                        shouldPlay={false}
+                                        isMuted={true}
+                                        useNativeControls={false}
+                                    />
+                                    <BlurView
+                                        intensity={95}
+                                        tint="dark"
+                                        experimentalBlurMethod="dimezisBlurView"
+                                        style={StyleSheet.absoluteFillObject}
+                                    />
+                                </View>
+                            );
+                        }
+                        return (
+                            <LinearGradient
+                                colors={['#2a0a3d', '#160a2c', '#3b0764']}
+                                start={{ x: 0, y: 0 }}
+                                end={{ x: 1, y: 1 }}
+                                style={{ width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center' }}
+                            >
+                                <Ionicons name="film-outline" size={88} color="rgba(244, 114, 182, 0.14)" />
+                            </LinearGradient>
+                        );
+                    })()
                 ) : (
                     <Image
                         source={{ uri: imageUri }}
@@ -316,3 +361,4 @@ export default function LockedMediaCard({
         </TouchableOpacity>
     );
 }
+

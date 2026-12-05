@@ -2644,6 +2644,7 @@ export default function ChatScreen({ route, navigation }) {
                 <View style={{ position: 'relative' }}>
                     {isLocked ? (
                         <LockedMediaCard
+                            imageUri={resolveImageUrl(item.content)}
                             cost={item.unlock_cost || 200}
                             isVideo={true}
                             onPress={() => stableConfirmUnlock(item)}

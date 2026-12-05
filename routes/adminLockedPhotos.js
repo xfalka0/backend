@@ -14,6 +14,59 @@ const {
 } = require('../services/lockedPhotoPromoService');
 
 const adminOnly = [authenticateToken, authorizeRole('admin', 'super_admin', 'moderator')];
+const staffAllowed = [authenticateToken, authorizeRole('admin', 'super_admin', 'moderator', 'staff', 'operator')];
+
+// GET /api/admin/locked-photos/pool-for-user/:userId — Sohbet ekranından hazır medya seçimi için havuz + gönderim durumu
+router.get('/pool-for-user/:userId', ...staffAllowed, async (req, res) => {
+    try {
+        await ensureLockedPhotoPromoSchema();
+        const userIdStr = String(req.params.userId || '').trim();
+        const [poolRes, deliveriesRes, sentMsgsRes] = await Promise.all([
+            db.query(`
+                SELECT id, title, image_url, unlock_cost, pre_message, is_active, created_at
+                FROM locked_photo_pool
+                ORDER BY is_active DESC, created_at DESC, id DESC
+            `),
+            userIdStr
+                ? db.query(`
+                    SELECT photo_id, MAX(created_at) AS sent_at
+                    FROM locked_photo_deliveries
+                    WHERE user_id::text = $1::text
+                    GROUP BY photo_id
+                `, [userIdStr])
+                : Promise.resolve({ rows: [] }),
+            userIdStr
+                ? db.query(`
+                    SELECT m.content, MAX(m.created_at) AS sent_at
+                    FROM messages m
+                    JOIN chats c ON m.chat_id = c.id
+                    WHERE c.user_id::text = $1::text
+                      AND m.sender_id::text <> $1::text
+                      AND m.content_type IN ('image', 'locked_image', 'video', 'locked_video')
+                    GROUP BY m.content
+                `, [userIdStr])
+                : Promise.resolve({ rows: [] }),
+        ]);
+
+        const deliveryMap = new Map(deliveriesRes.rows.map((r) => [Number(r.photo_id), r.sent_at]));
+        const msgMap = new Map(sentMsgsRes.rows.map((r) => [String(r.content || '').trim(), r.sent_at]));
+
+        const photos = poolRes.rows.map((p) => {
+            const promoSentAt = deliveryMap.get(Number(p.id)) || null;
+            const chatSentAt = msgMap.get(String(p.image_url || '').trim()) || null;
+            return {
+                ...p,
+                already_sent: Boolean(promoSentAt || chatSentAt),
+                sent_at: promoSentAt || chatSentAt || null,
+            };
+        });
+
+        res.json({ photos });
+    } catch (err) {
+        console.error('[LOCKED_PHOTOS] Pool-for-user GET error:', err);
+        res.status(500).json({ error: err.message });
+    }
+});
 
 // GET /api/admin/locked-photos — Havuz listesi, özet metrikler, ayarlar ve son gönderimler
 router.get('/', ...adminOnly, async (req, res) => {

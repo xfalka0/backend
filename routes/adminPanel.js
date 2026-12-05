@@ -3,6 +3,7 @@ const router = express.Router();
 const db = require('../db');
 const { authenticateToken, authorizeRole } = require('../middleware/auth');
 const { sanitizeUser } = require('../utils/helpers');
+const { isPanelActive, getOnlineSocketUserIds } = require('../utils/presenceManager');
 
 // GET ADMIN STATS (Dashboard)
 router.get('/stats', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
@@ -10,7 +11,17 @@ router.get('/stats', authenticateToken, authorizeRole('admin', 'super_admin'), a
         const revResult = await db.query('SELECT SUM(total_spent) as total FROM users');
         const userResult = await db.query("SELECT COUNT(*) as count FROM users WHERE role = 'user'");
         const msgResult = await db.query('SELECT COUNT(*) as count FROM messages');
-        const opResult = await db.query('SELECT COUNT(*) as count FROM operators WHERE is_online = true');
+        let onlineOperatorsCount = 0;
+        if (isPanelActive()) {
+            const opResult = await db.query("SELECT COUNT(*) as count FROM users WHERE role = 'operator' AND account_status = 'active'");
+            onlineOperatorsCount = parseInt(opResult.rows[0].count || 0, 10);
+        } else {
+            const onlineIds = getOnlineSocketUserIds();
+            if (onlineIds.length > 0) {
+                const opResult = await db.query("SELECT COUNT(*) as count FROM users WHERE role = 'operator' AND account_status = 'active' AND id::text = ANY($1::text[])", [onlineIds]);
+                onlineOperatorsCount = parseInt(opResult.rows[0].count || 0, 10);
+            }
+        }
 
         const revenueChart = await db.query(`
             SELECT TO_CHAR(date_trunc('day', created_at), 'DD.MM') as label, SUM(amount) as value
@@ -38,7 +49,7 @@ router.get('/stats', authenticateToken, authorizeRole('admin', 'super_admin'), a
             revenue: parseFloat(revResult.rows[0].total || 0).toFixed(2),
             activeUsers: parseInt(userResult.rows[0].count),
             messages: parseInt(msgResult.rows[0].count),
-            onlineOperators: parseInt(opResult.rows[0].count),
+            onlineOperators: onlineOperatorsCount,
             charts: { revenue: revenueChart.rows, registrations: registrationChart.rows },
             newUsers: {
                 counts: {

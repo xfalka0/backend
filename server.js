@@ -43,6 +43,7 @@ const { withTransaction } = require('./utils/dbUtils');
 const { isSyntheticTransactionId, ensurePaymentSchema, verifyRevenueCatPurchase, creditCoinPurchaseAtomic, autoClaimPendingWebhookPurchase } = require('./utils/revenuecatUtils');
 const { saveOptionalRegistrationMeta, touchUserSession } = require('./utils/registrationMeta');
 const { recordOperatorCommission } = require('./utils/commissionUtils');
+const { isPanelActive, getOnlineSocketUserIds, isProfileOnline, registerSocketConnection } = require('./utils/presenceManager');
 const { AGENCY_SYSTEM_ENABLED } = require('./utils/featureFlags');
 const jwt = require('jsonwebtoken');
 const socialRoutes = require('./routes/socialRoutes');
@@ -78,8 +79,11 @@ const { startUserAutoEngagement, stopUserAutoEngagement, onUserCompletedOnboardi
 const { processAiAutoReply, startAiHookSweeper } = require('./services/aiChatService');
 const { scheduleEveningActiveLockedPhoto, startLockedPhotoPromoSweeper } = require('./services/lockedPhotoPromoService');
 const { startPendingChatReminderSweeper } = require('./services/pendingChatReminderService');
+const { startRetentionNotificationSweeper } = require('./services/retentionNotificationService');
 const adminLockedPhotosRoutes = require('./routes/adminLockedPhotos');
 const dailyStreakRoutes = require('./routes/dailyStreakRoutes');
+const destinyMatchRoutes = require('./routes/destinyMatchRoutes');
+const profileCompletionRoutes = require('./routes/profileCompletionRoutes');
 const { getDashboardOverviewStats, getDashboardRangeStats } = require('./services/adminStatsService');
 const {
     ensureMessageAttributionColumns,
@@ -1655,7 +1659,13 @@ app.get('/api/operators', async (req, res) => {
 
         const result = await db.query(query, params);
 
-        const rows = result.rows.map(row => sanitizeUser(row, req));
+        const rows = result.rows.map(row => ({
+            ...sanitizeUser(row, req),
+            is_online: isProfileOnline({ ...row, is_operator: true }),
+        }));
+        if (tab !== 'Yeni' && tab !== 'Popüler') {
+            rows.sort((a, b) => Number(b.is_online) - Number(a.is_online));
+        }
         res.json(rows);
     } catch (err) {
         console.error("❌ [OPERATORS ERROR]:", err);
@@ -1679,7 +1689,11 @@ app.get('/api/operators/:id', async (req, res) => {
             return res.json({ photos: [] });
         }
 
-        res.json(result.rows[0]);
+        const op = result.rows[0];
+        res.json({
+            ...op,
+            is_online: isProfileOnline({ ...op, id: op.user_id, role: 'operator', is_operator: true }),
+        });
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
@@ -1721,6 +1735,10 @@ app.get('/api/discovery', authenticateToken, async (req, res) => {
 
         console.log(`[DISCOVERY] User ${userId} (${userGender}) -> Target: ${targetGender}. Tab: ${tab}, Page: ${pageNum}, Limit: ${limitNum}`);
 
+        const panelActive = isPanelActive();
+        const onlineSocketIds = getOnlineSocketUserIds();
+        const liveOnlineSql = `(u.id::text = ANY($5::text[]) OR ($6::boolean AND (u.role = 'operator' OR o.user_id IS NOT NULL OR u.gender = 'coin_bayisi')))`;
+
         let whereClause = `WHERE (LOWER(u.gender) = LOWER($1) OR u.gender = 'coin_bayisi' OR (LOWER($1) = 'kadin' AND LOWER(u.gender) IN ('kadin', 'kadın', 'female')) OR (LOWER($1) = 'erkek' AND LOWER(u.gender) IN ('erkek', 'male'))) AND u.role NOT IN ('admin', 'super_admin', 'moderator', 'staff') AND (u.gender_confirmed_at IS NOT NULL OR u.role = 'operator' OR u.gender = 'coin_bayisi') AND u.id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = $2 UNION SELECT blocker_id FROM blocks WHERE blocked_id = $2)`;
 
         let orderByClause = '';
@@ -1729,11 +1747,11 @@ app.get('/api/discovery', authenticateToken, async (req, res) => {
         } else if (tab === 'Popüler') {
             orderByClause = 'ORDER BY u.vip_level DESC, o.rating DESC NULLS LAST, u.created_at DESC, u.id DESC';
         } else if (tab === 'Çevrimiçi') {
-            whereClause += ' AND o.is_online = TRUE';
+            whereClause += ` AND ${liveOnlineSql}`;
             orderByClause = 'ORDER BY o.last_active_at DESC NULLS LAST, u.vip_level DESC, u.created_at DESC, u.id DESC';
         } else {
             // "Önerilen" or Default: Online -> New User (3 Days) -> Boosted -> VIP levels
-            orderByClause = 'ORDER BY o.is_online DESC NULLS LAST, (u.created_at >= NOW() - INTERVAL \'3 days\') DESC, COALESCE(active_boosts.val, FALSE) DESC, u.vip_level DESC, (coalesce(cardinality(o.photos), 0) > 0) DESC, u.created_at DESC, u.id DESC';
+            orderByClause = `ORDER BY ${liveOnlineSql} DESC, (u.created_at >= NOW() - INTERVAL '3 days') DESC, COALESCE(active_boosts.val, FALSE) DESC, u.vip_level DESC, (coalesce(cardinality(o.photos), 0) > 0) DESC, u.created_at DESC, u.id DESC`;
         }
 
         const query = `
@@ -1784,7 +1802,7 @@ app.get('/api/discovery', authenticateToken, async (req, res) => {
             LIMIT $3 OFFSET $4
         `;
 
-        const queryParams = [targetGender, userId, limitNum, offset];
+        const queryParams = [targetGender, userId, limitNum, offset, onlineSocketIds, panelActive];
         const startTime = Date.now();
         const result = await db.query(query, queryParams);
         const duration = Date.now() - startTime;
@@ -1808,6 +1826,7 @@ app.get('/api/discovery', authenticateToken, async (req, res) => {
             }
             return {
                 ...row,
+                is_online: isProfileOnline(row),
                 photos: parsedPhotos,
                 avatar_url: row.avatar_url || (parsedPhotos.length > 0 ? parsedPhotos[0] : null)
             };
@@ -1907,7 +1926,7 @@ app.get('/api/leaderboard', async (req, res) => {
                 level: op.vip_level || (operators.length - index > 20 ? 1 : Math.min(6, Math.floor(Math.random() * 5) + 1)),
                 gender: op.gender,
                 category: op.category,
-                is_online: op.is_online,
+                is_online: isProfileOnline({ ...op, role: 'operator', is_operator: true }),
                 bio: op.bio,
                 rank: index + 1,
                 rawScore: rawScore,
@@ -1994,6 +2013,8 @@ app.use('/api/vip', vipRoutes);
 app.use('/api/admin/crm', adminCrmRoutes);
 app.use('/api/admin/locked-photos', adminLockedPhotosRoutes);
 app.use('/api/daily-streak', dailyStreakRoutes);
+app.use('/api/destiny-match', destinyMatchRoutes);
+app.use('/api/profile-completion', profileCompletionRoutes);
 app.use('/api/admin', adminInsightsRouter);
 app.use('/api/cron', cronInsightsRouter);
 
@@ -4112,9 +4133,12 @@ app.get('/api/users/:userId/chats', async (req, res) => {
                 u.vip_level,
                 u.is_verified,
                 u.gender,
-                true as is_online 
+                u.id as partner_id,
+                u.role as partner_role,
+                (o.user_id IS NOT NULL) as is_operator
             FROM chats c
             LEFT JOIN users u ON u.id = CASE WHEN c.user_id = $1 THEN c.operator_id ELSE c.user_id END
+            LEFT JOIN operators o ON u.id::text = o.user_id::text
             WHERE (c.user_id = $1 OR c.operator_id = $1)
               AND CASE WHEN c.user_id = $1 THEN c.operator_id ELSE c.user_id END NOT IN (
                   SELECT blocked_id FROM blocks WHERE blocker_id = $1
@@ -4125,7 +4149,15 @@ app.get('/api/users/:userId/chats', async (req, res) => {
         `;
 
         const result = await db.query(simpleQuery, [userId]);
-        const processedRows = result.rows.map(row => sanitizeUser(row, req));
+        const processedRows = result.rows.map(row => ({
+            ...sanitizeUser(row, req),
+            is_online: isProfileOnline({
+                id: row.partner_id,
+                role: row.partner_role,
+                gender: row.gender,
+                is_operator: row.is_operator,
+            }),
+        }));
         console.log(`GET /api/users/${userId}/chats - Found ${processedRows.length} chats`);
         res.json(processedRows);
     } catch (err) {
@@ -6113,6 +6145,7 @@ io.use(async (socket, next) => {
 initializeSockets(io);
 
 io.on('connection', (socket) => {
+    registerSocketConnection(io, socket);
     const connLog = {
         timestamp: new Date().toISOString(),
         type: 'CLIENT_CONNECTED',
@@ -6941,6 +6974,7 @@ if (require.main === module) {
         startAiHookSweeper(io);
         startLockedPhotoPromoSweeper(io);
         startPendingChatReminderSweeper();
+        startRetentionNotificationSweeper();
         startDailySummaryScheduler(db);
     });
 }

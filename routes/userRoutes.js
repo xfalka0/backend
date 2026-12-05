@@ -7,6 +7,9 @@ const { withTransaction } = require('../utils/dbUtils');
 const { isUserPremiumActive } = require('../utils/vipUtils');
 const { checkProfileText, checkPhotoSecurity } = require('../utils/moderationFilter');
 const { autoClaimPendingWebhookPurchase } = require('../utils/revenuecatUtils');
+const { ensureChatStreakSchema, getIstanbulDates, formatChatStreak } = require('../services/chatStreakService');
+const { ensureRetentionNotificationSchema } = require('../services/retentionNotificationService');
+const { isProfileOnline } = require('../utils/presenceManager');
 
 const normalizeGenderValue = (gender) => {
     const raw = (gender || '').toString().trim().toLowerCase();
@@ -180,6 +183,7 @@ router.get('/:id', async (req, res) => {
         const targetUserId = req.params.id;
         const result = await db.query(`
             SELECT u.*, 
+                   (o.user_id IS NOT NULL) as is_operator,
                    un.expires_at as nobility_expires_at, 
                    nt.key as nobility_key, 
                    nt.name as nobility_name, 
@@ -187,6 +191,7 @@ router.get('/:id', async (req, res) => {
                    nt.badge_url as nobility_badge_url, 
                    nt.name_color as nobility_name_color
             FROM users u
+            LEFT JOIN operators o ON u.id::text = o.user_id::text
             LEFT JOIN user_nobility un ON u.id = un.user_id AND un.is_active = TRUE AND un.expires_at > NOW()
             LEFT JOIN nobility_titles nt ON un.title_id = nt.id
             WHERE u.id::text = $1::text
@@ -210,6 +215,7 @@ router.get('/:id', async (req, res) => {
         userData.following_count = parseInt(followingRes.rows[0]?.count || 0, 10);
         userData.followers_count = parseInt(followersRes.rows[0]?.count || 0, 10);
         userData.gifts_count = parseInt(giftsRes.rows[0]?.count || 0, 10);
+        userData.is_online = isProfileOnline(userData);
 
         // Push notification on profile view (non-blocking)
         const authHeader = req.headers['authorization'];
@@ -423,6 +429,18 @@ router.get('/:userId/chats', async (req, res) => {
             isOperator = requestingUser.gender === 'kadin' || ['operator', 'staff', 'moderator', 'admin', 'super_admin'].includes(requestingUser.role);
         }
 
+        try {
+            await ensureChatStreakSchema();
+        } catch (_) {}
+
+        const { todayStr, yesterdayStr } = await getIstanbulDates().catch(() => {
+            const now = new Date();
+            return {
+                todayStr: now.toISOString().slice(0, 10),
+                yesterdayStr: new Date(now.getTime() - 86400000).toISOString().slice(0, 10),
+            };
+        });
+
         const query = `
             SELECT c.id, c.operator_id, c.user_id, c.last_message_at,
                 COALESCE(
@@ -444,24 +462,61 @@ router.get('/:userId/chats', async (req, res) => {
                 (SELECT COUNT(*)::int FROM messages WHERE chat_id = c.id AND sender_id::text != $1::text AND is_read = false) as unread_count,
                 COALESCE(u.display_name, u.username, 'Bilinmeyen Kullanıcı') as name,
                 COALESCE(u.avatar_url, 'https://via.placeholder.com/150') as avatar_url,
-                u.vip_level, u.is_verified, u.gender, true as is_online,
+                u.vip_level, u.is_verified, u.gender,
+                u.id as partner_id, u.role as partner_role,
+                (o.user_id IS NOT NULL) as is_operator,
                 un.expires_at as nobility_expires_at, 
                 nt.key as nobility_key, 
                 nt.name as nobility_name, 
                 nt.level as nobility_level, 
                 nt.badge_url as nobility_badge_url, 
-                nt.name_color as nobility_name_color
+                nt.name_color as nobility_name_color,
+                cs.current_streak AS streak_raw_count,
+                cs.longest_streak AS streak_longest,
+                cs.last_user_msg_date AS streak_last_user_msg_date,
+                cs.last_operator_msg_date AS streak_last_operator_msg_date,
+                cs.last_streak_date AS streak_last_streak_date
             FROM chats c
             LEFT JOIN users u ON u.id = CASE WHEN c.user_id::text = $1::text THEN c.operator_id ELSE c.user_id END
+            LEFT JOIN operators o ON u.id::text = o.user_id::text
             LEFT JOIN user_nobility un ON u.id = un.user_id AND un.is_active = TRUE AND un.expires_at > NOW()
             LEFT JOIN nobility_titles nt ON un.title_id = nt.id
+            LEFT JOIN chat_streaks cs ON cs.chat_id = c.id::text
             WHERE c.user_id::text = $1::text OR c.operator_id::text = $1::text
             ORDER BY c.last_message_at DESC
             LIMIT $2 OFFSET $3
         `;
 
         const result = await db.query(query, [userId, limit, offset]);
-        res.json(result.rows.map(row => sanitizeUser(row, req)));
+        const enrichedRows = result.rows.map(row => {
+            const streakInfo = formatChatStreak({
+                current_streak: row.streak_raw_count ?? row.streak_count ?? 0,
+                longest_streak: row.streak_longest ?? 0,
+                last_user_msg_date: row.streak_last_user_msg_date,
+                last_operator_msg_date: row.streak_last_operator_msg_date,
+                last_streak_date: row.streak_last_streak_date,
+            }, todayStr, yesterdayStr);
+
+            const sanitized = sanitizeUser(row, req);
+            return {
+                ...sanitized,
+                is_online: isProfileOnline({
+                    id: row.partner_id,
+                    role: row.partner_role,
+                    gender: row.gender,
+                    is_operator: row.is_operator,
+                }),
+                streak_count: streakInfo.streak,
+                streak_longest: streakInfo.longestStreak,
+                streak_completed_today: streakInfo.completedToday,
+                streak_user_sent_today: streakInfo.userSentToday,
+                streak_operator_sent_today: streakInfo.operatorSentToday,
+                streak_at_risk: streakInfo.atRisk,
+                streak_tier: streakInfo.tier,
+                streak_badge_label: streakInfo.badgeLabel,
+            };
+        });
+        res.json(enrichedRows);
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
@@ -639,6 +694,36 @@ router.post('/report', authenticateToken, async (req, res) => {
         res.json({ success: true, message: 'Kullanıcı raporlandı.' });
     } catch (err) {
         res.status(500).json({ error: err.message });
+    }
+});
+
+// PUT /me/notification-preferences - Persist notification switches for retention push filtering
+router.put('/me/notification-preferences', authenticateToken, async (req, res) => {
+    try {
+        await ensureRetentionNotificationSchema();
+        const raw = req.body && typeof req.body === 'object' ? req.body : {};
+        const prefs = {
+            all: raw.all !== false,
+            messages: raw.messages !== false,
+            voiceCalls: raw.voiceCalls !== false,
+            matching: raw.matching !== false,
+            reminders: raw.reminders !== false,
+        };
+        const result = await db.query(
+            `UPDATE users
+             SET notification_preferences = $1::jsonb,
+                 updated_at = NOW()
+             WHERE id::text = $2::text
+             RETURNING notification_preferences`,
+            [JSON.stringify(prefs), String(req.user.id)]
+        );
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
+        }
+        res.json({ success: true, preferences: result.rows[0].notification_preferences || prefs });
+    } catch (err) {
+        console.error('[USER_NOTIFY_PREFS] Update error:', err.message);
+        res.status(500).json({ error: 'Bildirim tercihleri kaydedilemedi.' });
     }
 });
 

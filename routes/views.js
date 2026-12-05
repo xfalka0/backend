@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../db');
 const { sendPushNotification } = require('../utils/notificationUtils');
+const { isProfileOnline } = require('../utils/presenceManager');
 
 // Track a profile view
 router.post('/', async (req, res) => {
@@ -105,8 +106,8 @@ router.get('/:userId', async (req, res) => {
         // Get unique recent real visitors
         const views = await pool.query(`
             SELECT DISTINCT ON (v.viewer_id) 
-                   v.id as view_id, u.id, u.username, u.avatar_url, u.gender, v.created_at,
-                   o.is_online, u.vip_level
+                   v.id as view_id, u.id, u.username, u.avatar_url, u.gender, u.role, v.created_at,
+                   (o.user_id IS NOT NULL) as is_operator, u.vip_level
             FROM profile_views v
             JOIN users u ON v.viewer_id::text = u.id::text
             LEFT JOIN operators o ON u.id::text = o.user_id::text
@@ -118,7 +119,7 @@ router.get('/:userId', async (req, res) => {
         
         // Dynamically fetch operators to simulate active visitor engagement
         let opsQuery = `
-            SELECT u.id, u.username, u.avatar_url, u.gender, o.is_online, u.vip_level
+            SELECT u.id, u.username, u.avatar_url, u.gender, u.role, TRUE as is_operator, u.vip_level
             FROM users u
             JOIN operators o ON u.id::text = o.user_id::text
         `;
@@ -162,7 +163,9 @@ router.get('/:userId', async (req, res) => {
                         avatar_url: op.avatar_url,
                         gender: op.gender,
                         created_at: fakeTime.toISOString(),
-                        is_online: op.is_online,
+                        role: op.role || 'operator',
+                        is_operator: true,
+                        is_online: isProfileOnline({ ...op, role: op.role || 'operator', is_operator: true }),
                         vip_level: op.vip_level || 0
                     });
                 }
@@ -178,6 +181,7 @@ router.get('/:userId', async (req, res) => {
             if (isClear) {
                 return {
                     ...view,
+                    is_online: isProfileOnline(view),
                     is_blurred: false
                 };
             } else {
@@ -212,8 +216,8 @@ router.get('/history/:userId', async (req, res) => {
     try {
         const views = await pool.query(`
             SELECT DISTINCT ON (v.viewed_user_id) 
-                   v.id as view_id, u.id, u.username, u.avatar_url, u.gender, v.created_at,
-                   o.is_online
+                   v.id as view_id, u.id, u.username, u.avatar_url, u.gender, u.role, v.created_at,
+                   (o.user_id IS NOT NULL) as is_operator
             FROM profile_views v
             JOIN users u ON v.viewed_user_id::text = u.id::text
             LEFT JOIN operators o ON u.id::text = o.user_id::text
@@ -221,7 +225,9 @@ router.get('/history/:userId', async (req, res) => {
             ORDER BY v.viewed_user_id, v.created_at DESC
         `, [userId]);
 
-        const sortedViews = views.rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+        const sortedViews = views.rows
+            .map(v => ({ ...v, is_online: isProfileOnline(v) }))
+            .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
         res.json({
             history: sortedViews

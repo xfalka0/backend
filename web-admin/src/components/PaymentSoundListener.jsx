@@ -44,7 +44,8 @@ export default function PaymentSoundListener() {
 
         const socket = io(SOCKET_URL, {
             transports: ['websocket', 'polling'],
-            auth: { token },
+            auth: { token, client: 'web-admin' },
+            query: { client: 'web-admin' },
         });
 
         socket.on('new_payment', (data) => {

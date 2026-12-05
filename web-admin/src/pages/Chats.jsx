@@ -309,8 +309,8 @@ const Chats = () => {
         socketRef.current = io(SOCKET_URL, {
             transports: ['websocket', 'polling'],
             reconnection: true,
-            auth: { token: token },
-            query: { token: token },
+            auth: { token: token, client: 'web-admin' },
+            query: { token: token, client: 'web-admin' },
             extraHeaders: { Authorization: `Bearer ${token}` }
         });
 

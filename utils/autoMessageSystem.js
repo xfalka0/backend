@@ -1,6 +1,7 @@
 const db = require('../db');
 const { sendPushNotification } = require('./notificationUtils');
 const { ensureMessageAttributionColumns } = require('./paymentAttribution');
+const { onChatMessagePersisted } = require('../services/chatEngagementHooks');
 
 /**
  * Otomatik Bot / Operatör Mesajlaşma Sistemi
@@ -296,6 +297,7 @@ async function sendSingleAutoMessage(io, userId, isFirstRound = false, options =
 
             console.log(`[AUTO-MSG] Gönderildi: [${selectedOp.display_name}] (${selectedOp.id}) -> Kullanıcı ${user.username} (${userId}): "${msgText}"`);
         }
+        onChatMessagePersisted({ chatId, senderId: selectedOp.id, contentType: 'text', io }).catch(() => {});
 
         // 8. Push Bildirimi (Yalnızca kullanıcı aktif sokette değilse gönder; uygulama içindeyken boğma)
         if (!activeUserSessions.has(userIdStr)) {
@@ -540,6 +542,7 @@ async function runOfflineHookNotifications(io) {
                 'INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, is_read, created_at) VALUES ($1, $2, $3, $4, $5, false, NOW())',
                 [chatId, op.id, hookText, 'text', 'auto_message']
             );
+            onChatMessagePersisted({ chatId, senderId: op.id, contentType: 'text', io: null }).catch(() => {});
 
             // Spam önleme zaman damgasını güncelle
             await db.query('UPDATE users SET last_auto_message_at = NOW() WHERE id = $1', [u.id]);

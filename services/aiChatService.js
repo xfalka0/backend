@@ -2,6 +2,7 @@ const db = require('../db');
 const fs = require('fs');
 const { sendPushNotification } = require('../utils/notificationUtils');
 const { ensureMessageAttributionColumns } = require('../utils/paymentAttribution');
+const { onChatMessagePersisted } = require('./chatEngagementHooks');
 
 // Zamandan bağımsız flörtöz kısa mesaj havuzu (noktalamasız, tamamen küçük harf)
 const TIMELESS_FALLBACKS = [
@@ -1226,6 +1227,7 @@ async function sendNumaraHookNow({ io, userId, chatId, operatorId }) {
                 last_message_at: new Date()
             });
         }
+        onChatMessagePersisted({ chatId: targetChatId, senderId: targetOperatorId, contentType: 'text', io }).catch(() => {});
 
         sendPushNotification(userId, {
             title: opDisplayName,
@@ -1289,6 +1291,7 @@ async function sendNumaraHookNow({ io, userId, chatId, operatorId }) {
                         last_message_at: new Date()
                     });
                 }
+                onChatMessagePersisted({ chatId: targetChatId, senderId: targetOperatorId, contentType: 'text', io }).catch(() => {});
 
                 sendPushNotification(userId, {
                     title: opDisplayName,
@@ -1972,6 +1975,7 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
                 last_message_at: new Date()
             });
         }
+        onChatMessagePersisted({ chatId, senderId: operatorId, contentType: 'text', io }).catch(() => {});
 
         sendPushNotification(userId, {
             title: opDisplayName,
@@ -2033,6 +2037,7 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
                     });
                     io.emit('admin_notification', imgToEmit);
                 }
+                onChatMessagePersisted({ chatId, senderId: operatorId, contentType: 'image', io }).catch(() => {});
 
                 sendPushNotification(userId, {
                     title: opDisplayName,

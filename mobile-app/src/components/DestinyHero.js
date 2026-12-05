@@ -11,9 +11,12 @@ import Animated, {
 
 const { width } = Dimensions.get('window');
 
-const DestinyHero = ({ onPress }) => {
+const DestinyHero = ({ onPress, todayMatchCount = 0 }) => {
     // Only press spring feedback runs; continuous idle loop removed to eliminate idle CPU & scroll jank
     const scale = useSharedValue(1);
+    const badgeLabel = todayMatchCount > 0
+        ? `Ücretsiz • Bugün ${todayMatchCount} eşleşme`
+        : 'Ücretsiz • İlgi alanına göre eşleş';
 
     const handlePressIn = () => {
         scale.value = withTiming(0.92, { duration: 150 });
@@ -65,7 +68,7 @@ const DestinyHero = ({ onPress }) => {
                                 Kaderindeki kişiyi keşfet
                             </Text>
                             <View style={styles.bottomBadge}>
-                                <Text style={styles.bottomText} adjustsFontSizeToFit numberOfLines={1}>Dokun ve eşleşmeni başlat</Text>
+                                <Text style={styles.bottomText} adjustsFontSizeToFit numberOfLines={1}>{badgeLabel}</Text>
                                 <Ionicons name="sparkles" size={10} color="#ec4899" style={{ marginLeft: 4 }} />
                             </View>
                         </View>

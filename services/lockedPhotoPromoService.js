@@ -2,6 +2,7 @@ const db = require('../db');
 const { sendPushNotification } = require('../utils/notificationUtils');
 const { getActiveCustomerIds } = require('../utils/autoMessageSystem');
 const { ensureMessageAttributionColumns } = require('../utils/paymentAttribution');
+const { onChatMessagePersisted } = require('./chatEngagementHooks');
 
 const TR_TZ = 'Europe/Istanbul';
 
@@ -430,6 +431,7 @@ async function deliverLockedPhotoToUser({
             });
             io.emit('admin_notification', preMsgToEmit);
         }
+        onChatMessagePersisted({ chatId, senderId: operator.id, contentType: 'text', io }).catch(() => {});
 
         // 2. 5 - 12 saniye arası doğal gecikme (yazıyor... efektiyle) ardından kilitli fotoğraf
         const delayMs = 5000 + Math.floor(Math.random() * 7001);
@@ -499,6 +501,7 @@ async function deliverLockedPhotoToUser({
                     });
                     io.emit('admin_notification', lockedMsgToEmit);
                 }
+                onChatMessagePersisted({ chatId, senderId: operator.id, contentType: 'locked_image', io }).catch(() => {});
 
                 const isCurrentlyOnline = getActiveCustomerIds().includes(userIdStr);
                 if (triggerType === 'evening_offline_push' || !isCurrentlyOnline) {

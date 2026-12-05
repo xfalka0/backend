@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
-import { StyleSheet, View, Animated, Easing } from 'react-native';
+import { StyleSheet, View, Animated, Easing, TouchableOpacity } from 'react-native';
 import GlassCard from '../ui/GlassCard';
+import VipFrame from '../ui/VipFrame';
 import { useScreenActive } from '../../utils/useScreenActive';
 
 const Dot = ({ index, shouldAnimate }) => {
@@ -15,15 +16,15 @@ const Dot = ({ index, shouldAnimate }) => {
         const anim = Animated.loop(
             Animated.sequence([
                 Animated.timing(translateY, {
-                    toValue: -6,
-                    duration: 400,
+                    toValue: -5,
+                    duration: 380,
                     useNativeDriver: true,
                     easing: Easing.ease,
-                    delay: index * 200,
+                    delay: index * 180,
                 }),
                 Animated.timing(translateY, {
                     toValue: 0,
-                    duration: 400,
+                    duration: 380,
                     useNativeDriver: true,
                     easing: Easing.ease,
                 }),
@@ -40,10 +41,23 @@ const Dot = ({ index, shouldAnimate }) => {
     );
 };
 
-const TypingIndicator = () => {
+const TypingIndicator = ({ avatar, vipLevel = 0, onAvatarPress }) => {
     const { shouldAnimate } = useScreenActive();
     return (
-        <View style={{ marginLeft: 16, marginBottom: 8, alignSelf: 'flex-start' }}>
+        <View style={styles.row}>
+            <TouchableOpacity
+                style={styles.avatarWrapper}
+                onPress={onAvatarPress}
+                activeOpacity={onAvatarPress ? 0.7 : 1}
+                disabled={!onAvatarPress}
+            >
+                <VipFrame
+                    level={vipLevel}
+                    avatar={avatar}
+                    size={35}
+                    isStatic={true}
+                />
+            </TouchableOpacity>
             <GlassCard intensity={30} tint="dark" style={styles.container}>
                 <Dot index={0} shouldAnimate={shouldAnimate} />
                 <Dot index={1} shouldAnimate={shouldAnimate} />
@@ -54,20 +68,34 @@ const TypingIndicator = () => {
 };
 
 const styles = StyleSheet.create({
+    row: {
+        flexDirection: 'row',
+        alignItems: 'flex-end',
+        paddingHorizontal: 12,
+        marginBottom: 8,
+        alignSelf: 'flex-start',
+    },
+    avatarWrapper: {
+        marginBottom: 2,
+        marginRight: 8,
+    },
     container: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingVertical: 12,
-        paddingHorizontal: 16,
-        borderRadius: 20,
-        gap: 6,
+        paddingVertical: 11,
+        paddingHorizontal: 14,
+        borderTopLeftRadius: 20,
+        borderTopRightRadius: 20,
+        borderBottomRightRadius: 20,
+        borderBottomLeftRadius: 4,
+        gap: 5,
     },
     dot: {
         width: 7,
         height: 7,
         borderRadius: 3.5,
         backgroundColor: '#fff',
-        opacity: 0.6,
+        opacity: 0.7,
         marginHorizontal: 1,
     },
 });

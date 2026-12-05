@@ -7,6 +7,9 @@ const { getRtcProvider } = require('../utils/rtcProvider');
 const { listTopBuyers, nudgeBuyer } = require('../services/topBuyersNudgeService');
 const { isUserPremiumActive } = require('../utils/vipUtils');
 const { getPendingReplyForUser } = require('../services/pendingChatReminderService');
+const { getChatStreakForUser } = require('../services/chatStreakService');
+const { getChatIntimacyForUser, getPartnerIntimacyForUser } = require('../services/chatIntimacyService');
+const { isProfileOnline } = require('../utils/presenceManager');
 
 const ADMIN_CHAT_SELECT = `
     SELECT c.*, 
@@ -180,15 +183,27 @@ router.get('/', authenticateToken, async (req, res) => {
                 (SELECT COUNT(*)::int FROM messages WHERE chat_id = c.id AND sender_id::text != $1::text AND is_read = false) as unread_count,
                 COALESCE(u.display_name, u.username, 'Bilinmeyen Kullanıcı') as name,
                 COALESCE(u.avatar_url, 'https://via.placeholder.com/150') as avatar_url,
-                u.vip_level, u.is_verified, u.gender, true as is_online
+                u.vip_level, u.is_verified, u.gender,
+                u.id as partner_id, u.role as partner_role,
+                (o.user_id IS NOT NULL) as is_operator
             FROM chats c
             JOIN users u ON (CASE WHEN c.user_id::text = $1::text THEN c.operator_id = u.id ELSE c.user_id = u.id END)
+            LEFT JOIN operators o ON u.id::text = o.user_id::text
             WHERE c.user_id::text = $1::text OR c.operator_id::text = $1::text
             ORDER BY c.last_message_at DESC NULLS LAST
             LIMIT $2 OFFSET $3
         `;
         const result = await db.query(query, [userId, limit, offset]);
-        res.json(result.rows);
+        const rows = result.rows.map(row => ({
+            ...row,
+            is_online: isProfileOnline({
+                id: row.partner_id,
+                role: row.partner_role,
+                gender: row.gender,
+                is_operator: row.is_operator,
+            }),
+        }));
+        res.json(rows);
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
@@ -280,6 +295,39 @@ router.get('/:chatId/notes', authenticateToken, authorizeRole('admin', 'super_ad
     } catch (err) {
         console.error('GET /api/chats/:chatId/notes ERROR:', err.message);
         res.status(500).json({ error: err.message });
+    }
+});
+
+// GET CHAT STREAK STATUS
+router.get('/:chatId/streak', authenticateToken, async (req, res) => {
+    try {
+        const data = await getChatStreakForUser(req.params.chatId, req.user.id, req.user.role);
+        res.json(data);
+    } catch (err) {
+        console.error('GET /api/chats/:chatId/streak ERROR:', err.message);
+        res.status(err.status || 500).json({ error: err.message || 'Sohbet serisi alınamadı.' });
+    }
+});
+
+// GET PARTNER INTIMACY LEVEL (For OperatorProfileScreen)
+router.get('/intimacy/partner/:partnerId', authenticateToken, async (req, res) => {
+    try {
+        const data = await getPartnerIntimacyForUser(req.user.id, req.params.partnerId);
+        res.json(data);
+    } catch (err) {
+        console.error('GET /api/chats/intimacy/partner/:partnerId ERROR:', err.message);
+        res.status(err.status || 500).json({ error: err.message || 'Yakınlık seviyesi alınamadı.' });
+    }
+});
+
+// GET CHAT INTIMACY LEVEL
+router.get('/:chatId/intimacy', authenticateToken, async (req, res) => {
+    try {
+        const data = await getChatIntimacyForUser(req.params.chatId, req.user.id, req.user.role);
+        res.json(data);
+    } catch (err) {
+        console.error('GET /api/chats/:chatId/intimacy ERROR:', err.message);
+        res.status(err.status || 500).json({ error: err.message || 'Yakınlık seviyesi alınamadı.' });
     }
 });
 

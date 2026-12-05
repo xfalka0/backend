@@ -218,6 +218,29 @@ function AppContent() {
         if (data.type === 'new_follower') {
             return { name: 'Favorites' };
         }
+        if (data.type === 'favorite_online' && data.operatorId) {
+            return {
+                name: 'OperatorProfile',
+                params: {
+                    operator: {
+                        id: data.operatorId,
+                        name: data.operatorName || 'Profil',
+                        avatar_url: data.operatorAvatar,
+                        is_online: true,
+                    },
+                    user: currentUser,
+                },
+            };
+        }
+        if (data.type === 'daily_streak_rescue' || data.type === 'vip_boost_reminder') {
+            return {
+                name: 'Main',
+                params: {
+                    screen: 'Profil',
+                    params: currentUser ? { user: currentUser } : undefined,
+                },
+            };
+        }
         return null;
     }, []);
 
@@ -236,6 +259,15 @@ function AppContent() {
         if (!target) return;
 
         const currentUser = useAppStore.getState().user;
+        if (target.name === 'Main') {
+            navigationRef.dispatch(
+                CommonActions.reset({
+                    index: 0,
+                    routes: [{ name: 'Main', params: target.params }],
+                })
+            );
+            return;
+        }
         navigationRef.dispatch(
             CommonActions.reset({
                 index: 1,

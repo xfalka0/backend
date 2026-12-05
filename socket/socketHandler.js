@@ -5,6 +5,8 @@ const { processAiAutoReply, scheduleAiNumaraHook } = require('../services/aiChat
 const { isUserPremiumActive } = require('../utils/vipUtils');
 const { logFreeMessagesExhausted } = require('../utils/helpers');
 const { ensureMessageAttributionColumns } = require('../utils/paymentAttribution');
+const { onChatMessagePersisted } = require('../services/chatEngagementHooks');
+const { recordCallIntimacy } = require('../services/chatIntimacyService');
 
 const MANAGEMENT_ROLES = ['admin', 'super_admin', 'moderator', 'staff', 'operator'];
 const isManagementRole = (role) => MANAGEMENT_ROLES.includes((role || '').toString().trim().toLowerCase());
@@ -419,6 +421,10 @@ async function endCallSession(io, chatId, reason) {
 
         await client.query('UPDATE chats SET last_message_at = NOW(), last_message = $2 WHERE id = $1', [chatId, lastMsgPreview]);
         await client.query('COMMIT');
+
+        if (durationSeconds >= 10) {
+            recordCallIntimacy({ chatId, durationSeconds, io }).catch(() => {});
+        }
 
         console.log(`[CALL LOG 🟢] Saved call stub msgId=${savedMsg.id}, duration=${durationStr}`);
 
@@ -850,6 +856,15 @@ function initializeSockets(io) {
                 }
 
                 await client.query('COMMIT');
+
+                onChatMessagePersisted({
+                    chatId,
+                    senderId: finalSenderId,
+                    contentType: type || 'text',
+                    giftCost: giftDetails?.cost || 0,
+                    contentLength: typeof content === 'string' ? content.trim().length : 0,
+                    io,
+                }).catch(() => {});
 
                 // --- 3.5. EXECUTE COMMISSION LATER (SAFE ZONE) ---
                 if (commissionDataToRunLater) {

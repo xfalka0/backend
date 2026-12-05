@@ -3,6 +3,7 @@ const router = express.Router();
 const pool = require('../db');
 const { authenticateToken } = require('../middleware/auth');
 const { isUserVipActive } = require('../utils/vipUtils');
+const { isProfileOnline } = require('../utils/presenceManager');
 
 // Add a user to favorites
 router.post('/', async (req, res) => {
@@ -124,8 +125,8 @@ router.get('/:userId', async (req, res) => {
     const { userId } = req.params;
     try {
         const favorites = await pool.query(`
-            SELECT u.id, COALESCE(u.display_name, u.username) as name, u.username as raw_username, u.avatar_url, u.gender, u.job, u.is_vip,
-                   o.is_online, o.category
+            SELECT u.id, COALESCE(u.display_name, u.username) as name, u.username as raw_username, u.avatar_url, u.gender, u.job, u.is_vip, u.role,
+                   (o.user_id IS NOT NULL) as is_operator, o.category
             FROM favorites f
             JOIN users u ON f.target_user_id::text = u.id::text
             LEFT JOIN operators o ON u.id::text = o.user_id::text
@@ -133,7 +134,10 @@ router.get('/:userId', async (req, res) => {
             ORDER BY f.created_at DESC
         `, [userId]);
 
-        res.json(favorites.rows);
+        res.json(favorites.rows.map(row => ({
+            ...row,
+            is_online: isProfileOnline(row),
+        })));
     } catch (err) {
         console.error('Get Favorites Error:', err);
         res.status(500).json({ error: 'Server error' });
@@ -163,8 +167,8 @@ router.get('/:userId/fans', authenticateToken, async (req, res) => {
         const isVip = isUserVipActive(user);
 
         const fans = await pool.query(`
-            SELECT u.id, COALESCE(u.display_name, u.username) as name, u.username, u.avatar_url, u.gender, u.is_vip, f.created_at,
-                   o.is_online
+            SELECT u.id, COALESCE(u.display_name, u.username) as name, u.username, u.avatar_url, u.gender, u.is_vip, u.role, f.created_at,
+                   (o.user_id IS NOT NULL) as is_operator
             FROM favorites f
             JOIN users u ON f.user_id::text = u.id::text
             LEFT JOIN operators o ON u.id::text = o.user_id::text
@@ -177,7 +181,10 @@ router.get('/:userId/fans', authenticateToken, async (req, res) => {
 
         const processedFans = sortedFans.map(fan => {
             if (isVip) {
-                return fan;
+                return {
+                    ...fan,
+                    is_online: isProfileOnline(fan),
+                };
             } else {
                 return {
                     id: fan.id,

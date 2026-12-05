@@ -24,6 +24,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ImageViewing from 'react-native-image-viewing';
 import { resolveImageUrl } from '../utils/imageUtils';
 import { maskContactInfo } from '../utils/textUtils';
+import IntimacyDetailModal from '../components/IntimacyDetailModal';
+import { getIntimacyAppearance } from '../utils/intimacyTheme';
 
 const { width } = Dimensions.get('window');
 const HEADER_HEIGHT = width * 1.2;
@@ -38,6 +40,8 @@ export default function OperatorProfileScreen({ route, navigation }) {
     const [isImageViewerVisible, setIsImageViewerVisible] = useState(false);
     const [currentImageIndex, setCurrentImageIndex] = useState(0);
     const [followerStats, setFollowerStats] = useState({ followers: 0, following: 0 });
+    const [intimacyInfo, setIntimacyInfo] = useState(null);
+    const [showIntimacyModal, setShowIntimacyModal] = useState(false);
 
     useEffect(() => {
         const onBackPress = () => {
@@ -80,6 +84,18 @@ export default function OperatorProfileScreen({ route, navigation }) {
                 }
             })
             .catch(e => console.log('[OperatorProfileScreen] Fetch full user profile err:', e.message));
+
+        if (user?.id && String(user.id) !== String(targetId)) {
+            AsyncStorage.getItem('token').then(token => {
+                if (!token) return;
+                axios.get(`${API_URL}/chats/intimacy/partner/${targetId}`, {
+                    headers: { Authorization: `Bearer ${token}` },
+                    timeout: 6000,
+                }).then(res => {
+                    if (res.data) setIntimacyInfo(res.data);
+                }).catch(() => {});
+            }).catch(() => {});
+        }
     }, [initialOperator?.user_id || initialOperator?.id]);
 
     const submitReport = async (reason) => {
@@ -451,6 +467,46 @@ export default function OperatorProfileScreen({ route, navigation }) {
                         </View>
 
                         <View>
+                            {/* Yakınlık Seviyesi Bilgi Kartı */}
+                            {intimacyInfo && (() => {
+                                const look = getIntimacyAppearance(intimacyInfo.level || 1);
+                                const pct = Math.max(0, Math.min(100, Number(intimacyInfo.progressPercent ?? 0)));
+                                return (
+                                    <TouchableOpacity
+                                        activeOpacity={0.85}
+                                        onPress={() => setShowIntimacyModal(true)}
+                                        style={[styles.intimacyCard, { borderColor: look.borderColor }]}
+                                    >
+                                        <View style={styles.intimacyTopRow}>
+                                            <View style={styles.intimacyTitleRow}>
+                                                <View style={[styles.intimacyIconBox, { backgroundColor: look.badgeBg }]}>
+                                                    <Ionicons name={look.icon} size={15} color={look.iconColor} />
+                                                </View>
+                                                <View>
+                                                    <Text style={styles.intimacyTitle}>
+                                                        Yakınlık: Sv.{look.level} {look.title}
+                                                    </Text>
+                                                    <Text style={styles.intimacySub}>
+                                                        {intimacyInfo.nextLevel
+                                                            ? `${Number(intimacyInfo.preciseXp ?? intimacyInfo.xp ?? 0).toFixed(2)} / ${intimacyInfo.nextLevel.minXp} XP • Sonraki: ${intimacyInfo.nextLevel.title} (+${intimacyInfo.nextLevel.bonusCoins} Coin)`
+                                                            : `${Number(intimacyInfo.preciseXp ?? intimacyInfo.xp ?? 0).toFixed(2)} XP • En Yüksek Seviye Açık!`}
+                                                    </Text>
+                                                </View>
+                                            </View>
+                                            <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.5)" />
+                                        </View>
+                                        <View style={styles.intimacyTrack}>
+                                            <LinearGradient
+                                                colors={look.colors}
+                                                start={{ x: 0, y: 0 }}
+                                                end={{ x: 1, y: 0 }}
+                                                style={[styles.intimacyFill, { width: `${Math.max(4, pct)}%` }]}
+                                            />
+                                        </View>
+                                    </TouchableOpacity>
+                                );
+                            })()}
+
                             {/* 1. Fotoğraf Albümü (En Üstte) */}
                             {operator.photos && operator.photos.length > 0 && (
                                 <View style={styles.section}>
@@ -685,6 +741,12 @@ export default function OperatorProfileScreen({ route, navigation }) {
                     doubleTapToZoomEnabled={true}
                 />
             )}
+            <IntimacyDetailModal
+                visible={showIntimacyModal}
+                onClose={() => setShowIntimacyModal(false)}
+                intimacy={intimacyInfo}
+                partnerName={operator.name || operator.display_name}
+            />
         </View>
     );
 }
@@ -902,6 +964,52 @@ const styles = StyleSheet.create({
         lineHeight: 18,
         color: '#cbd5e1',
         opacity: 0.9,
+    },
+    intimacyCard: {
+        marginBottom: 18,
+        padding: 12,
+        borderRadius: 16,
+        backgroundColor: 'rgba(255, 255, 255, 0.05)',
+        borderWidth: 1,
+    },
+    intimacyTopRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        marginBottom: 8,
+    },
+    intimacyTitleRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        flex: 1,
+    },
+    intimacyIconBox: {
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    intimacyTitle: {
+        color: '#fff',
+        fontSize: 13.5,
+        fontWeight: '800',
+    },
+    intimacySub: {
+        color: 'rgba(255,255,255,0.65)',
+        fontSize: 11,
+        marginTop: 1,
+    },
+    intimacyTrack: {
+        height: 6,
+        borderRadius: 99,
+        backgroundColor: 'rgba(255,255,255,0.08)',
+        overflow: 'hidden',
+    },
+    intimacyFill: {
+        height: '100%',
+        borderRadius: 99,
     },
     albumScroll: {
         marginHorizontal: -20,

@@ -41,6 +41,9 @@ import ImageLightbox from '../components/ui/ImageLightbox';
 
 import { useChat } from '../contexts/ChatContext';
 import QuickActionsModal from '../components/QuickActionsModal';
+import IntimacyDetailModal from '../components/IntimacyDetailModal';
+import IntimacyHeartBadge from '../components/ui/IntimacyHeartBadge';
+import { getStreakAppearance } from '../utils/streakTheme';
 
 const getSystemNoticeMeta = (item) => {
     const rawText = typeof item?.content === 'string' ? item.content.trim() : '';
@@ -235,9 +238,14 @@ export default function ChatScreen({ route, navigation }) {
         nobility_name,
         nobility_name_color,
         chatType,
-        familyId
+        familyId,
+        prefillMessage,
+        icebreakers: routeIcebreakers,
+        destinyMeta,
+        initialStreak
     } = route.params;
     const isFamilyChat = chatType === 'family';
+    const initialPrefill = typeof prefillMessage === 'string' ? prefillMessage : '';
 
     // User Handling (routeUser has lowest priority so stale navigation params never override fresh Store/API user state)
     const globalUser = useAppStore(state => state.user) || {};
@@ -268,8 +276,19 @@ export default function ChatScreen({ route, navigation }) {
     const [hasMoreMessages, setHasMoreMessages] = useState(true);
     const [isTyping, setIsTyping] = useState(false);
     const lastInputEventCountRef = useRef(0);
-    const inputTextRef = useRef('');
+    const inputTextRef = useRef(initialPrefill);
     const textInputRef = useRef(null);
+    const [destinyIcebreakers, setDestinyIcebreakers] = useState(() =>
+        Array.isArray(routeIcebreakers) ? routeIcebreakers.filter(Boolean) : []
+    );
+    const [showIcebreakerBar, setShowIcebreakerBar] = useState(() =>
+        Array.isArray(routeIcebreakers) && routeIcebreakers.filter(Boolean).length > 0
+    );
+    const [streakInfo, setStreakInfo] = useState(initialStreak || null);
+    const [intimacyInfo, setIntimacyInfo] = useState(null);
+    const [showIntimacyModal, setShowIntimacyModal] = useState(false);
+    const [streakMilestoneBanner, setStreakMilestoneBanner] = useState(null);
+    const streakBannerTimerRef = useRef(null);
     const tempSeqRef = useRef(0);
     const sendQueueRef = useRef(Promise.resolve());
     const pendingAckResolversRef = useRef(new Map());
@@ -336,32 +355,83 @@ export default function ChatScreen({ route, navigation }) {
     const [unlockCostSelection, setUnlockCostSelection] = useState(200);
     const [partnerName, setPartnerName] = useState(name);
     const [partnerAvatar, setPartnerAvatar] = useState(avatar_url);
+    const [partnerOnline, setPartnerOnline] = useState(Boolean(is_online));
+    const partnerIsOperatorRef = useRef(true);
 
     useEffect(() => {
-        let active = true;
-        const fetchPartner = async () => {
-            if (!operatorId) return;
-            if (name && avatar_url) {
-                setPartnerName(name);
-                setPartnerAvatar(avatar_url);
-                return;
-            }
-            try {
-                const token = await AsyncStorage.getItem('token');
-                const res = await axios.get(`${API_URL}/users/${operatorId}`, {
-                    headers: { Authorization: `Bearer ${token}` }
-                });
-                if (active && res.data) {
-                    setPartnerName(res.data.display_name || res.data.username || name);
-                    setPartnerAvatar(res.data.avatar_url || avatar_url);
+        if (typeof is_online === 'boolean') {
+            setPartnerOnline(is_online);
+        }
+    }, [is_online]);
+
+    const fetchPartnerStatus = useCallback(async () => {
+        if (isFamilyChat || !operatorId) return;
+        try {
+            const token = await AsyncStorage.getItem('token');
+            const res = await axios.get(`${API_URL}/users/${operatorId}`, {
+                headers: token ? { Authorization: `Bearer ${token}` } : {}
+            });
+            if (res.data) {
+                const role = String(res.data.role || '').trim().toLowerCase();
+                const genderVal = String(res.data.gender || '').trim().toLowerCase();
+                partnerIsOperatorRef.current =
+                    ['admin', 'super_admin', 'moderator', 'staff', 'operator'].includes(role) ||
+                    Boolean(res.data.is_operator) ||
+                    genderVal === 'coin_bayisi';
+                setPartnerName(prev => res.data.display_name || res.data.username || prev || name);
+                setPartnerAvatar(prev => res.data.avatar_url || prev || avatar_url);
+                if (typeof res.data.is_online === 'boolean') {
+                    setPartnerOnline(res.data.is_online);
                 }
-            } catch (err) {
-                console.warn('[ChatScreen] Auto-fetch partner profile error:', err.message);
+            }
+        } catch (err) {
+            console.warn('[ChatScreen] Auto-fetch partner profile error:', err.message);
+        }
+    }, [isFamilyChat, operatorId, name, avatar_url]);
+
+    useEffect(() => {
+        if (name) setPartnerName(name);
+        if (avatar_url) setPartnerAvatar(avatar_url);
+        fetchPartnerStatus();
+    }, [name, avatar_url, fetchPartnerStatus]);
+
+    useEffect(() => {
+        if (!socket || isFamilyChat || !operatorId) return;
+
+        const handlePanelPresenceChanged = (data) => {
+            if (!partnerIsOperatorRef.current) return;
+            if (data?.isPanelActive) {
+                setPartnerOnline(true);
+            } else {
+                fetchPartnerStatus();
             }
         };
-        fetchPartner();
-        return () => { active = false; };
-    }, [operatorId, name, avatar_url]);
+
+        const handleUserPresenceChanged = (data) => {
+            if (!data?.userId || String(data.userId) !== String(operatorId)) return;
+            if (data.is_online) {
+                setPartnerOnline(true);
+            } else if (!partnerIsOperatorRef.current) {
+                setPartnerOnline(false);
+            } else {
+                fetchPartnerStatus();
+            }
+        };
+
+        const handlePresenceReconnect = () => {
+            fetchPartnerStatus();
+        };
+
+        socket.on('panel_presence_changed', handlePanelPresenceChanged);
+        socket.on('user_presence_changed', handleUserPresenceChanged);
+        socket.on('connect', handlePresenceReconnect);
+
+        return () => {
+            socket.off('panel_presence_changed', handlePanelPresenceChanged);
+            socket.off('user_presence_changed', handleUserPresenceChanged);
+            socket.off('connect', handlePresenceReconnect);
+        };
+    }, [socket, isFamilyChat, operatorId, fetchPartnerStatus]);
 
     const syncCurrentUser = useCallback(async () => {
         try {
@@ -1014,65 +1084,119 @@ export default function ChatScreen({ route, navigation }) {
         }
     };
 
+    const handleShowStreakInfo = React.useCallback(() => {
+        if (!streakInfo || Number(streakInfo.streak || 0) < 1) return;
+        const nextM = streakInfo.nextMilestone;
+        const progressLine = streakInfo.completedToday
+            ? 'Bugünkü karşılıklı sohbet serin tamamlandı.'
+            : streakInfo.userSentToday
+                ? 'Bugün mesajını attın — karşı taraf yanıtlayınca seri ilerleyecek.'
+                : 'Bugün en az 1 mesaj göndererek seriyi devam ettirebilirsin.';
+        const milestoneLine = nextM
+            ? `\n\nSonraki hedef: ${nextM.days}. gün (${nextM.badgeTitle} • +${nextM.coins} Coin, ${nextM.remainingDays} gün kaldı)`
+            : '\n\nEn yüksek seri rozetine (Elmas Seri) ulaştın!';
+        showAlert({
+            title: `${streakInfo.badgeLabel || `${streakInfo.streak} Günlük Seri`} 🔥`,
+            message: `${progressLine}\nEn uzun seri: ${streakInfo.longestStreak || streakInfo.streak} gün.${milestoneLine}`,
+            type: 'info',
+        });
+    }, [streakInfo, showAlert]);
+
     // Header Config
     React.useLayoutEffect(() => {
+        const streakLook = !isFamilyChat ? getStreakAppearance(streakInfo?.streak, streakInfo?.tier) : null;
         navigation.setOptions({
             headerShown: true,
             headerTransparent: true,
             headerTitleAlign: 'center',
             headerTitle: () => (
-                <TouchableOpacity 
-                    onPress={() => !isFamilyChat && navigation.navigate('OperatorProfile', { operator: { id: operatorId, name: partnerName || name, avatar_url: partnerAvatar || avatar_url, is_online, vip_level }, user })}
-                    activeOpacity={0.8}
-                    style={{ alignItems: 'center' }}
-                >
-                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 1, gap: 4 }}>
-                        <Text style={{ color: nobility_name_color || theme.colors.text, fontSize: 15, fontWeight: '900', marginRight: 4 }}>
-                            {partnerName ? partnerName.toUpperCase() : (name ? name.toUpperCase() : 'SOHBET')}
-                        </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                    {!isFamilyChat && <View style={{ width: 46 }} />}
+                    <TouchableOpacity 
+                        onPress={() => !isFamilyChat && navigation.navigate('OperatorProfile', { operator: { id: operatorId, name: partnerName || name, avatar_url: partnerAvatar || avatar_url, is_online: partnerOnline, vip_level }, user })}
+                        activeOpacity={0.8}
+                        style={{ alignItems: 'center', flexShrink: 1 }}
+                    >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 1, gap: 4 }}>
+                            <Text style={{ color: nobility_name_color || theme.colors.text, fontSize: 15, fontWeight: '900', marginRight: 2, flexShrink: 1 }} numberOfLines={1}>
+                                {partnerName ? partnerName.toUpperCase() : (name ? name.toUpperCase() : 'SOHBET')}
+                            </Text>
 
-                        {nobility_key && (
-                            <View style={{
-                                backgroundColor: `${nobility_name_color || '#FFD166'}20`,
-                                borderColor: nobility_name_color || '#FFD166',
-                                borderWidth: 1,
-                                paddingHorizontal: 5,
-                                paddingVertical: 1.5,
-                                borderRadius: 6,
-                                marginRight: 4,
-                                flexDirection: 'row',
-                                alignItems: 'center'
-                            }}>
-                                <Ionicons name="shield-checkmark" size={9} color={nobility_name_color || '#FFD166'} />
-                                <Text style={{ color: nobility_name_color || '#FFD166', fontSize: 9, fontWeight: '900', marginLeft: 2 }}>
-                                    {nobility_name}
+                            {nobility_key && (
+                                <View style={{
+                                    backgroundColor: `${nobility_name_color || '#FFD166'}20`,
+                                    borderColor: nobility_name_color || '#FFD166',
+                                    borderWidth: 1,
+                                    paddingHorizontal: 5,
+                                    paddingVertical: 1.5,
+                                    borderRadius: 6,
+                                    marginRight: 4,
+                                    flexDirection: 'row',
+                                    alignItems: 'center'
+                                }}>
+                                    <Ionicons name="shield-checkmark" size={9} color={nobility_name_color || '#FFD166'} />
+                                    <Text style={{ color: nobility_name_color || '#FFD166', fontSize: 9, fontWeight: '900', marginLeft: 2 }}>
+                                        {nobility_name}
+                                    </Text>
+                                </View>
+                            )}
+
+                            {vip_level > 0 && (
+                                <VipBadge level={gender === 'coin_bayisi' ? 'dealer' : vip_level} size={42} style={{ marginRight: 2 }} />
+                            )}
+
+                            <Ionicons name="checkmark-circle" size={14} color="#3b82f6" />
+                        </View>
+                        {isFamilyChat ? (
+                            <View style={{ backgroundColor: '#ec4899', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, marginTop: 2 }}>
+                                <Text style={{ color: '#fff', fontSize: 9, fontWeight: '900' }}>AİLE</Text>
+                            </View>
+                        ) : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                <View style={{
+                                    width: 6,
+                                    height: 6,
+                                    borderRadius: 3,
+                                    backgroundColor: isFamilyChat ? '#ec4899' : (partnerOnline ? '#10b981' : theme.colors.textSecondary),
+                                    marginRight: 4
+                                }} />
+                                <Text style={{ color: partnerOnline ? '#10b981' : theme.colors.textSecondary, fontSize: 11, fontWeight: '700' }}>
+                                    {partnerOnline ? 'Çevrimiçi' : 'Çevrimdışı'}
                                 </Text>
                             </View>
-                        )}
+                            {streakLook && (
+                                <TouchableOpacity onPress={handleShowStreakInfo} activeOpacity={0.75}>
+                                    <LinearGradient
+                                        colors={streakLook.colors}
+                                        start={{ x: 0, y: 0 }}
+                                        end={{ x: 1, y: 0 }}
+                                        style={{
+                                            flexDirection: 'row',
+                                            alignItems: 'center',
+                                            gap: 3,
+                                            paddingHorizontal: 7,
+                                            paddingVertical: 1.5,
+                                            borderRadius: 9,
+                                        }}
+                                    >
+                                        <Ionicons name={streakLook.icon} size={9.5} color={streakLook.iconColor} />
+                                        <Text style={{ color: streakLook.textColor, fontSize: 9.5, fontWeight: '900' }}>
+                                            {streakLook.label}{streakInfo?.atRisk ? ' ⏳' : ''}
+                                        </Text>
+                                    </LinearGradient>
+                                </TouchableOpacity>
+                            )}
+                        </View>}
+                    </TouchableOpacity>
 
-                        {vip_level > 0 && (
-                            <VipBadge level={gender === 'coin_bayisi' ? 'dealer' : vip_level} size={42} style={{ marginRight: 2 }} />
-                        )}
-
-                        <Ionicons name="checkmark-circle" size={14} color="#3b82f6" />
-                    </View>
-                    {isFamilyChat ? (
-                        <View style={{ backgroundColor: '#ec4899', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, marginTop: 2 }}>
-                            <Text style={{ color: '#fff', fontSize: 9, fontWeight: '900' }}>AİLE</Text>
-                        </View>
-                    ) : <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <View style={{
-                            width: 6,
-                            height: 6,
-                            borderRadius: 3,
-                            backgroundColor: isFamilyChat ? '#ec4899' : (is_online ? '#10b981' : theme.colors.textSecondary),
-                            marginRight: 4
-                        }} />
-                        <Text style={{ color: is_online ? '#10b981' : theme.colors.textSecondary, fontSize: 11, fontWeight: '700' }}>
-                            {is_online ? 'Çevrimiçi' : 'Çevrimdışı'}
-                        </Text>
-                    </View>}
-                </TouchableOpacity>
+                    {!isFamilyChat && (
+                        <IntimacyHeartBadge
+                            level={intimacyInfo?.level || 1}
+                            score={intimacyInfo?.preciseXp ?? intimacyInfo?.xp ?? 0}
+                            onPress={() => setShowIntimacyModal(true)}
+                        />
+                    )}
+                </View>
             ),
             headerLeft: () => (
                 <TouchableOpacity onPress={handleSafeGoBack} style={{ marginLeft: 10, padding: 5 }}>
@@ -1081,7 +1205,7 @@ export default function ChatScreen({ route, navigation }) {
             ),
             headerRight: () => isFamilyChat ? null : (
                 <TouchableOpacity 
-                    onPress={() => navigation.navigate('OperatorProfile', { operator: { id: operatorId, name: partnerName || name, avatar_url: partnerAvatar || avatar_url, is_online, vip_level }, user })} 
+                    onPress={() => navigation.navigate('OperatorProfile', { operator: { id: operatorId, name: partnerName || name, avatar_url: partnerAvatar || avatar_url, is_online: partnerOnline, vip_level }, user })} 
                     style={{ marginRight: 10 }}
                 >
                     <VipFrame
@@ -1100,7 +1224,7 @@ export default function ChatScreen({ route, navigation }) {
             headerTintColor: theme.colors.text,
             headerBackVisible: false,
         });
-    }, [navigation, showOptions, partnerName, partnerAvatar, name, is_online, avatar_url, operatorId, user, vip_level, nobility_key, nobility_name, nobility_name_color, isFamilyChat]);
+    }, [navigation, showOptions, partnerName, partnerAvatar, name, partnerOnline, avatar_url, operatorId, user, vip_level, nobility_key, nobility_name, nobility_name_color, isFamilyChat, streakInfo, intimacyInfo, handleShowStreakInfo]);
 
     // Initialize Chat
     useEffect(() => {
@@ -1408,6 +1532,66 @@ export default function ChatScreen({ route, navigation }) {
             }
         };
 
+        const handleChatStreakUpdated = (data) => {
+            if (!data?.chatId || String(data.chatId) !== String(chatId)) return;
+            setStreakInfo(data);
+            if (data.milestoneAwarded) {
+                const m = data.milestoneAwarded;
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+                if (m.newBalance !== undefined) {
+                    setCurrentBalance(Number(m.newBalance));
+                    useAppStore.getState().setBalance(Number(m.newBalance), true);
+                }
+                setStreakMilestoneBanner({
+                    title: `${m.days} Günlük ${m.badgeTitle} ${m.emoji || '🔥'}`,
+                    subtitle: `+${m.coins} Coin ödül ve seri rozeti açıldı!`,
+                });
+                if (streakBannerTimerRef.current) clearTimeout(streakBannerTimerRef.current);
+                streakBannerTimerRef.current = setTimeout(() => setStreakMilestoneBanner(null), 6000);
+            } else if (data.milestoneBadgeUnlocked) {
+                const b = data.milestoneBadgeUnlocked;
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+                setStreakMilestoneBanner({
+                    title: `${b.days} Günlük ${b.badgeTitle} ${b.emoji || '🔥'}`,
+                    subtitle: data.dailyRewardCapReached
+                        ? 'Seri rozetin açıldı! (Günlük 3 sohbet coin ödül limiti doldu)'
+                        : 'Yeni seri rozeti açıldı!',
+                });
+                if (streakBannerTimerRef.current) clearTimeout(streakBannerTimerRef.current);
+                streakBannerTimerRef.current = setTimeout(() => setStreakMilestoneBanner(null), 6000);
+            }
+        };
+
+        const handleChatIntimacyUpdated = (data) => {
+            if (!data?.chatId || String(data.chatId) !== String(chatId)) return;
+            setIntimacyInfo(data);
+            if (data.levelUpAwarded) {
+                const lv = data.levelUpAwarded;
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+                if (lv.newBalance !== undefined) {
+                    setCurrentBalance(Number(lv.newBalance));
+                    useAppStore.getState().setBalance(Number(lv.newBalance), true);
+                }
+                setStreakMilestoneBanner({
+                    title: `Yakınlık Seviyesi ${lv.level}: ${lv.title} 💖`,
+                    subtitle: `+${lv.coins} Coin ve özel bağ rozeti açıldı!`,
+                });
+                if (streakBannerTimerRef.current) clearTimeout(streakBannerTimerRef.current);
+                streakBannerTimerRef.current = setTimeout(() => setStreakMilestoneBanner(null), 6000);
+            } else if (data.levelUpBadgeUnlocked) {
+                const lv = data.levelUpBadgeUnlocked;
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+                setStreakMilestoneBanner({
+                    title: `Yakınlık Seviyesi ${lv.level}: ${lv.title} 💖`,
+                    subtitle: data.dailyRewardCapReached
+                        ? 'Yeni yakınlık rozeti açıldı! (Günlük 2 sohbet coin bonusu limiti doldu)'
+                        : 'Yeni yakınlık seviyesi açıldı!',
+                });
+                if (streakBannerTimerRef.current) clearTimeout(streakBannerTimerRef.current);
+                streakBannerTimerRef.current = setTimeout(() => setStreakMilestoneBanner(null), 6000);
+            }
+        };
+
         socket.on('connect', handleSocketConnect);
         socket.on('receive_message', handleReceiveMessage);
         socket.on('message_error', handleMessageError);
@@ -1417,6 +1601,8 @@ export default function ChatScreen({ route, navigation }) {
         socket.on('message_unlocked', handleMessageUnlocked);
         socket.on('display_typing', handleDisplayTyping);
         socket.on('hide_typing', handleHideTyping);
+        socket.on('chat_streak_updated', handleChatStreakUpdated);
+        socket.on('chat_intimacy_updated', handleChatIntimacyUpdated);
 
         if (socket.connected) {
             console.log('[SOCKET] Reusing global persistent socket. Joining Room:', roomStr);
@@ -1445,14 +1631,23 @@ export default function ChatScreen({ route, navigation }) {
                     if (localUserStr) activeUserId = JSON.parse(localUserStr).id;
                 }
 
-                const [balanceRes, historyRes, readRes, inviteRes] = await Promise.all([
+                const [balanceRes, historyRes, readRes, inviteRes, streakRes, intimacyRes] = await Promise.all([
                     activeUserId ? axios.get(`${API_URL}/users/${activeUserId}`, authHeader).catch(() => ({ data: {} })) : Promise.resolve({ data: {} }),
                     axios.get(`${API_URL}/messages/${chatId}?limit=${PAGE_SIZE}&offset=0`, authHeader),
                     activeUserId ? axios.put(`${API_URL}/chats/${chatId}/read`, { userId: activeUserId }, authHeader).catch(() => ({ data: {} })) : Promise.resolve({ data: {} }),
-                    AGENCY_SYSTEM_ENABLED ? axios.get(`${API_URL}/agency/my-invitations`, authHeader).catch(() => ({ data: [] })) : Promise.resolve({ data: [] })
+                    AGENCY_SYSTEM_ENABLED ? axios.get(`${API_URL}/agency/my-invitations`, authHeader).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
+                    axios.get(`${API_URL}/chats/${chatId}/streak`, authHeader).catch(() => ({ data: null })),
+                    axios.get(`${API_URL}/chats/${chatId}/intimacy`, authHeader).catch(() => ({ data: null }))
                 ]);
 
                 if (!active) return;
+
+                if (streakRes?.data) {
+                    setStreakInfo(streakRes.data);
+                }
+                if (intimacyRes?.data) {
+                    setIntimacyInfo(intimacyRes.data);
+                }
 
                 if (activeUserId) {
                     fetchUnreadCount(activeUserId);
@@ -1515,6 +1710,12 @@ export default function ChatScreen({ route, navigation }) {
             socket.off('message_unlocked', handleMessageUnlocked);
             socket.off('display_typing', handleDisplayTyping);
             socket.off('hide_typing', handleHideTyping);
+            socket.off('chat_streak_updated', handleChatStreakUpdated);
+            socket.off('chat_intimacy_updated', handleChatIntimacyUpdated);
+            if (streakBannerTimerRef.current) {
+                clearTimeout(streakBannerTimerRef.current);
+                streakBannerTimerRef.current = null;
+            }
             pendingAckResolversRef.current.forEach(resolveAck => resolveAck?.());
             pendingAckResolversRef.current.clear();
         };
@@ -1651,22 +1852,45 @@ export default function ChatScreen({ route, navigation }) {
         });
     };
 
-    const clearComposerInput = () => {
+    const setComposerText = useCallback((nextText = '') => {
+        const safeText = typeof nextText === 'string' ? nextText : '';
+        inputTextRef.current = safeText;
         const inputView = textInputRef.current;
         if (!inputView) return;
-        const nextClearEventCount = (lastInputEventCountRef.current || 0) + 1000;
+        const nextEventCount = (lastInputEventCountRef.current || 0) + 1000;
         const node = findNodeHandle(inputView);
         if (node) {
-            UIManager.dispatchViewManagerCommand(node, 'setTextAndSelection', [nextClearEventCount, '', 0, 0]);
-        } else {
+            UIManager.dispatchViewManagerCommand(node, 'setTextAndSelection', [nextEventCount, safeText, safeText.length, safeText.length]);
+        } else if (safeText === '') {
             inputView.clear?.();
+        } else {
+            inputView.setNativeProps?.({ text: safeText });
         }
+    }, []);
+
+    const clearComposerInput = () => {
+        setComposerText('');
     };
+
+    useEffect(() => {
+        const nextList = Array.isArray(routeIcebreakers) ? routeIcebreakers.filter(Boolean) : [];
+        if (nextList.length > 0) {
+            setDestinyIcebreakers(nextList);
+            setShowIcebreakerBar(true);
+        }
+        if (typeof prefillMessage === 'string' && prefillMessage.trim().length > 0) {
+            setComposerText(prefillMessage);
+        }
+    }, [prefillMessage, routeIcebreakers, setComposerText]);
 
     const sendMessage = (textOrEvent) => {
         const rawText = typeof textOrEvent === 'string' ? textOrEvent : inputTextRef.current;
         if (!rawText || typeof rawText !== 'string' || rawText.trim() === '' || !chatId) return;
         const textToSend = rawText;
+
+        if (showIcebreakerBar) {
+            setShowIcebreakerBar(false);
+        }
 
         if (typeof textOrEvent !== 'string') {
             inputTextRef.current = '';
@@ -2323,12 +2547,12 @@ export default function ChatScreen({ route, navigation }) {
                 id: operatorId,
                 name: partnerName || name,
                 avatar_url: partnerAvatar || avatar_url,
-                is_online,
+                is_online: partnerOnline,
                 vip_level
             },
             user
         });
-    }, [navigation, operatorId, partnerName, name, partnerAvatar, avatar_url, is_online, vip_level, user]);
+    }, [navigation, operatorId, partnerName, name, partnerAvatar, avatar_url, partnerOnline, vip_level, user]);
 
     const handleBubbleReaction = React.useCallback((type, targetMessageId) => {
         if (!targetMessageId) return;
@@ -2486,7 +2710,7 @@ export default function ChatScreen({ route, navigation }) {
                     isRead={item.is_read}
                     avatar={resolveImageUrl(avatar_url)}
                     vipLevel={vip_level}
-                    onAvatarPress={() => navigation.navigate('OperatorProfile', { operator: { id: operatorId, name, avatar_url, is_online, vip_level }, user })}
+                    onAvatarPress={() => navigation.navigate('OperatorProfile', { operator: { id: operatorId, name, avatar_url, is_online: partnerOnline, vip_level }, user })}
                     timestamp={item.created_at}
                     reaction={item.reaction}
                     onReaction={(type) => {
@@ -2585,7 +2809,7 @@ export default function ChatScreen({ route, navigation }) {
                     isRead={item.is_read}
                     avatar={resolveImageUrl(isUser ? (user.avatar_url || user.avatar) : avatar_url)}
                     vipLevel={isUser ? user.vip_level : vip_level}
-                    onAvatarPress={!isUser ? () => navigation.navigate('OperatorProfile', { operator: { id: operatorId, name, avatar_url, is_online, vip_level }, user }) : undefined}
+                    onAvatarPress={!isUser ? () => navigation.navigate('OperatorProfile', { operator: { id: operatorId, name, avatar_url, is_online: partnerOnline, vip_level }, user }) : undefined}
                     timestamp={item.created_at}
                     reaction={item.reaction}
                     onReaction={(type) => {
@@ -2897,6 +3121,28 @@ export default function ChatScreen({ route, navigation }) {
             <StatusBar style="light" translucent backgroundColor="transparent" />
             <ChatBackground themeMode={themeMode} />
 
+            {streakMilestoneBanner && (
+                <TouchableOpacity
+                    activeOpacity={0.9}
+                    onPress={() => setStreakMilestoneBanner(null)}
+                    style={[styles.streakMilestoneWrap, { top: insets.top + 60 }]}
+                >
+                    <LinearGradient
+                        colors={['#f97316', '#ec4899']}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 0 }}
+                        style={styles.streakMilestoneCard}
+                    >
+                        <Ionicons name="flame" size={20} color="#fde68a" />
+                        <View style={{ flex: 1 }}>
+                            <Text style={styles.streakMilestoneTitle}>{streakMilestoneBanner.title}</Text>
+                            <Text style={styles.streakMilestoneSub}>{streakMilestoneBanner.subtitle}</Text>
+                        </View>
+                        <Ionicons name="close" size={16} color="rgba(255,255,255,0.8)" />
+                    </LinearGradient>
+                </TouchableOpacity>
+            )}
+
             <Modal visible={!!fakeCall} transparent={false} animationType="fade" onRequestClose={() => handleHangupCall(true)}>
                 <View style={styles.fakeCallContainer}>
                     <StatusBar style="light" translucent backgroundColor="transparent" />
@@ -2962,6 +3208,13 @@ export default function ChatScreen({ route, navigation }) {
                 onClose={() => setShowQuickActions(false)}
                 onSelectMessage={(msg) => sendMessage(msg)}
                 onSelectVoice={handleSelectVoice}
+            />
+
+            <IntimacyDetailModal
+                visible={showIntimacyModal}
+                onClose={() => setShowIntimacyModal(false)}
+                intimacy={intimacyInfo}
+                partnerName={partnerName || name}
             />
 
             {/* Image Lock Price Selection Modal */}
@@ -3075,9 +3328,45 @@ export default function ChatScreen({ route, navigation }) {
                     style={{ flex: 1 }}
                 />
 
-                {isTyping && <TypingIndicator />}
+                {isTyping && (
+                    <TypingIndicator
+                        avatar={resolveImageUrl(partnerAvatar || avatar_url)}
+                        vipLevel={gender === 'coin_bayisi' ? 'dealer' : vip_level}
+                        onAvatarPress={!isFamilyChat ? handlePartnerAvatarPress : undefined}
+                    />
+                )}
 
                 <View style={[styles.modernInputWrapper, { paddingBottom: isKeyboardVisible ? (Platform.OS === 'ios' ? 8 : 4) : Math.max(insets.bottom + 8, Platform.OS === 'ios' ? 20 : 14) }]}>
+                    {showIcebreakerBar && destinyIcebreakers.length > 0 && !isFamilyChat && (
+                        <View style={styles.destinyIcebreakerWrap}>
+                            <View style={styles.destinyIcebreakerHeader}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                                    <Ionicons name="sparkles" size={13} color="#f472b6" />
+                                    <Text style={styles.destinyIcebreakerTitle} numberOfLines={1}>
+                                        {destinyMeta?.summaryText || 'Kader Eşleşmesi • Buz Kırıcı Önerileri'}
+                                    </Text>
+                                </View>
+                                <TouchableOpacity onPress={() => setShowIcebreakerBar(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                    <Ionicons name="close" size={16} color="rgba(255,255,255,0.55)" />
+                                </TouchableOpacity>
+                            </View>
+                            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.destinyIcebreakerChips}>
+                                {destinyIcebreakers.map((tip, idx) => (
+                                    <TouchableOpacity
+                                        key={idx}
+                                        activeOpacity={0.8}
+                                        style={styles.destinyIcebreakerChip}
+                                        onPress={() => {
+                                            setComposerText(tip);
+                                            Haptics.selectionAsync().catch(() => {});
+                                        }}
+                                    >
+                                        <Text style={styles.destinyIcebreakerChipText} numberOfLines={2}>{tip}</Text>
+                                    </TouchableOpacity>
+                                ))}
+                            </ScrollView>
+                        </View>
+                    )}
                     {/* renderIcebreakers() is now handled by QuickActionsModal */}
                     <GlassCard intensity={40} tint="dark" style={styles.glassInputContainer}>
                         <View style={styles.inputRow}>
@@ -3130,7 +3419,7 @@ export default function ChatScreen({ route, navigation }) {
                                       <TextInput
                                           ref={textInputRef}
                                           style={[styles.input, { color: theme.colors.text }]}
-                                          defaultValue=""
+                                          defaultValue={initialPrefill}
                                           onChange={(e) => {
                                               const ec = e?.nativeEvent?.eventCount;
                                               if (typeof ec === 'number' && ec > lastInputEventCountRef.current) {
@@ -3363,6 +3652,76 @@ const styles = StyleSheet.create({
     modernInputWrapper: {
         paddingBottom: Platform.OS === 'ios' ? 20 : 10,
         backgroundColor: 'transparent',
+    },
+    destinyIcebreakerWrap: {
+        marginHorizontal: 12,
+        marginBottom: 8,
+        paddingVertical: 8,
+        paddingHorizontal: 10,
+        borderRadius: 16,
+        backgroundColor: 'rgba(30, 27, 75, 0.85)',
+        borderWidth: 1,
+        borderColor: 'rgba(236, 72, 153, 0.35)',
+    },
+    destinyIcebreakerHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        marginBottom: 6,
+    },
+    destinyIcebreakerTitle: {
+        color: '#fbcfe8',
+        fontSize: 11.5,
+        fontWeight: '700',
+    },
+    destinyIcebreakerChips: {
+        gap: 8,
+        paddingRight: 6,
+    },
+    destinyIcebreakerChip: {
+        maxWidth: 235,
+        paddingHorizontal: 11,
+        paddingVertical: 7,
+        borderRadius: 14,
+        backgroundColor: 'rgba(236, 72, 153, 0.16)',
+        borderWidth: 1,
+        borderColor: 'rgba(244, 114, 182, 0.35)',
+    },
+    destinyIcebreakerChipText: {
+        color: '#fff',
+        fontSize: 12,
+        lineHeight: 16,
+    },
+    streakMilestoneWrap: {
+        position: 'absolute',
+        left: 14,
+        right: 14,
+        zIndex: 40,
+        borderRadius: 16,
+        overflow: 'hidden',
+        elevation: 10,
+        shadowColor: '#f97316',
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.4,
+        shadowRadius: 12,
+    },
+    streakMilestoneCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+    },
+    streakMilestoneTitle: {
+        color: '#fff',
+        fontSize: 13.5,
+        fontWeight: '900',
+    },
+    streakMilestoneSub: {
+        color: 'rgba(255,255,255,0.92)',
+        fontSize: 11.5,
+        fontWeight: '600',
+        marginTop: 1,
     },
     glassInputContainer: {
         marginHorizontal: 12,

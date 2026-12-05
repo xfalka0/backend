@@ -8,6 +8,8 @@ const { recordOperatorCommission } = require('../utils/commissionUtils');
 const { isUserPremiumActive } = require('../utils/vipUtils');
 const { processAiAutoReply, scheduleAiNumaraHook } = require('../services/aiChatService');
 const { ensureMessageAttributionColumns } = require('../utils/paymentAttribution');
+const { onChatMessagePersisted } = require('../services/chatEngagementHooks');
+const { addIntimacyXp } = require('../services/chatIntimacyService');
 
 const MANAGEMENT_ROLES = ['admin', 'super_admin', 'moderator', 'staff', 'operator'];
 const isManagementRole = (role) => MANAGEMENT_ROLES.includes((role || '').toString().trim().toLowerCase());
@@ -117,6 +119,13 @@ router.post('/', authenticateToken, async (req, res) => {
             io.emit('admin_balance_update', { userId: finalSenderId, newBalance });
             io.to(finalSenderId.toString()).emit('balance_update', { userId: finalSenderId, newBalance });
         }
+        onChatMessagePersisted({
+            chatId,
+            senderId: finalSenderId,
+            contentType: type || 'text',
+            contentLength: typeof content === 'string' ? content.trim().length : 0,
+            io,
+        }).catch(() => {});
 
         if (!isManagement && (type || 'text') === 'text' && chatMeta && chatMeta.user_id?.toString() === finalSenderId.toString() && chatMeta.operator_id) {
             processAiAutoReply({
@@ -206,6 +215,13 @@ router.post('/send-hi', authenticateToken, async (req, res) => {
             io.emit('admin_balance_update', { userId: finalSenderId, newBalance });
             io.to(finalSenderId.toString()).emit('balance_update', { userId: finalSenderId, newBalance });
         }
+        onChatMessagePersisted({
+            chatId,
+            senderId: finalSenderId,
+            contentType: 'text',
+            contentLength: typeof finalContent === 'string' ? finalContent.trim().length : 0,
+            io,
+        }).catch(() => {});
         processAiAutoReply({
             io,
             chatId,
@@ -241,6 +257,7 @@ router.post('/internal-fake', async (req, res) => {
         await db.query('UPDATE chats SET last_message_at = NOW(), last_message = $2 WHERE id = $1', [chatId, content]);
         const io = req.app.get('io');
         if (io) io.to(userId.toString()).emit('new_message', { ...result.rows[0], chat_id: chatId.toString() });
+        onChatMessagePersisted({ chatId, senderId: operatorId, contentType: 'text', io }).catch(() => {});
         res.json({ success: true, message: result.rows[0], chatId });
     } catch (err) {
         res.status(500).json({ error: err.message });
@@ -297,6 +314,7 @@ router.post('/:messageId/unlock', authenticateToken, async (req, res) => {
 
         await client.query('COMMIT');
         recordLockedPhotoUnlock(messageId).catch(() => {});
+        addIntimacyXp({ chatId: msg.chat_id, xpToAdd: 20, source: 'unlock', io: req.app.get('io') }).catch(() => {});
 
         const updatedMsg = updated.rows[0];
 

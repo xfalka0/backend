@@ -35,6 +35,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { resolveImageUrl } from '../utils/imageUtils';
 import ImageViewing from 'react-native-image-viewing';
 import DailyStreakModal from '../components/DailyStreakModal';
+import ProfileCompletionCard, { buildLocalProfileCompletionStatus } from '../components/ProfileCompletionCard';
+import * as Haptics from 'expo-haptics';
 import { useAlert } from '../contexts/AlertContext';
 import { useAppStore } from '../store/useAppStore';
 import { preventScreenshots } from '../utils/security';
@@ -44,6 +46,23 @@ import VipBadge from '../components/ui/VipBadge';
 import AgencyBadge from '../components/ui/AgencyBadge';
 
 const { width } = Dimensions.get('window');
+
+const parseUserInterests = (raw) => {
+    if (!raw) return [];
+    if (Array.isArray(raw)) return raw.map(v => String(v || '').trim()).filter(Boolean);
+    if (typeof raw === 'string') {
+        const trimmed = raw.trim();
+        if (!trimmed) return [];
+        if (trimmed.startsWith('[')) {
+            try {
+                const parsed = JSON.parse(trimmed);
+                return Array.isArray(parsed) ? parsed.map(v => String(v || '').trim()).filter(Boolean) : [];
+            } catch (_) { }
+        }
+        return trimmed.split(',').map(v => v.trim()).filter(Boolean);
+    }
+    return [];
+};
 
 // Generic MaskedView Gradient Icon for Profile actions
 const GradientIcon = ({ IconComponent, name, size = 26, colors = ['#FFFFFF', '#EC4899'] }) => (
@@ -204,6 +223,9 @@ const ProfileScreen = ({ route }) => {
     const [pendingInvitations, setPendingInvitations] = useState([]);
     const [cityInput, setCityInput] = useState('');
     const [showCitySuggestions, setShowCitySuggestions] = useState(false);
+    const [completionStatus, setCompletionStatus] = useState(null);
+    const [claimingCompletion, setClaimingCompletion] = useState(false);
+    const editModalScrollRef = React.useRef(null);
 
     useEffect(() => {
         if (isEditModalVisible) {
@@ -366,6 +388,94 @@ const ProfileScreen = ({ route }) => {
     };
 
     // Sync user data on focus
+    const fetchProfileCompletion = React.useCallback(async () => {
+        try {
+            const token = await AsyncStorage.getItem('token');
+            if (!token) return;
+            const res = await axios.get(`${API_URL}/profile-completion/status`, {
+                headers: { Authorization: `Bearer ${token}` },
+                timeout: 6000,
+            });
+            if (res.data) {
+                setCompletionStatus(res.data);
+            }
+        } catch (err) {
+            setCompletionStatus(null);
+        }
+    }, []);
+
+    const effectiveCompletionStatus = React.useMemo(
+        () => completionStatus || buildLocalProfileCompletionStatus(user, userPhotos, pendingPhotos),
+        [completionStatus, user, userPhotos, pendingPhotos]
+    );
+
+    const handleClaimProfileCompletion = async () => {
+        if (claimingCompletion) return;
+        setClaimingCompletion(true);
+        try {
+            const token = await AsyncStorage.getItem('token');
+            if (!token) return;
+            const res = await axios.post(`${API_URL}/profile-completion/claim`, {}, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            if (res.data?.success) {
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => { });
+                const nb = Number(res.data.newBalance);
+                if (!Number.isNaN(nb)) {
+                    setBalance(nb);
+                    useAppStore.getState().setBalance(nb, true);
+                    setUser(prev => {
+                        const updated = { ...prev, balance: nb };
+                        AsyncStorage.setItem('user', JSON.stringify(updated)).catch(() => { });
+                        useAppStore.getState().setUser(updated);
+                        return updated;
+                    });
+                }
+                setCompletionStatus(prev => ({ ...(prev || {}), visible: false, claimed: true, canClaim: false }));
+                showAlert({
+                    title: 'Tebrikler! 🎉',
+                    message: res.data.message || 'Profilini %100 tamamladığın için +30 Coin kazandın!',
+                    type: 'success',
+                });
+            }
+        } catch (err) {
+            const msg = err.response?.status === 404
+                ? 'Profil tamamlama servisi canlı sunucuda henüz aktif değil; sunucu güncellendikten sonra ödülünü alabilirsin.'
+                : (err.response?.data?.error || 'Ödül alınırken bir sorun oluştu.');
+            showAlert({ title: 'Bilgi', message: msg, type: 'warning' });
+            fetchProfileCompletion();
+        } finally {
+            setClaimingCompletion(false);
+        }
+    };
+
+    const handleCompletionAction = (action) => {
+        if (action === 'pick_avatar') {
+            pickAvatar();
+            return;
+        }
+        if (action === 'pick_album') {
+            pickAlbumPhoto();
+            return;
+        }
+        setTempName(user?.name || user?.display_name || '');
+        setTempBio(user?.bio || '');
+        setCityInput(user?.city || '');
+        setIsEditModalVisible(true);
+        const scrollOffsets = {
+            edit_bio: 70,
+            edit_city: 210,
+            edit_details: 420,
+            edit_interests: 920,
+        };
+        const targetY = scrollOffsets[action];
+        if (targetY) {
+            setTimeout(() => {
+                editModalScrollRef.current?.scrollTo({ y: targetY, animated: true });
+            }, 260);
+        }
+    };
+
     const syncUserData = React.useCallback(async () => {
         try {
             const token = await AsyncStorage.getItem('token');
@@ -379,7 +489,7 @@ const ProfileScreen = ({ route }) => {
                         const parsed = JSON.parse(storedUserStr);
                         currentUserId = parsed.id;
                         setUser(parsed);
-                    } catch (_) {}
+                    } catch (_) { }
                 }
             }
             if (!currentUserId) return;
@@ -407,45 +517,46 @@ const ProfileScreen = ({ route }) => {
                 }
                 await AsyncStorage.setItem('user', JSON.stringify(updatedUser));
 
-                        const profileBalance = updatedUser.balance ?? updatedUser.coins ?? updatedUser.hearts;
-                        if (profileBalance !== undefined) setBalance(profileBalance);
+                const profileBalance = updatedUser.balance ?? updatedUser.coins ?? updatedUser.hearts;
+                if (profileBalance !== undefined) setBalance(profileBalance);
 
-                        // Fetch operator balance stats only for operator/staff roles
-                        if (['operator', 'moderator', 'admin', 'super_admin', 'staff'].includes(profileData.role)) {
-                            try {
-                                const opRes = await axios.get(`${API_URL}/operators/my/stats`, {
-                                    headers: { Authorization: `Bearer ${token}` }
-                                });
-                                if (opRes.data) {
-                                    setOperatorStats(opRes.data);
-                                }
-                            } catch (opErr) {
-                                console.log('Error fetching operator stats:', opErr.message);
-                            }
+                // Fetch operator balance stats only for operator/staff roles
+                if (['operator', 'moderator', 'admin', 'super_admin', 'staff'].includes(profileData.role)) {
+                    try {
+                        const opRes = await axios.get(`${API_URL}/operators/my/stats`, {
+                            headers: { Authorization: `Bearer ${token}` }
+                        });
+                        if (opRes.data) {
+                            setOperatorStats(opRes.data);
                         }
-
-                        // Fetch pending agency invitations if user is female/publisher
-                        if (profileData.gender === 'kadin') {
-                            try {
-                                const inviteRes = await axios.get(`${API_URL}/agency/my-invitations`, {
-                                    headers: { Authorization: `Bearer ${token}` }
-                                });
-                                if (inviteRes.data) {
-                                    setPendingInvitations(inviteRes.data);
-                                }
-                            } catch (invErr) {
-                                console.log('Error fetching pending invitations:', invErr.message);
-                            }
-                        }
+                    } catch (opErr) {
+                        console.log('Error fetching operator stats:', opErr.message);
                     }
-
-                    if (balanceData) {
-                        const newBalance = balanceData.balance ?? balanceData.coins ?? balanceData.hearts ?? balance;
-                        setBalance(newBalance);
-                    }
-                } catch (error) {
-                    console.error('Sync error:', error);
                 }
+
+                // Fetch pending agency invitations if user is female/publisher
+                if (profileData.gender === 'kadin') {
+                    try {
+                        const inviteRes = await axios.get(`${API_URL}/agency/my-invitations`, {
+                            headers: { Authorization: `Bearer ${token}` }
+                        });
+                        if (inviteRes.data) {
+                            setPendingInvitations(inviteRes.data);
+                        }
+                    } catch (invErr) {
+                        console.log('Error fetching pending invitations:', invErr.message);
+                    }
+                }
+            }
+
+            if (balanceData) {
+                const newBalance = balanceData.balance ?? balanceData.coins ?? balanceData.hearts ?? balance;
+                setBalance(newBalance);
+            }
+            fetchProfileCompletion();
+        } catch (error) {
+            console.error('Sync error:', error);
+        }
     }, [user?.id, balance]);
 
     useFocusEffect(
@@ -604,6 +715,7 @@ const ProfileScreen = ({ route }) => {
                         message: 'Profil fotoğrafınız başarıyla güncellendi.',
                         type: 'success'
                     });
+                    fetchProfileCompletion();
                 }
             } catch (e) {
                 console.error('Avatar upload error:', e);
@@ -673,6 +785,7 @@ const ProfileScreen = ({ route }) => {
                         message: 'Fotoğrafınız başarıyla albümünüze eklendi.',
                         type: 'success'
                     });
+                    fetchProfileCompletion();
                 }
             } catch (e) {
                 console.error('Album upload error:', e);
@@ -712,7 +825,9 @@ const ProfileScreen = ({ route }) => {
             if (res.data) {
                 const updatedUser = { ...user, ...res.data };
                 setUser(updatedUser);
+                useAppStore.getState().setUser(updatedUser);
                 await AsyncStorage.setItem('user', JSON.stringify(updatedUser));
+                fetchProfileCompletion();
                 return true;
             }
         } catch (e) {
@@ -748,12 +863,7 @@ const ProfileScreen = ({ route }) => {
     };
 
     const toggleInterest = (interest) => {
-        let currentInterests = user?.interests || [];
-        if (typeof currentInterests === 'string') {
-            try { currentInterests = JSON.parse(currentInterests); }
-            catch (e) { currentInterests = []; }
-        }
-        if (!Array.isArray(currentInterests)) currentInterests = [];
+        let currentInterests = parseUserInterests(user?.interests);
 
         let newInterests;
         if (currentInterests.includes(interest)) {
@@ -798,6 +908,7 @@ const ProfileScreen = ({ route }) => {
                     setUserPhotos(newPhotos);
                     setUser({ ...user, photos: newPhotos });
                 }
+                fetchProfileCompletion();
             }
         } catch (e) {
             console.error('Remove photo error:', e);
@@ -866,19 +977,19 @@ const ProfileScreen = ({ route }) => {
     };
 
     const stats = [
-        { 
-            label: 'Takipçi', 
+        {
+            label: 'Takipçi',
             value: user?.followers_count !== undefined && user?.followers_count !== null ? user.followers_count : '0',
             onPress: () => navigation.navigate('Favorites', { user, initialTab: 'whoFavoritedMe' })
         },
-        { 
-            label: 'Takip', 
+        {
+            label: 'Takip',
             value: user?.following_count !== undefined && user?.following_count !== null ? user.following_count : '0',
             onPress: () => navigation.navigate('Favorites', { user, initialTab: 'whoIFavorited' })
         },
-        { 
-            label: 'Hediye', 
-            value: user?.gifts_count !== undefined && user?.gifts_count !== null ? user.gifts_count : '0' 
+        {
+            label: 'Hediye',
+            value: user?.gifts_count !== undefined && user?.gifts_count !== null ? user.gifts_count : '0'
         }
     ];
 
@@ -1076,7 +1187,7 @@ const ProfileScreen = ({ route }) => {
                     <View style={styles.statsContainerClean}>
                         {stats.map((stat, index) => (
                             <React.Fragment key={index}>
-                                <TouchableOpacity 
+                                <TouchableOpacity
                                     style={styles.statPodClean}
                                     activeOpacity={stat.onPress ? 0.7 : 1}
                                     onPress={stat.onPress}
@@ -1090,6 +1201,16 @@ const ProfileScreen = ({ route }) => {
                         ))}
                     </View>
                 </View>
+
+                {/* Profile Completion Progress Card (Standard Customers) */}
+                {!isFemaleOrOperator && (
+                    <ProfileCompletionCard
+                        status={effectiveCompletionStatus}
+                        claiming={claimingCompletion}
+                        onClaim={handleClaimProfileCompletion}
+                        onItemPress={handleCompletionAction}
+                    />
+                )}
 
                 {/* VIP Daily Boost Claim Card */}
                 {parseInt(user?.vip_level) > 0 && (
@@ -1468,12 +1589,8 @@ const ProfileScreen = ({ route }) => {
                         {/* İlgi Alanları Section */}
                         <View style={styles.infoGrid}>
                             {(() => {
-                                let ints = user?.interests;
-                                if (typeof ints === 'string') {
-                                    try { ints = JSON.parse(ints); }
-                                    catch (e) { ints = ints.split(',').map(i => i.trim()); }
-                                }
-                                if (!Array.isArray(ints) || ints.length === 0) {
+                                const ints = parseUserInterests(user?.interests);
+                                if (ints.length === 0) {
                                     return <Text style={styles.emptyInfoText}>Henüz ilgi alanı eklenmemiş.</Text>;
                                 }
                                 return ints.map((interest, idx) => (
@@ -1530,7 +1647,7 @@ const ProfileScreen = ({ route }) => {
                             </TouchableOpacity>
                         </View>
 
-                        <ScrollView style={styles.modalScroll} showsVerticalScrollIndicator={false}>
+                        <ScrollView ref={editModalScrollRef} style={styles.modalScroll} showsVerticalScrollIndicator={false}>
                             <View style={styles.editContentWrapper}>
                                 {/* İsim Card */}
                                 <View style={styles.modernEditCard}>
@@ -1828,11 +1945,7 @@ const ProfileScreen = ({ route }) => {
                                     </View>
                                     <View style={styles.optionGrid}>
                                         {editOptions.interests.map(interest => {
-                                            let currentInts = user?.interests || [];
-                                            if (typeof currentInts === 'string') {
-                                                try { currentInts = JSON.parse(currentInts); } catch (e) { currentInts = []; }
-                                            }
-                                            if (!Array.isArray(currentInts)) currentInts = [];
+                                            const currentInts = parseUserInterests(user?.interests);
                                             const isSelected = currentInts.includes(interest);
                                             return (
                                                 <TouchableOpacity

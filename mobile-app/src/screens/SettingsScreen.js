@@ -57,6 +57,7 @@ export default function SettingsScreen({ navigation, route }) {
         messages: true,
         voiceCalls: true,
         matching: true,
+        reminders: true,
     });
 
     useEffect(() => {
@@ -84,7 +85,7 @@ export default function SettingsScreen({ navigation, route }) {
         try {
             const saved = await AsyncStorage.getItem('notification_settings');
             if (saved) {
-                setNotifications(JSON.parse(saved));
+                setNotifications(prev => ({ ...prev, ...JSON.parse(saved) }));
             }
         } catch (e) {
             console.log('Load notifications settings error:', e);
@@ -122,13 +123,14 @@ export default function SettingsScreen({ navigation, route }) {
             updated.messages = val;
             updated.voiceCalls = val;
             updated.matching = val;
+            updated.reminders = val;
         } else {
             // If any sub-setting is enabled, master setting should be on
             if (val === true) {
                 updated.all = true;
             } else {
                 // If all sub-settings are disabled, master setting is off
-                if (!updated.messages && !updated.voiceCalls && !updated.matching) {
+                if (!updated.messages && !updated.voiceCalls && !updated.matching && !updated.reminders) {
                     updated.all = false;
                 }
             }
@@ -137,6 +139,12 @@ export default function SettingsScreen({ navigation, route }) {
         setNotifications(updated);
         try {
             await AsyncStorage.setItem('notification_settings', JSON.stringify(updated));
+            const token = await AsyncStorage.getItem('token');
+            if (token) {
+                axios.put(`${API_URL}/users/me/notification-preferences`, updated, {
+                    headers: { Authorization: `Bearer ${token}` },
+                }).catch(() => {});
+            }
         } catch (e) {
             console.log('Save notifications settings error:', e);
         }
@@ -341,6 +349,16 @@ export default function SettingsScreen({ navigation, route }) {
                         value={notifications.voiceCalls}
                         onValueChange={(v) => handleToggleNotification('voiceCalls', v)}
                         colors={['#34D399', '#059669']}
+                        disabled={!notifications.all}
+                    />
+                    <SettingItem
+                        icon="flame-outline"
+                        label="Seri ve Aktivite Hatırlatıcıları"
+                        sublabel="Günlük seri, sohbet serisi, VIP boost ve favori çevrimiçi uyarıları"
+                        type="switch"
+                        value={notifications.reminders !== false}
+                        onValueChange={(v) => handleToggleNotification('reminders', v)}
+                        colors={['#F59E0B', '#EC4899']}
                         disabled={!notifications.all}
                     />
                 </View>

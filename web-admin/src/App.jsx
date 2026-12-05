@@ -36,6 +36,7 @@ import ReferralsPage from './pages/Referrals';
 import AffiliateDashboard from './pages/AffiliateDashboard';
 import SplashIntro from './components/SplashIntro';
 import PaymentSoundListener from './components/PaymentSoundListener';
+import PanelPresenceListener from './components/PanelPresenceListener';
 import WithdrawalsPage from './pages/Withdrawals';
 import { canAccessChatsRole, normalizeRole, useIsPhone } from './utils/mobile';
 
@@ -108,6 +109,7 @@ const Layout = () => {
             </div>
 
             <Sidebar />
+            <PanelPresenceListener />
             <PaymentSoundListener />
             <main className={`flex-1 ${isPhone ? 'ml-0' : 'ml-0 md:ml-64'} min-h-screen flex flex-col relative z-10 w-full min-w-0`}>
                 {!isChatsPage && !isPhone && <Navbar />}

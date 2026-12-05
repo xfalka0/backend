@@ -17,6 +17,7 @@ import SkeletonCard from '../components/ui/SkeletonCard';
 import AnimatedEmptyState from '../components/ui/AnimatedEmptyState';
 import PremiumCoinCard from '../components/hero/PremiumCoinCard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getStreakAppearance } from '../utils/streakTheme';
 
 const OnlinePulse = ({ themeMode, theme }) => {
     return (
@@ -91,10 +92,31 @@ export default function MessagesScreen({ navigation, route }) {
             }, 250);
         };
 
+        const handleStreakUpdated = (payload) => {
+            if (!payload?.chatId) return;
+            setChats(prev => prev.map(c => {
+                if (String(c.id) !== String(payload.chatId)) return c;
+                return {
+                    ...c,
+                    streak_count: payload.streak ?? c.streak_count,
+                    streak_longest: payload.longestStreak ?? c.streak_longest,
+                    streak_completed_today: payload.completedToday ?? c.streak_completed_today,
+                    streak_user_sent_today: payload.userSentToday ?? c.streak_user_sent_today,
+                    streak_operator_sent_today: payload.operatorSentToday ?? c.streak_operator_sent_today,
+                    streak_at_risk: payload.atRisk ?? c.streak_at_risk,
+                    streak_tier: payload.tier ?? c.streak_tier,
+                    streak_badge_label: payload.badgeLabel ?? c.streak_badge_label,
+                };
+            }));
+        };
+
         socket.on('new_message', handleRealtimeUpdate);
         socket.on('receive_message', handleRealtimeUpdate);
         socket.on('chat_updated', handleRealtimeUpdate);
         socket.on('message_sent', handleRealtimeUpdate);
+        socket.on('chat_streak_updated', handleStreakUpdated);
+        socket.on('panel_presence_changed', handleRealtimeUpdate);
+        socket.on('user_presence_changed', handleRealtimeUpdate);
 
         return () => {
             if (realtimeRefreshTimerRef.current) {
@@ -105,6 +127,9 @@ export default function MessagesScreen({ navigation, route }) {
             socket.off('receive_message', handleRealtimeUpdate);
             socket.off('chat_updated', handleRealtimeUpdate);
             socket.off('message_sent', handleRealtimeUpdate);
+            socket.off('chat_streak_updated', handleStreakUpdated);
+            socket.off('panel_presence_changed', handleRealtimeUpdate);
+            socket.off('user_presence_changed', handleRealtimeUpdate);
         };
     }, [socket, user?.id]);
 
@@ -290,6 +315,7 @@ export default function MessagesScreen({ navigation, route }) {
     const renderChatItem = React.useCallback(({ item, index }) => {
         const hasUnread = item.unread_count > 0;
         const isFamilyChat = item.is_family_chat;
+        const streakLook = !isFamilyChat ? getStreakAppearance(item.streak_count, item.streak_tier) : null;
         const formatLastMessage = (msg, type) => {
             if (!msg) return 'Sohbet Başladı 💬';
             
@@ -351,8 +377,19 @@ export default function MessagesScreen({ navigation, route }) {
                             name: item.name,
                             gender: item.gender,
                             avatar_url: item.avatar_url,
+                            is_online: Boolean(item.is_online),
                             vip_level: item.vip_level || 0,
-                            user
+                            user,
+                            initialStreak: streakLook ? {
+                                streak: Number(item.streak_count || 0),
+                                longestStreak: Number(item.streak_longest || 0),
+                                completedToday: Boolean(item.streak_completed_today),
+                                userSentToday: Boolean(item.streak_user_sent_today),
+                                operatorSentToday: Boolean(item.streak_operator_sent_today),
+                                atRisk: Boolean(item.streak_at_risk),
+                                tier: item.streak_tier || streakLook.tier,
+                                badgeLabel: item.streak_badge_label || streakLook.title,
+                            } : null
                         });
                     }}
                     style={{ marginBottom: 0 }} // Removed margin entirely to eliminate the gap line
@@ -363,7 +400,9 @@ export default function MessagesScreen({ navigation, route }) {
                             styles.chatItem,
                             (hasUnread || item.is_agency_invite || isFamilyChat)
                                 ? { borderLeftColor: '#ec4899', borderLeftWidth: 4, backgroundColor: 'rgba(255, 255, 255, 0.03)' } // Slight highlight for unread
-                                : {}
+                                : (streakLook && Number(item.streak_count || 0) >= 3
+                                    ? { borderLeftColor: streakLook.colors[0], borderLeftWidth: 3, backgroundColor: streakLook.glowBg }
+                                    : {})
                         ]}
                     >
                         <View style={styles.avatarContainer}>
@@ -426,6 +465,22 @@ export default function MessagesScreen({ navigation, route }) {
                                             </>
                                         )}
                                         <Ionicons name="checkmark-circle" size={14} color="#3b82f6" />
+                                        {streakLook && (
+                                            <LinearGradient
+                                                colors={streakLook.colors}
+                                                start={{ x: 0, y: 0 }}
+                                                end={{ x: 1, y: 0 }}
+                                                style={styles.streakPill}
+                                            >
+                                                <Ionicons name={streakLook.icon} size={10} color={streakLook.iconColor} />
+                                                <Text style={[styles.streakPillText, { color: streakLook.textColor }]}>
+                                                    {streakLook.label}
+                                                </Text>
+                                                {item.streak_at_risk && (
+                                                    <Text style={styles.streakRiskDot}>⏳</Text>
+                                                )}
+                                            </LinearGradient>
+                                        )}
                                     </View>
                                     {item.is_agency_invite ? (
                                         <Text
@@ -667,6 +722,25 @@ const styles = StyleSheet.create({
         fontSize: 12,
         fontWeight: '900',
     },
+    streakPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        flexShrink: 0,
+        gap: 3,
+        paddingHorizontal: 7,
+        paddingVertical: 2,
+        borderRadius: 10,
+        marginLeft: 6,
+    },
+    streakPillText: {
+        fontSize: 10.5,
+        fontWeight: '900',
+        letterSpacing: 0.2,
+    },
+    streakRiskDot: {
+        fontSize: 9,
+        marginLeft: 1,
+    },
     content: {
         flex: 1,
     },
@@ -687,6 +761,7 @@ const styles = StyleSheet.create({
         fontSize: 15, // Reduced from 17
         fontWeight: 'bold',
         marginRight: 4,
+        flexShrink: 1,
     },
     nameRow: {
         flexDirection: 'row',

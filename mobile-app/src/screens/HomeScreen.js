@@ -200,6 +200,7 @@ export default function HomeScreen({ navigation, route }) {
     const [currentFilters, setCurrentFilters] = useState({ gender: 'all', ageGroup: 'all' });
     const [showFilterModal, setShowFilterModal] = useState(false);
     const [showMatchModal, setShowMatchModal] = useState(false);
+    const [destinyTodayCount, setDestinyTodayCount] = useState(0);
     const [showGenderConfirm, setShowGenderConfirm] = useState(() => needsGenderConfirmation(initialUser));
     const prevNeedsConfirmRef = useRef(needsGenderConfirmation(initialUser));
 
@@ -340,6 +341,15 @@ export default function HomeScreen({ navigation, route }) {
                     // Sync balance through shared deduplicator (skips duplicate boot call already made by ChatContext)
                     const token = await AsyncStorage.getItem('token');
                     if (token) {
+                        axios.get(`${API_URL}/destiny-match/status`, {
+                            headers: { Authorization: `Bearer ${token}` },
+                            timeout: 6000,
+                        }).then(res => {
+                            if (typeof res.data?.todayMatchCount === 'number') {
+                                setDestinyTodayCount(res.data.todayMatchCount);
+                            }
+                        }).catch(() => {});
+
                         const freshBal = await useAppStore.getState().syncBalanceWithServer({ force: false });
                         if (freshBal !== undefined && freshBal !== null) {
                             const numBal = Number(freshBal);
@@ -685,6 +695,7 @@ export default function HomeScreen({ navigation, route }) {
             name: operator.name,
             gender: operator.gender,
             avatar_url: operator.avatar_url,
+            is_online: Boolean(operator.is_online),
             vip_level: operator.vip_level || 0,
             user: userRef.current,
         });
@@ -759,7 +770,10 @@ export default function HomeScreen({ navigation, route }) {
             />
 
             <View style={{ paddingHorizontal: 16 }}>
-                <DestinyHero onPress={() => setShowMatchModal(true)} />
+                <DestinyHero
+                    todayMatchCount={destinyTodayCount}
+                    onPress={() => setShowMatchModal(true)}
+                />
             </View>
 
             {false && <TouchableOpacity
@@ -964,6 +978,13 @@ export default function HomeScreen({ navigation, route }) {
                 operators={filteredData.filter(op => getProfileGender(op) !== 'coin_bayisi')}
                 navigation={navigation}
                 user={user}
+                onMatchDrawn={(payload) => {
+                    if (typeof payload?.todayMatchCount === 'number') {
+                        setDestinyTodayCount(payload.todayMatchCount);
+                    } else {
+                        setDestinyTodayCount(c => c + 1);
+                    }
+                }}
             />
         </LinearGradient>
     );

@@ -1,6 +1,7 @@
 import React from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, SafeAreaView, Dimensions, StatusBar, Platform, Animated } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Pressable, Image, SafeAreaView, Dimensions, StatusBar, Platform, Animated, Easing } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import axios from 'axios';
@@ -45,106 +46,422 @@ const getBalanceGlowStyle = (bal) => {
 };
 
 
-// Bonus & label config per coin amount
-const PACKAGE_CONFIG = {
-    '100':   { bonus: 10 },
-    '200':   { bonus: 25 },
-    '400':   { bonus: 60 },
-    '700':   { bonus: 120 },
-    '1200':  { bonus: 250 },
-    '2500':  { bonus: 600 },
-    '5000':  { bonus: 1500 },
-    '10000': { bonus: 4000 },
-    '20000': { bonus: 9000 },
-    '40000': { bonus: 20000 },
+const COIN_IMAGE = require('../../assets/gold_coin_3f.png');
+
+const getCoinAmount = (pack) => {
+    const product = pack?.product || {};
+    const raw = product.title ? product.title.split(' ')[0] : (product.coins || '0');
+    return parseInt(raw, 10) || 0;
 };
 
-const CoinPackageCard = React.memo(({ pack, index, handlePurchaseIntent, isPopular, isCheapest, baseRate }) => {
-    const product = pack.product;
-    const coinAmountStr = product.title ? product.title.split(' ')[0] : (product.coins || '0');
-    const coinAmount = parseInt(coinAmountStr, 10) || 0;
-    const config = PACKAGE_CONFIG[coinAmount] || { bonus: 0 };
-    const price = product.price;
-
-    const rate = price > 0 ? (price / coinAmount).toFixed(2) : '0.00';
-    // Dynamic real advantage calculation based on base unit price (from 100 coin package)
+const computeAdvantage = (coinAmount, price, baseRate) => {
     const effectiveBaseRate = (baseRate && baseRate > 0) ? baseRate : (price > 0 && coinAmount === 100 ? (price / 100) : 0.4399);
     const currentRate = (price > 0 && coinAmount > 0) ? (price / coinAmount) : 0;
-    const realAdvantage = (currentRate > 0 && currentRate < effectiveBaseRate && coinAmount > 100)
-        ? Math.round((1 - (currentRate / effectiveBaseRate)) * 100)
-        : 0;
-    
-    // Icon scaling based on amount
-    let coinScale = 1;
-    if (coinAmount >= 10000) coinScale = 1.2;
-    else if (coinAmount >= 5000) coinScale = 1.1;
-    else if (coinAmount >= 1200) coinScale = 1.05;
-    
+    if (currentRate > 0 && currentRate < effectiveBaseRate && coinAmount > 100) {
+        return Math.round((1 - (currentRate / effectiveBaseRate)) * 100);
+    }
+    return 0;
+};
+
+/**
+ * Renders a tiered coin stack visual so larger packs feel tangibly richer.
+ */
+const CoinStackVisual = React.memo(({ coinAmount, size = 'md' }) => {
+    const scale = size === 'lg' ? 0.96 : 0.84;
+
     return (
-        <Motion.SlideUp delay={index * 50}>
-            <TouchableOpacity
+        <View style={[styles.stackWrapper, { transform: [{ scale }] }]}>
+
+            {coinAmount >= 5000 ? (
+                <View style={styles.stackCluster}>
+                    <Image source={COIN_IMAGE} style={[styles.stackCoin, { width: 22, height: 22, left: 2, top: 8, transform: [{ rotate: '-18deg' }] }]} resizeMode="contain" />
+                    <Image source={COIN_IMAGE} style={[styles.stackCoin, { width: 22, height: 22, right: 2, top: 8, transform: [{ rotate: '18deg' }] }]} resizeMode="contain" />
+                    <Image source={COIN_IMAGE} style={[styles.stackCoin, { width: 26, height: 26, top: 0, alignSelf: 'center' }]} resizeMode="contain" />
+                    <Image source={COIN_IMAGE} style={[styles.stackCoin, { width: 28, height: 28, bottom: 0, alignSelf: 'center' }]} resizeMode="contain" />
+                </View>
+            ) : coinAmount >= 1200 ? (
+                <View style={styles.stackCluster}>
+                    <Image source={COIN_IMAGE} style={[styles.stackCoin, { width: 24, height: 24, left: 4, bottom: 2, transform: [{ rotate: '-14deg' }] }]} resizeMode="contain" />
+                    <Image source={COIN_IMAGE} style={[styles.stackCoin, { width: 24, height: 24, right: 4, bottom: 2, transform: [{ rotate: '14deg' }] }]} resizeMode="contain" />
+                    <Image source={COIN_IMAGE} style={[styles.stackCoin, { width: 28, height: 28, top: 1, alignSelf: 'center' }]} resizeMode="contain" />
+                </View>
+            ) : coinAmount >= 400 ? (
+                <View style={styles.stackCluster}>
+                    <Image source={COIN_IMAGE} style={[styles.stackCoin, { width: 25, height: 25, left: 7, top: 6, transform: [{ rotate: '-12deg' }] }]} resizeMode="contain" />
+                    <Image source={COIN_IMAGE} style={[styles.stackCoin, { width: 27, height: 27, right: 7, top: 4, transform: [{ rotate: '10deg' }] }]} resizeMode="contain" />
+                </View>
+            ) : (
+                <Image source={COIN_IMAGE} style={{ width: 32, height: 32 }} resizeMode="contain" />
+            )}
+        </View>
+    );
+});
+
+/**
+ * Tactile spring-press wrapper with haptic feedback for satisfying card taps.
+ */
+const TactilePressCard = React.memo(({ children, onPress, style, accessibilityLabel, pressScale = 0.945 }) => {
+    const scaleAnim = useRef(new Animated.Value(1)).current;
+    const translateYAnim = useRef(new Animated.Value(0)).current;
+
+    const handlePressIn = () => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        Animated.parallel([
+            Animated.spring(scaleAnim, {
+                toValue: pressScale,
+                speed: 45,
+                bounciness: 4,
+                useNativeDriver: true,
+            }),
+            Animated.timing(translateYAnim, {
+                toValue: 2.5,
+                duration: 70,
+                useNativeDriver: true,
+            }),
+        ]).start();
+    };
+
+    const handlePressOut = () => {
+        Animated.parallel([
+            Animated.spring(scaleAnim, {
+                toValue: 1,
+                friction: 4,
+                tension: 260,
+                useNativeDriver: true,
+            }),
+            Animated.spring(translateYAnim, {
+                toValue: 0,
+                friction: 5,
+                tension: 220,
+                useNativeDriver: true,
+            }),
+        ]).start();
+    };
+
+    const handlePress = () => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+        onPress?.();
+    };
+
+    return (
+        <Pressable
+            onPressIn={handlePressIn}
+            onPressOut={handlePressOut}
+            onPress={handlePress}
+            accessibilityLabel={accessibilityLabel}
+            accessibilityRole="button"
+        >
+            <Animated.View
+                style={[
+                    style,
+                    {
+                        transform: [
+                            { scale: scaleAnim },
+                            { translateY: translateYAnim },
+                        ],
+                    },
+                ]}
+            >
+                {children}
+            </Animated.View>
+        </Pressable>
+    );
+});
+
+const HeroPackageCard = React.memo(({ pack, handlePurchaseIntent, baseRate, shimmerAnim, borderBeamAnim }) => {
+    const product = pack.product;
+    const coinAmount = getCoinAmount(pack);
+    const realAdvantage = computeAdvantage(coinAmount, product.price, baseRate);
+
+    const beamRotate = borderBeamAnim
+        ? borderBeamAnim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] })
+        : '0deg';
+    const cardSheenX = borderBeamAnim
+        ? borderBeamAnim.interpolate({ inputRange: [0, 0.45, 1], outputRange: [-width * 0.6, width, width] })
+        : -width;
+
+    return (
+        <Motion.SlideUp delay={80}>
+            <TactilePressCard
+                style={styles.heroCardOuter}
+                onPress={() => handlePurchaseIntent(pack)}
+                pressScale={0.96}
+                accessibilityLabel={`En Popüler, ${coinAmount} coin, ${product.priceString}`}
+            >
+                {/* Animated Golden Border Light Beam Frame */}
+                <View style={styles.heroBorderFrame}>
+                    {borderBeamAnim && (
+                        <View style={styles.heroBeamClip} pointerEvents="none">
+                            <Animated.View
+                                style={[
+                                    styles.heroBeamRotator,
+                                    { transform: [{ rotate: beamRotate }] }
+                                ]}
+                            >
+                                <LinearGradient
+                                    colors={[
+                                        'transparent',
+                                        'rgba(255, 197, 61, 0.25)',
+                                        '#FFE58F',
+                                        '#FFFDF0',
+                                        '#FFD451',
+                                        'rgba(255, 197, 61, 0.25)',
+                                        'transparent',
+                                    ]}
+                                    locations={[0, 0.36, 0.46, 0.5, 0.54, 0.64, 1]}
+                                    start={{ x: 0, y: 0 }}
+                                    end={{ x: 1, y: 0 }}
+                                    style={StyleSheet.absoluteFill}
+                                />
+                            </Animated.View>
+                        </View>
+                    )}
+
+                    <LinearGradient
+                        colors={['#331B0A', '#220E12', '#3A1F0C']}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={styles.heroCard}
+                    >
+                        {/* Subtle Surface Light Sweep */}
+                        {borderBeamAnim && (
+                            <Animated.View
+                                pointerEvents="none"
+                                style={[
+                                    styles.heroSurfaceSheen,
+                                    { transform: [{ translateX: cardSheenX }, { rotate: '22deg' }] }
+                                ]}
+                            >
+                                <LinearGradient
+                                    colors={['transparent', 'rgba(255, 224, 125, 0.14)', 'transparent']}
+                                    start={{ x: 0, y: 0 }}
+                                    end={{ x: 1, y: 0 }}
+                                    style={StyleSheet.absoluteFill}
+                                />
+                            </Animated.View>
+                        )}
+
+                        {/* Left Gold Accent Bar */}
+                        <LinearGradient
+                            colors={['#FFE07D', '#F59E0B', '#D97706']}
+                            style={styles.heroAccentStripe}
+                        />
+
+                        <View style={styles.heroBody}>
+                            <View style={styles.heroLeft}>
+                                <CoinStackVisual coinAmount={coinAmount} size="lg" />
+                                <View style={styles.heroInfo}>
+                                    <View style={styles.heroCoinRow}>
+                                        <Text style={styles.heroCoinCount}>{coinAmount.toLocaleString('tr-TR')}</Text>
+                                        <Text style={styles.heroCoinUnit}>COIN</Text>
+                                    </View>
+                                    {realAdvantage > 0 && (
+                                        <View style={styles.heroAdvantageWrap}>
+                                            <View style={styles.advantagePill}>
+                                                <Text style={styles.advantagePillText}>+%{realAdvantage} AVANTAJ</Text>
+                                            </View>
+                                        </View>
+                                    )}
+                                </View>
+                            </View>
+
+                            <LinearGradient
+                                colors={['#FFE07D', '#F59E0B']}
+                                start={{ x: 0, y: 0 }}
+                                end={{ x: 1, y: 1 }}
+                                style={styles.heroCtaBtn}
+                            >
+                                {shimmerAnim && (
+                                    <Animated.View
+                                        pointerEvents="none"
+                                        style={[
+                                            styles.ctaShimmer,
+                                            { transform: [{ translateX: shimmerAnim }, { rotate: '20deg' }] }
+                                        ]}
+                                    >
+                                        <LinearGradient
+                                            colors={['transparent', 'rgba(255,255,255,0.5)', 'transparent']}
+                                            start={{ x: 0, y: 0 }}
+                                            end={{ x: 1, y: 0 }}
+                                            style={StyleSheet.absoluteFill}
+                                        />
+                                    </Animated.View>
+                                )}
+                                <Text style={styles.heroCtaPrice}>{product.priceString}</Text>
+                                <View style={styles.heroCtaArrow}>
+                                    <Ionicons name="chevron-forward" size={14} color="#FFE07D" />
+                                </View>
+                            </LinearGradient>
+                        </View>
+                    </LinearGradient>
+                </View>
+
+                {/* Floating Top-Left Flagship Ribbon */}
+                <View style={styles.heroFloatingBadgeWrap} pointerEvents="none">
+                    <LinearGradient
+                        colors={['#FFE07D', '#F59E0B']}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 0 }}
+                        style={styles.heroPopularBadge}
+                    >
+                        <Ionicons name="flame" size={11} color="#1A0A00" />
+                        <Text style={styles.heroPopularText}>EN POPÜLER</Text>
+                    </LinearGradient>
+                </View>
+            </TactilePressCard>
+        </Motion.SlideUp>
+    );
+});
+
+const CoinPackageCard = React.memo(({ pack, index, handlePurchaseIntent, isCheapest, baseRate, isFullWidth }) => {
+    const product = pack.product;
+    const coinAmount = getCoinAmount(pack);
+    const realAdvantage = computeAdvantage(coinAmount, product.price, baseRate);
+
+    const cardColors = isCheapest
+        ? ['rgba(255, 61, 110, 0.14)', 'rgba(38, 10, 22, 0.9)']
+        : ['rgba(255, 255, 255, 0.06)', 'rgba(255, 255, 255, 0.02)'];
+
+    const borderColor = isCheapest
+        ? 'rgba(255, 61, 110, 0.55)'
+        : STORE_THEME.colors.surfaceDarkBorder;
+
+    if (isFullWidth) {
+        return (
+            <Motion.SlideUp delay={index * 45}>
+                <TactilePressCard
+                    style={styles.cardContainerFull}
+                    onPress={() => handlePurchaseIntent(pack)}
+                    pressScale={0.96}
+                    accessibilityLabel={`${coinAmount} coin, ${product.priceString}`}
+                >
+                    <LinearGradient
+                        colors={isCheapest ? ['#3A0E20', '#210813', '#2E0B1A'] : cardColors}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={[
+                            styles.cardFull,
+                            { borderColor: isCheapest ? 'rgba(255, 77, 121, 0.6)' : borderColor }
+                        ]}
+                    >
+                        {isCheapest && (
+                            <LinearGradient
+                                colors={['#FF7597', '#FF3D6E', '#C2185B']}
+                                style={styles.heroAccentStripe}
+                            />
+                        )}
+
+                        <View style={styles.cardFullLeft}>
+                            <CoinStackVisual coinAmount={coinAmount} size="lg" />
+                            <View>
+                                <View style={styles.packageInfoFull}>
+                                    <Text style={styles.cardFullCoinCount}>
+                                        {coinAmount.toLocaleString('tr-TR')}
+                                    </Text>
+                                    <Text style={styles.cardFullCoinUnit}>COIN</Text>
+                                </View>
+                                {realAdvantage > 0 && (
+                                    <View style={{ flexDirection: 'row', marginTop: 3 }}>
+                                        <View style={styles.advantagePill}>
+                                            <Text style={styles.advantagePillText}>+%{realAdvantage} AVANTAJ</Text>
+                                        </View>
+                                    </View>
+                                )}
+                            </View>
+                        </View>
+
+                        <LinearGradient
+                            colors={STORE_THEME.colors.primaryGradient}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 1 }}
+                            style={styles.priceButtonFull}
+                        >
+                            <Text style={styles.priceButtonText}>{product.priceString}</Text>
+                            <View style={styles.priceButtonFullArrow}>
+                                <Ionicons name="chevron-forward" size={13} color="#FFF" />
+                            </View>
+                        </LinearGradient>
+                    </LinearGradient>
+
+                    {isCheapest && (
+                        <View style={styles.badgeRowLeft} pointerEvents="none">
+                            <LinearGradient
+                                colors={['#BE123C', '#881337']}
+                                start={{ x: 0, y: 0 }}
+                                end={{ x: 1, y: 0 }}
+                                style={styles.royalRibbon}
+                            >
+                                <Ionicons name="trophy" size={10} color="#FFD451" />
+                                <Text style={styles.royalRibbonText}>KRAL PAKET</Text>
+                            </LinearGradient>
+                        </View>
+                    )}
+                </TactilePressCard>
+            </Motion.SlideUp>
+        );
+    }
+
+    return (
+        <Motion.SlideUp delay={index * 45}>
+            <TactilePressCard
                 style={styles.cardContainer}
                 onPress={() => handlePurchaseIntent(pack)}
-                activeOpacity={0.75}
+                pressScale={0.935}
                 accessibilityLabel={`${coinAmount} coin, ${product.priceString}`}
             >
-                {isPopular && (
-                    <View style={[StyleSheet.absoluteFill, { borderRadius: STORE_THEME.spacing.borderRadius, backgroundColor: STORE_THEME.colors.goldGlow, top: -4, bottom: -4, left: -4, right: -4 }]} pointerEvents="none" />
-                )}
-                <View style={[
-                    styles.card,
-                    { backgroundColor: STORE_THEME.colors.surfaceDark, borderColor: isPopular ? STORE_THEME.colors.accentGold : STORE_THEME.colors.surfaceDarkBorder },
-                ]}>
-                    {/* Top Badges */}
-                    <View style={styles.badgeRow}>
-                        {isPopular && (
-                            <View style={[styles.ribbon, { backgroundColor: STORE_THEME.colors.accentGold }]}>
-                                <Text style={[styles.ribbonText, { color: '#000' }]}>EN POPÜLER</Text>
+                <LinearGradient
+                    colors={cardColors}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={[styles.card, { borderColor }]}
+                >
+                    {/* Top Badge (only for best value, crisp vector icon) */}
+                    {isCheapest && (
+                        <View style={styles.badgeRow}>
+                            <View style={[styles.ribbon, { backgroundColor: '#FF3D6E' }]}>
+                                <Ionicons name="trophy" size={9} color="#FFF" />
+                                <Text style={styles.ribbonText}>KRAL PAKET</Text>
                             </View>
-                        )}
-                        {isCheapest && !isPopular && (
-                            <View style={[styles.ribbon, { backgroundColor: STORE_THEME.colors.primaryGradient[0] }]}>
-                                <Text style={styles.ribbonText}>EN AVANTAJLI</Text>
-                            </View>
-                        )}
-                    </View>
+                        </View>
+                    )}
 
-                    {/* Coin Image */}
+                    {/* Tiered Coin Visual */}
                     <View style={styles.coinImageContainer}>
-                        <Image
-                            source={require('../../assets/gold_coin_3f.png')}
-                            style={[styles.coinImage, { transform: [{ scale: coinScale }] }]}
-                            resizeMode="contain"
-                        />
+                        <CoinStackVisual coinAmount={coinAmount} />
                     </View>
 
                     {/* Coin Count */}
                     <View style={styles.packageInfo}>
-                        <Text style={[styles.coinCount, { color: isPopular ? STORE_THEME.colors.accentGold : STORE_THEME.colors.textWhite }]}>
+                        <Text style={[styles.coinCount, { color: STORE_THEME.colors.textWhite }]}>
                             {coinAmount.toLocaleString('tr-TR')}
                         </Text>
-                        <Text style={styles.coinLabel}>
-                            COIN
-                        </Text>
+                        <Text style={styles.coinLabel}>COIN</Text>
                     </View>
 
-                    {/* Advantage Badges */}
+                    {/* High-Contrast Advantage Pill */}
                     <View style={styles.bonusBadgeContainer}>
                         {realAdvantage > 0 ? (
-                            <Text style={styles.bonusBadgeText}>+%{realAdvantage} Avantaj</Text>
-                        ) : null}
+                            <View style={styles.advantagePill}>
+                                <Text style={styles.advantagePillText}>+%{realAdvantage} AVANTAJ</Text>
+                            </View>
+                        ) : (
+                            <View style={styles.starterPill}>
+                                <Text style={styles.starterPillText}>Hızlı Başlangıç</Text>
+                            </View>
+                        )}
                     </View>
 
-                    {/* Price Button */}
+                    {/* Price CTA Button */}
                     <LinearGradient
-                        colors={isPopular ? ['#FFC53D', '#F59E0B'] : STORE_THEME.colors.primaryGradient}
-                        start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+                        colors={STORE_THEME.colors.primaryGradient}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
                         style={styles.priceButton}
                     >
-                        <Text style={[styles.priceButtonText, isPopular && { color: '#000' }]}>{product.priceString}</Text>
+                        <Text style={styles.priceButtonText}>{product.priceString}</Text>
                     </LinearGradient>
-                </View>
-            </TouchableOpacity>
+                </LinearGradient>
+            </TactilePressCard>
         </Motion.SlideUp>
     );
 });
@@ -186,15 +503,18 @@ export default function ShopScreen({ navigation, route }) {
     const floatAnim = useRef(new Animated.Value(0)).current;
     const balanceScaleAnim = useRef(new Animated.Value(1)).current;
     const continuousPulse = useRef(new Animated.Value(0)).current;
+    const borderBeamAnim = useRef(new Animated.Value(0)).current;
 
     useEffect(() => {
         if (!shouldAnimate) {
             shimmerAnim.stopAnimation();
             floatAnim.stopAnimation();
             continuousPulse.stopAnimation();
+            borderBeamAnim.stopAnimation();
             shimmerAnim.setValue(-width);
             floatAnim.setValue(0);
             continuousPulse.setValue(0);
+            borderBeamAnim.setValue(0);
             return;
         }
         // Default ('balanced'): cap to 2 concurrent loops (floatLoop + pulseLoop);
@@ -240,15 +560,26 @@ export default function ShopScreen({ navigation, route }) {
             ])
         );
 
+        const beamLoop = Animated.loop(
+            Animated.timing(borderBeamAnim, {
+                toValue: 1,
+                duration: 3600,
+                easing: Easing.linear,
+                useNativeDriver: true,
+            })
+        );
+
         floatLoop.start();
         pulseLoop.start();
+        beamLoop.start();
 
         return () => {
             shimmerLoop?.stop();
             floatLoop.stop();
             pulseLoop.stop();
+            beamLoop.stop();
         };
-    }, [shouldAnimate, shimmerAnim, floatAnim, continuousPulse]);
+    }, [shouldAnimate, shimmerAnim, floatAnim, continuousPulse, borderBeamAnim]);
 
     useFocusEffect(
         React.useCallback(() => {
@@ -321,7 +652,7 @@ export default function ShopScreen({ navigation, route }) {
                 }
 
                 // Filter out Starter Packs and Premium subscription packages
-                const filteredRC = availablePackages.filter(p => 
+                const filteredRC = availablePackages.filter(p =>
                     !p.product.identifier.toLowerCase().includes('starter') &&
                     !p.product.title.toLowerCase().includes('başlangıç') &&
                     !p.product.identifier.toLowerCase().includes('premium')
@@ -334,7 +665,7 @@ export default function ShopScreen({ navigation, route }) {
 
                 // Start with RevenueCat packages
                 const mergedList = [...filteredRC];
-                
+
                 // Add backend packages whose revenuecat_id is NOT in RevenueCat active offerings
                 backendPackages.forEach(pkg => {
                     const rcId = (pkg.revenuecat_id || '').toLowerCase();
@@ -501,7 +832,7 @@ export default function ShopScreen({ navigation, route }) {
                                     break;
                                 }
                             }
-                        } catch (_) {}
+                        } catch (_) { }
                     }
                 }
 
@@ -523,7 +854,7 @@ export default function ShopScreen({ navigation, route }) {
                     if (storeUser) {
                         useAppStore.getState().setUser({ ...storeUser, balance: liveBalance, hearts: liveBalance });
                     }
-                } catch (e) {}
+                } catch (e) { }
 
                 if (syncErrorDetail && !coinsCredited) {
                     setAlertConfig({
@@ -580,22 +911,42 @@ export default function ShopScreen({ navigation, route }) {
         }
     };
 
+    const FALLBACK_PACKAGES = [
+        { coins: 100, price: '54,99 ₺', numPrice: 54.99, name: 'Küçük Paket' },
+        { coins: 250, price: '120,99 ₺', numPrice: 120.99, name: 'Gümüş Paket' },
+        { coins: 500, price: '219,99 ₺', numPrice: 219.99, name: 'Altın Paket' },
+        { coins: 1200, price: '449,99 ₺', numPrice: 449.99, name: 'VIP Paket' },
+        { coins: 2500, price: '1299,99 ₺', numPrice: 1299.99, name: 'Platin Paket' },
+        { coins: 5000, price: '2399,99 ₺', numPrice: 2399.99, name: 'Efsane Paket' }
+    ].map((p, i) => ({
+        isLocal: true,
+        product: {
+            identifier: `fallback_${i}`,
+            title: `${p.coins} Coin`,
+            description: p.name,
+            priceString: p.price,
+            price: p.numPrice,
+            coins: p.coins
+        }
+    }));
+
+    const activeOfferings = offerings.length > 0 ? offerings : FALLBACK_PACKAGES;
+
     let cheapestPackId = null;
     let minRate = Infinity;
     let dynamicBaseRate = 0.4399;
 
-    if (offerings.length > 0) {
-        const firstPack = offerings[0];
-        const firstCoins = parseInt(firstPack.product.title ? firstPack.product.title.split(' ')[0] : (firstPack.product.coins || '100'), 10) || 100;
+    if (activeOfferings.length > 0) {
+        const firstPack = activeOfferings[0];
+        const firstCoins = getCoinAmount(firstPack) || 100;
         const firstPrice = firstPack.product.price || 0;
         if (firstCoins > 0 && firstPrice > 0) {
             dynamicBaseRate = firstPrice / firstCoins;
         }
     }
 
-    offerings.forEach(pack => {
-        const coinAmountStr = pack.product.title ? pack.product.title.split(' ')[0] : (pack.product.coins || '0');
-        const coinAmount = parseInt(coinAmountStr, 10) || 0;
+    activeOfferings.forEach(pack => {
+        const coinAmount = getCoinAmount(pack);
         const price = pack.product.price;
         if (coinAmount > 0 && price > 0) {
             const rate = price / coinAmount;
@@ -606,12 +957,28 @@ export default function ShopScreen({ navigation, route }) {
         }
     });
 
+    // Pick featured popular pack (prefer 1200, else 1000, else middle package)
+    const popularPack = activeOfferings.find(p => getCoinAmount(p) === 1200)
+        || activeOfferings.find(p => getCoinAmount(p) === 1000)
+        || (activeOfferings.length > 2 ? activeOfferings[Math.floor(activeOfferings.length / 2)] : null);
+
+    const popularIndex = popularPack
+        ? activeOfferings.findIndex(p => p.product.identifier === popularPack.product.identifier)
+        : -1;
+
+    const preHeroOfferings = popularIndex > -1
+        ? activeOfferings.slice(0, popularIndex)
+        : activeOfferings;
+    const postHeroOfferings = popularIndex > -1
+        ? activeOfferings.slice(popularIndex + 1)
+        : [];
+
     return (
         <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
             <StatusBar barStyle={themeMode === 'dark' ? "light-content" : "dark-content"} />
-            <LinearGradient 
-                colors={themeMode === 'dark' ? ['#2D0B16', '#1A050B', '#140307'] : ['#fdf2f8', '#fae8ff', '#f3e8ff']} 
-                style={StyleSheet.absoluteFill} 
+            <LinearGradient
+                colors={themeMode === 'dark' ? ['#2D0B16', '#1A050B', '#140307'] : ['#fdf2f8', '#fae8ff', '#f3e8ff']}
+                style={StyleSheet.absoluteFill}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
             />
@@ -628,7 +995,6 @@ export default function ShopScreen({ navigation, route }) {
                 <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
                     {/* Modern Animated Balance Card */}
                     <View style={[styles.balanceCard, { backgroundColor: 'rgba(255, 197, 61, 0.08)', borderColor: STORE_THEME.colors.accentGold, borderWidth: 1 }]}>
-                        {/* Shimmer Effect Layer */}
                         <Animated.View style={[
                             styles.shimmerLayer,
                             { transform: [{ translateX: shimmerAnim }, { rotate: '25deg' }] }
@@ -646,16 +1012,16 @@ export default function ShopScreen({ navigation, route }) {
                             <Animated.Text style={[
                                 styles.balanceValue,
                                 { color: STORE_THEME.colors.accentGold },
-                                { 
+                                {
                                     transform: [
                                         { scale: balanceScaleAnim },
-                                        { 
-                                            scale: continuousPulse.interpolate({ 
-                                                inputRange: [0, 1], 
-                                                outputRange: balance >= 20000 ? [1, 1.08] : balance >= 10000 ? [1, 1.03] : [1, 1] 
+                                        {
+                                            scale: continuousPulse.interpolate({
+                                                inputRange: [0, 1],
+                                                outputRange: balance >= 20000 ? [1, 1.08] : balance >= 10000 ? [1, 1.03] : [1, 1]
                                             })
                                         }
-                                    ] 
+                                    ]
                                 }
                             ]}>
                                 {Number(balance).toLocaleString('tr-TR')}
@@ -667,85 +1033,86 @@ export default function ShopScreen({ navigation, route }) {
                             { transform: [{ translateY: floatAnim }] }
                         ]}>
                             <Image
-                                source={require('../../assets/gold_coin_3f.png')}
-                                style={{ width: 65, height: 65 }}
+                                source={COIN_IMAGE}
+                                style={{ width: 62, height: 62 }}
                                 resizeMode="contain"
                             />
                         </Animated.View>
                     </View>
 
-                    {/* Dealer Promotion Moved to Top */}
-                    <Motion.SlideUp delay={200}>
-                        <TouchableOpacity
+                    {/* Dealer Promotion */}
+                    <Motion.SlideUp delay={40}>
+                        <TactilePressCard
                             onPress={handleDealerPress}
-                            style={[styles.dealerPromoContainer, { marginBottom: 24 }]}
+                            style={styles.dealerPromoContainer}
+                            pressScale={0.97}
                         >
                             <View style={[styles.dealerPromo, { backgroundColor: STORE_THEME.colors.surfaceDark, borderColor: STORE_THEME.colors.surfaceDarkBorder, borderWidth: 1 }]}>
                                 <View style={styles.dealerPromoIcon}>
-                                    <Ionicons name="diamond" size={24} color={STORE_THEME.colors.primaryGradient[0]} />
+                                    <Ionicons name="diamond" size={20} color={STORE_THEME.colors.primaryGradient[0]} />
                                 </View>
                                 <View style={styles.dealerPromoInfo}>
-                                    <Text style={[styles.dealerPromoTitle, { color: STORE_THEME.colors.textWhite, fontSize: 14 }]}>Resmi Bayi</Text>
-                                    <Text style={[styles.dealerPromoDesc, { color: STORE_THEME.colors.textMuted, fontSize: 12 }]}>Alternatif ödeme yöntemleriyle bayi üzerinden coin alabilirsiniz.</Text>
+                                    <Text style={[styles.dealerPromoTitle, { color: STORE_THEME.colors.textWhite }]}>Resmi Bayi</Text>
+                                    <Text style={[styles.dealerPromoDesc, { color: STORE_THEME.colors.textMuted }]}>Alternatif ödeme yöntemleriyle bayi üzerinden coin alabilirsiniz.</Text>
                                 </View>
                                 <Ionicons name="chevron-forward" size={18} color={STORE_THEME.colors.textMuted} />
                             </View>
-                        </TouchableOpacity>
+                        </TactilePressCard>
                     </Motion.SlideUp>
 
                     <Text style={[styles.sectionTitle, { color: STORE_THEME.colors.textWhite }]}>Coin Paketleri</Text>
                     <Text style={[styles.sectionSub, { color: STORE_THEME.colors.textMuted }]}>Coin ile mesaj gönder, hediye yolla, profilini öne çıkar.</Text>
 
-                    <View style={styles.packagesGrid}>
-                        {loading ? (
-                            <View style={{ paddingVertical: 40, alignItems: 'center', width: '100%' }}>
-                                <Text style={{ color: STORE_THEME.colors.textMuted }}>Paketler yükleniyor...</Text>
-                            </View>
-                        ) : offerings.length > 0 ? (
-                            offerings.map((pack, index) => {
-                                const cAmount = parseInt(pack.product.title ? pack.product.title.split(' ')[0] : (pack.product.coins || '0'), 10);
-                                return (
+                    {loading ? (
+                        <View style={{ paddingVertical: 40, alignItems: 'center', width: '100%' }}>
+                            <Text style={{ color: STORE_THEME.colors.textMuted }}>Paketler yükleniyor...</Text>
+                        </View>
+                    ) : (
+                        <>
+                            {/* Upper 2-Column Packages (100, 200, 400, 700) */}
+                            <View style={styles.packagesGrid}>
+                                {preHeroOfferings.map((pack, index) => (
                                     <CoinPackageCard
                                         key={pack.product.identifier}
                                         pack={pack}
                                         index={index}
                                         handlePurchaseIntent={handlePurchaseIntent}
-                                        isPopular={cAmount === 1200}
                                         isCheapest={pack.product.identifier === cheapestPackId}
                                         baseRate={dynamicBaseRate}
                                     />
-                                );
-                            })
-                        ) : (
-                            [
-                                { coins: 100, price: '54,99 ₺', numPrice: 54.99, name: 'Küçük Paket' },
-                                { coins: 250, price: '120,99 ₺', numPrice: 120.99, name: 'Gümüş Paket' },
-                                { coins: 500, price: '219,99 ₺', numPrice: 219.99, name: 'Altın Paket' },
-                                { coins: 1000, price: '395,99 ₺', numPrice: 395.99, name: 'VIP Paket' },
-                                { coins: 2500, price: '1299,99 ₺', numPrice: 1299.99, name: 'Platin Paket' },
-                                { coins: 5000, price: '2399,99 ₺', numPrice: 2399.99, name: 'Efsane Paket' }
-                            ].map((p, i) => (
-                                <CoinPackageCard
-                                    key={`fallback_${i}`}
-                                    pack={{
-                                        isLocal: true,
-                                        product: {
-                                            identifier: `fallback_${i}`,
-                                            title: `${p.coins} Coin`,
-                                            description: p.name,
-                                            priceString: p.price,
-                                            price: p.numPrice,
-                                            coins: p.coins
-                                        }
-                                    }}
-                                    index={i}
+                                ))}
+                            </View>
+
+                            {/* Featured Hero Card placed below 400 & 700 */}
+                            {popularPack && (
+                                <HeroPackageCard
+                                    pack={popularPack}
                                     handlePurchaseIntent={handlePurchaseIntent}
-                                    isPopular={p.coins === 1200}
-                                    isCheapest={p.coins === 5000}
+                                    baseRate={dynamicBaseRate}
+                                    shimmerAnim={PERFORMANCE.enableExtendedIdleAnimations ? shimmerAnim : null}
+                                    borderBeamAnim={shouldAnimate ? borderBeamAnim : null}
                                 />
-                            ))
-                        )}
-                    </View>
+                            )}
+
+                            {/* Remaining 2-Column Packages (2.500+) */}
+                            {postHeroOfferings.length > 0 && (
+                                <View style={styles.packagesGrid}>
+                                    {postHeroOfferings.map((pack, index) => (
+                                        <CoinPackageCard
+                                            key={pack.product.identifier}
+                                            pack={pack}
+                                            index={index + preHeroOfferings.length + 1}
+                                            handlePurchaseIntent={handlePurchaseIntent}
+                                            isCheapest={pack.product.identifier === cheapestPackId}
+                                            baseRate={dynamicBaseRate}
+                                            isFullWidth={postHeroOfferings.length % 2 === 1 && index === postHeroOfferings.length - 1}
+                                        />
+                                    ))}
+                                </View>
+                            )}
+                        </>
+                    )}
+
 
                     {/* Restore Purchases Button */}
                     <View style={{ alignItems: 'center', marginTop: 15, marginBottom: 25 }}>
@@ -786,46 +1153,49 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingHorizontal: 20,
-        height: 70,
+        paddingHorizontal: 16,
+        height: 58,
         marginTop: Platform.OS === 'ios' ? 0 : 25, // Extra margin for Android status bar
     },
     backBtn: {
-        width: 44,
-        height: 44,
-        borderRadius: 22,
+        width: 38,
+        height: 38,
+        borderRadius: 19,
         alignItems: 'center',
         justifyContent: 'center',
     },
     headerTitle: {
-        fontSize: 18,
+        fontSize: 16.5,
         fontWeight: '800',
     },
     scroll: {
-        padding: 16,
-        paddingBottom: 40,
+        paddingHorizontal: 14,
+        paddingTop: 10,
+        paddingBottom: 32,
     },
     balanceCard: {
-        height: 100,
-        borderRadius: 24,
-        padding: 20,
+        minHeight: 102,
+        borderRadius: 22,
+        paddingHorizontal: 20,
+        paddingVertical: 16,
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        marginBottom: 16,
+        marginBottom: 14,
         overflow: 'hidden',
     },
     balanceInfo: {
         zIndex: 2,
+        flex: 1,
     },
     balanceLabel: {
         color: 'rgba(255,255,255,0.8)',
-        fontSize: 12,
+        fontSize: 13,
         fontWeight: '600',
-        marginBottom: 2,
+        marginBottom: 3,
     },
     balanceValue: {
-        fontSize: 32,
+        fontSize: 34,
         fontWeight: '900',
     },
     shimmerLayer: {
@@ -837,157 +1207,369 @@ const styles = StyleSheet.create({
         zIndex: 1,
     },
     balanceIconWrapper: {
-        width: 60,
-        height: 60,
+        width: 64,
+        height: 64,
         alignItems: 'center',
         justifyContent: 'center',
         zIndex: 2,
     },
     sectionTitle: {
-        fontSize: 18,
+        fontSize: 16,
         fontWeight: '800',
-        marginBottom: 4,
+        marginBottom: 2,
     },
     sectionSub: {
-        fontSize: 12,
-        marginBottom: 16,
+        fontSize: 11,
+        marginBottom: 10,
+    },
+    heroCardOuter: {
+        marginTop: 16,
+        marginBottom: 12,
+        borderRadius: 16,
+    },
+    heroBorderFrame: {
+        borderRadius: 16,
+        padding: 1.5,
+        backgroundColor: 'rgba(255, 197, 61, 0.25)',
+        overflow: 'hidden',
+    },
+    heroBeamClip: {
+        ...StyleSheet.absoluteFillObject,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    heroBeamRotator: {
+        width: width * 1.25,
+        height: width * 1.25,
+    },
+    heroFloatingBadgeWrap: {
+        position: 'absolute',
+        top: -9,
+        left: 14,
+        zIndex: 10,
+    },
+    heroCard: {
+        borderRadius: 14.5,
+        paddingVertical: 11,
+        paddingHorizontal: 13,
+        overflow: 'hidden',
+    },
+    heroSurfaceSheen: {
+        position: 'absolute',
+        top: -40,
+        bottom: -40,
+        width: 70,
+    },
+    heroAccentStripe: {
+        position: 'absolute',
+        left: 0,
+        top: 0,
+        bottom: 0,
+        width: 4,
+    },
+    heroPopularBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 3,
+        paddingHorizontal: 9,
+        paddingVertical: 2.5,
+        borderRadius: 99,
+        borderWidth: 1,
+        borderColor: '#FFF3C4',
+    },
+    heroPopularText: {
+        color: '#1A0A00',
+        fontSize: 8.5,
+        fontWeight: '900',
+        letterSpacing: 0.5,
+    },
+    heroBody: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 8,
+        paddingTop: 3,
+    },
+    heroLeft: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        flex: 1,
+        gap: 8,
+    },
+    heroInfo: {
+        flex: 1,
+        justifyContent: 'center',
+    },
+    heroCoinRow: {
+        flexDirection: 'row',
+        alignItems: 'baseline',
+        gap: 5,
+    },
+    heroCoinCount: {
+        color: '#FFD451',
+        fontSize: 21,
+        fontWeight: '900',
+        letterSpacing: -0.4,
+    },
+    heroCoinUnit: {
+        color: '#FDE68A',
+        fontSize: 10,
+        fontWeight: '800',
+        letterSpacing: 0.6,
+    },
+    heroAdvantageWrap: {
+        flexDirection: 'row',
+        marginTop: 3,
+    },
+    heroCtaBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        paddingLeft: 11,
+        paddingRight: 8,
+        paddingVertical: 7.5,
+        borderRadius: 99,
+        overflow: 'hidden',
+    },
+    ctaShimmer: {
+        position: 'absolute',
+        top: -30,
+        bottom: -30,
+        width: 44,
+    },
+    heroCtaPrice: {
+        color: '#1A0A00',
+        fontSize: 13,
+        fontWeight: '900',
+    },
+    heroCtaArrow: {
+        width: 18,
+        height: 18,
+        borderRadius: 9,
+        backgroundColor: '#1A0A00',
+        alignItems: 'center',
+        justifyContent: 'center',
     },
     packagesGrid: {
         flexDirection: 'row',
         flexWrap: 'wrap',
         justifyContent: 'space-between',
-        rowGap: 10,
+        rowGap: 8,
     },
     cardContainer: {
-        width: (width - 52) / 3,
-        marginBottom: 4,
+        width: (width - 38) / 2,
+        marginTop: 3,
     },
-    bestValueContainer: {
-        transform: [{ scale: 1.02 }],
-        zIndex: 5,
+    cardContainerFull: {
+        width: width - 28,
+        marginTop: 12,
     },
     card: {
         alignItems: 'center',
-        paddingVertical: 10,
-        paddingHorizontal: 4,
+        paddingTop: 10,
+        paddingBottom: 9,
+        paddingHorizontal: 8,
         borderRadius: 14,
         borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.05)',
-        minHeight: 155,
+        minHeight: 118,
         justifyContent: 'space-between',
     },
-    bestValueCard: {
-        borderColor: '#fbbf24',
-        borderWidth: 1.5,
-    },
-    ribbonContainer: {
-        position: 'absolute',
-        top: -8,
+    cardFull: {
+        flexDirection: 'row',
         alignItems: 'center',
-        width: '100%',
+        justifyContent: 'space-between',
+        paddingVertical: 12,
+        paddingHorizontal: 14,
+        borderRadius: 16,
+        borderWidth: 1.2,
+        overflow: 'hidden',
+    },
+    cardFullLeft: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        paddingTop: 3,
+    },
+    packageInfoFull: {
+        flexDirection: 'row',
+        alignItems: 'baseline',
+        gap: 5,
+    },
+    cardFullCoinCount: {
+        color: '#FFFFFF',
+        fontSize: 20,
+        fontWeight: '900',
+        letterSpacing: -0.4,
+    },
+    cardFullCoinUnit: {
+        color: '#F5B8C8',
+        fontSize: 10,
+        fontWeight: '800',
+        letterSpacing: 0.6,
+    },
+    priceButtonFull: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        paddingLeft: 13,
+        paddingRight: 8,
+        paddingVertical: 8,
+        borderRadius: 99,
+    },
+    priceButtonFullArrow: {
+        width: 18,
+        height: 18,
+        borderRadius: 9,
+        backgroundColor: 'rgba(0, 0, 0, 0.25)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    badgeRowLeft: {
+        position: 'absolute',
+        top: -9,
+        left: 14,
         zIndex: 10,
     },
-    ribbon: {
-        paddingHorizontal: 6,
-        paddingVertical: 2,
-        borderRadius: 5,
-        alignItems: 'center'
+    royalRibbon: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 9,
+        paddingVertical: 2.5,
+        borderRadius: 99,
+        borderWidth: 1,
+        borderColor: 'rgba(255, 212, 81, 0.5)',
     },
-    ribbonText: {
-        color: '#fff',
-        fontSize: 7,
+    royalRibbonText: {
+        color: '#FFF5D6',
+        fontSize: 8.5,
         fontWeight: '900',
         letterSpacing: 0.5,
     },
+    stackWrapper: {
+        width: 44,
+        height: 34,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    stackCluster: {
+        width: 44,
+        height: 34,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    stackCoin: {
+        position: 'absolute',
+    },
+    ribbon: {
+        flexDirection: 'row',
+        gap: 3,
+        paddingHorizontal: 7,
+        paddingVertical: 2,
+        borderRadius: 99,
+        alignItems: 'center',
+    },
+    ribbonText: {
+        color: '#fff',
+        fontSize: 7.5,
+        fontWeight: '900',
+        letterSpacing: 0.3,
+    },
     coinImageContainer: {
-        height: 30,
+        height: 32,
         justifyContent: 'center',
         alignItems: 'center',
         marginTop: 2,
     },
-    coinImage: {
-        width: 30,
-        height: 30,
-    },
     packageInfo: {
-        alignItems: 'center',
-        marginVertical: 2,
+        flexDirection: 'row',
+        alignItems: 'baseline',
+        gap: 3,
+        marginTop: 2,
     },
     coinCount: {
         fontSize: 16,
         fontWeight: '900',
-        lineHeight: 20,
     },
     coinLabel: {
-        fontSize: 8,
-        fontWeight: '700',
-        opacity: 0.6,
-        letterSpacing: 1,
+        fontSize: 9,
+        fontWeight: '800',
+        opacity: 0.7,
+        letterSpacing: 0.6,
         color: '#C5B3B8',
     },
-    bonusBadge: {
-        backgroundColor: '#16a34a',
-        borderRadius: 6,
-        paddingHorizontal: 5,
-        paddingVertical: 2,
-        marginTop: 2,
+    advantagePill: {
+        backgroundColor: 'rgba(16, 185, 129, 0.14)',
+        borderWidth: 0.8,
+        borderColor: 'rgba(52, 211, 153, 0.4)',
+        borderRadius: 99,
+        paddingHorizontal: 5.5,
+        paddingVertical: 1,
     },
-    bonusBadgeText: {
-        color: '#ffffff',
-        fontSize: 7,
-        fontWeight: '900',
-        letterSpacing: 0.3,
+    advantagePillText: {
+        color: '#34D399',
+        fontSize: 7.5,
+        fontWeight: '800',
+        letterSpacing: 0.2,
     },
-    totalCoinsText: {
+    starterPill: {
+        backgroundColor: 'rgba(255, 255, 255, 0.06)',
+        borderRadius: 99,
+        paddingHorizontal: 5.5,
+        paddingVertical: 1,
+    },
+    starterPillText: {
+        color: '#B8A5AC',
         fontSize: 7.5,
         fontWeight: '600',
-        opacity: 0.65,
-        marginBottom: 1,
     },
     priceButton: {
-        paddingVertical: 5,
-        paddingHorizontal: 4,
+        paddingVertical: 6,
+        paddingHorizontal: 8,
         borderRadius: 10,
-        width: '85%',
+        width: '100%',
         alignItems: 'center',
+        marginTop: 2,
     },
     priceButtonText: {
         color: 'white',
-        fontSize: 11,
-        fontWeight: '800',
+        fontSize: 11.5,
+        fontWeight: '900',
     },
     dealerPromoContainer: {
         marginTop: 0,
-        marginBottom: 16,
+        marginBottom: 12,
     },
     dealerPromo: {
         flexDirection: 'row',
         alignItems: 'center',
-        padding: 12,
-        borderRadius: 18,
+        padding: 10,
+        borderRadius: 14,
         borderWidth: 1,
         borderColor: 'rgba(139, 92, 246, 0.3)',
     },
     dealerPromoIcon: {
-        width: 36,
-        height: 36,
-        borderRadius: 10,
+        width: 32,
+        height: 32,
+        borderRadius: 9,
         backgroundColor: 'rgba(139, 92, 246, 0.1)',
         justifyContent: 'center',
         alignItems: 'center',
-        marginRight: 12,
+        marginRight: 10,
     },
     dealerPromoInfo: {
         flex: 1,
     },
     dealerPromoTitle: {
-        fontSize: 14,
+        fontSize: 13,
         fontWeight: '800',
         marginBottom: 1,
     },
     dealerPromoDesc: {
-        fontSize: 11,
-        opacity: 0.7,
+        fontSize: 10.5,
+        opacity: 0.75,
     },
     modalOverlay: {
         flex: 1,
@@ -1046,7 +1628,8 @@ const styles = StyleSheet.create({
         fontWeight: 'bold',
     },
     badgeRow: {
-        width: '100%',
+        left: 0,
+        right: 0,
         alignItems: 'center',
         position: 'absolute',
         top: -8,
@@ -1055,7 +1638,7 @@ const styles = StyleSheet.create({
     bonusBadgeContainer: {
         alignItems: 'center',
         gap: 2,
-        marginVertical: 4,
-        minHeight: 16,
+        marginVertical: 2,
+        minHeight: 14,
     }
 });

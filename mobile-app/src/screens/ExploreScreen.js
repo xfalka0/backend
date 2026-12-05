@@ -367,6 +367,7 @@ export default function ExploreScreen({ navigation, route }) {
                 operatorId: item.operator_id || item.user_id,
                 name: cleanUsername(item.userName || item.name),
                 avatar_url: item.avatar || item.avatar_url,
+                is_online: Boolean(item.is_online),
                 vip_level: item.vipLevel || item.vip_level || 0,
                 user
             });
@@ -1502,6 +1503,7 @@ export default function ExploreScreen({ navigation, route }) {
                                             operatorId: selectedPostForHi.operator_id || selectedPostForHi.user_id,
                                             name: cleanUsername(selectedPostForHi.userName || selectedPostForHi.name),
                                             avatar_url: selectedPostForHi.avatar,
+                                            is_online: Boolean(selectedPostForHi.is_online),
                                             vip_level: selectedPostForHi.vipLevel || selectedPostForHi.vip_level || 0,
                                             user
                                         });

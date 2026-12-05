@@ -5,6 +5,7 @@ const db = require('../db');
 const { authenticateToken, authorizeRole } = require('../middleware/auth');
 const { sanitizeUser, MALE_NAME_PATTERN, MALE_NAMES_ARRAY } = require('../utils/helpers');
 const { initiatePayout } = require('../utils/payermax');
+const { isProfileOnline } = require('../utils/presenceManager');
 
 // GET ALL OPERATORS (Public listing)
 router.get('/', async (req, res) => {
@@ -44,7 +45,14 @@ router.get('/', async (req, res) => {
         params.push(limitNum, offset);
 
         const result = await db.query(query, params);
-        res.json(result.rows.map(row => sanitizeUser(row, req)));
+        const rows = result.rows.map(row => ({
+            ...sanitizeUser(row, req),
+            is_online: isProfileOnline({ ...row, is_operator: true }),
+        }));
+        if (tab !== 'Yeni' && tab !== 'Popüler') {
+            rows.sort((a, b) => Number(b.is_online) - Number(a.is_online));
+        }
+        res.json(rows);
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
@@ -61,7 +69,11 @@ router.get('/:id', async (req, res) => {
              WHERE o.user_id::text = $1`, [id]
         );
         if (result.rows.length === 0) return res.json({ photos: [] });
-        res.json(result.rows[0]);
+        const op = result.rows[0];
+        res.json({
+            ...op,
+            is_online: isProfileOnline({ ...op, id: op.user_id, role: 'operator', is_operator: true }),
+        });
     } catch (err) {
         res.status(500).json({ error: err.message });
     }

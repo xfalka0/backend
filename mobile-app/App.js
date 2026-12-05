@@ -70,6 +70,9 @@ import AgencyJoinScreen from './src/screens/AgencyJoinScreen';
 import AgencyOperatorsScreen from './src/screens/AgencyOperatorsScreen';
 import AnimatedTabBar from './src/components/animated/AnimatedTabBar';
 import GenderConfirmationModal, { needsGenderConfirmation } from './src/components/GenderConfirmationModal';
+import DailyStreakModal from './src/components/DailyStreakModal';
+import axios from 'axios';
+import { API_URL } from './src/config';
 import * as RootNavigation from './src/services/navigationRef';
 import { useAppStore } from './src/store/useAppStore';
 import PartyRoomsListScreen from './src/screens/PartyRoomsListScreen';
@@ -87,6 +90,39 @@ function MainTabs({ route }) {
     const storeUser = useAppStore(state => state.user);
     const activeUser = storeUser || routeUser;
     const showGenderConfirm = needsGenderConfirmation(activeUser);
+    const [showDailyStreak, setShowDailyStreak] = React.useState(false);
+    const [dailyStreakStatus, setDailyStreakStatus] = React.useState(null);
+    const streakCheckedForRef = React.useRef(null);
+
+    React.useEffect(() => {
+        if (!activeUser?.id || showGenderConfirm) return;
+        const role = String(activeUser.role || 'user').toLowerCase();
+        if (role !== 'user' && role !== 'customer') return;
+        if (streakCheckedForRef.current === activeUser.id) return;
+        streakCheckedForRef.current = activeUser.id;
+
+        let cancelled = false;
+        const timer = setTimeout(async () => {
+            try {
+                const token = useAppStore.getState().token;
+                if (!token) return;
+                const res = await axios.get(`${API_URL}/daily-streak/status`, {
+                    headers: { Authorization: `Bearer ${token}` },
+                });
+                if (!cancelled && res.data?.canClaim) {
+                    setDailyStreakStatus(res.data);
+                    setShowDailyStreak(true);
+                }
+            } catch (_) {
+                // Silent fail so startup is never blocked
+            }
+        }, 1200);
+
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [activeUser?.id, activeUser?.role, showGenderConfirm]);
 
     return (
         <View style={{ flex: 1 }}>
@@ -127,6 +163,11 @@ function MainTabs({ route }) {
                 />
             </Tab.Navigator>
             <GenderConfirmationModal visible={showGenderConfirm} user={activeUser} />
+            <DailyStreakModal
+                visible={showDailyStreak}
+                initialStatus={dailyStreakStatus}
+                onClose={() => setShowDailyStreak(false)}
+            />
         </View>
     );
 }

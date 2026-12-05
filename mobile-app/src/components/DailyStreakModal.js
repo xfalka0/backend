@@ -1,0 +1,517 @@
+import React, { useState, useEffect, useRef } from 'react';
+import {
+    Modal,
+    View,
+    Text,
+    TouchableOpacity,
+    ActivityIndicator,
+    Animated,
+    StyleSheet,
+} from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import axios from 'axios';
+import { API_URL } from '../config';
+import { useAppStore } from '../store/useAppStore';
+
+export default function DailyStreakModal({ visible, onClose, initialStatus = null, onClaimSuccess }) {
+    const [status, setStatus] = useState(initialStatus);
+    const [loading, setLoading] = useState(false);
+    const [claiming, setClaiming] = useState(false);
+    const [claimedResult, setClaimedResult] = useState(null);
+    const [errorMsg, setErrorMsg] = useState('');
+    const scaleAnim = useRef(new Animated.Value(0.92)).current;
+
+    useEffect(() => {
+        if (initialStatus) {
+            setStatus(initialStatus);
+        }
+    }, [initialStatus]);
+
+    useEffect(() => {
+        if (!visible) {
+            setClaimedResult(null);
+            setErrorMsg('');
+            return;
+        }
+        Animated.spring(scaleAnim, {
+            toValue: 1,
+            friction: 7,
+            tension: 70,
+            useNativeDriver: true,
+        }).start();
+
+        if (!initialStatus) {
+            fetchStatus();
+        }
+    }, [visible]);
+
+    const fetchStatus = async () => {
+        setLoading(true);
+        setErrorMsg('');
+        try {
+            const token = useAppStore.getState().token;
+            if (!token) return;
+            const res = await axios.get(`${API_URL}/daily-streak/status`, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            setStatus(res.data);
+        } catch (err) {
+            setErrorMsg('Günlük seri bilgisi yüklenemedi.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleClaim = async () => {
+        if (claiming || !status?.canClaim) return;
+        setClaiming(true);
+        setErrorMsg('');
+        try {
+            const token = useAppStore.getState().token;
+            const res = await axios.post(
+                `${API_URL}/daily-streak/claim`,
+                {},
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+            if (res.data?.newBalance !== undefined) {
+                useAppStore.getState().setUserBalance(res.data.newBalance);
+            }
+            setStatus(res.data);
+            setClaimedResult({
+                coinsAwarded: res.data.coinsAwarded,
+                dayInCycle: res.data.dayInCycle,
+                message: res.data.message,
+            });
+            if (onClaimSuccess) onClaimSuccess(res.data);
+        } catch (err) {
+            const msg = err.response?.data?.error || 'Ödül alınamadı, tekrar dene.';
+            setErrorMsg(msg);
+            if (err.response?.data?.days) {
+                setStatus(err.response.data);
+            }
+        } finally {
+            setClaiming(false);
+        }
+    };
+
+    const days = status?.days || [];
+    const regularDays = days.filter((d) => !d.isGrand);
+    const grandDay = days.find((d) => d.isGrand);
+
+    return (
+        <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+            <View style={styles.backdrop}>
+                <Animated.View style={[styles.cardWrapper, { transform: [{ scale: scaleAnim }] }]}>
+                    <LinearGradient
+                        colors={['#1a0b2e', '#11071f', '#1c0b2b']}
+                        style={styles.card}
+                    >
+                        <TouchableOpacity style={styles.closeBtn} onPress={onClose} activeOpacity={0.7}>
+                            <Ionicons name="close" size={20} color="#cbd5e1" />
+                        </TouchableOpacity>
+
+                        {/* Header */}
+                        <View style={styles.header}>
+                            <LinearGradient colors={['#f59e0b', '#ec4899']} style={styles.flameCircle}>
+                                <Ionicons name="flame" size={26} color="#fff" />
+                            </LinearGradient>
+                            <Text style={styles.title}>Günlük Giriş Serisi</Text>
+                            <Text style={styles.subtitle}>
+                                Her gün giriş yap, artan ücretsiz Coin ödüllerini topla!
+                            </Text>
+                            {status && (
+                                <View style={styles.streakPill}>
+                                    <Ionicons name="sparkles" size={13} color="#fde047" />
+                                    <Text style={styles.streakPillText}>
+                                        Mevcut Seri: {status.currentStreak || 0} Gün
+                                    </Text>
+                                </View>
+                            )}
+                        </View>
+
+                        {loading && !status ? (
+                            <View style={styles.loaderBox}>
+                                <ActivityIndicator size="large" color="#ec4899" />
+                            </View>
+                        ) : (
+                            <>
+                                {/* Days 1-6 Grid */}
+                                <View style={styles.grid}>
+                                    {regularDays.map((item) => {
+                                        const isClaimed = item.status === 'claimed';
+                                        const isClaimable = item.status === 'claimable';
+                                        return (
+                                            <View
+                                                key={item.day}
+                                                style={[
+                                                    styles.dayTile,
+                                                    isClaimed && styles.dayTileClaimed,
+                                                    isClaimable && styles.dayTileClaimable,
+                                                ]}
+                                            >
+                                                {isClaimable && (
+                                                    <View style={styles.todayTag}>
+                                                        <Text style={styles.todayTagText}>BUGÜN</Text>
+                                                    </View>
+                                                )}
+                                                <Text style={styles.dayLabel}>{item.label}</Text>
+                                                <View style={styles.coinRow}>
+                                                    <Ionicons
+                                                        name={isClaimed ? 'checkmark-circle' : 'logo-bitcoin'}
+                                                        size={18}
+                                                        color={isClaimed ? '#34d399' : '#fbbf24'}
+                                                    />
+                                                    <Text
+                                                        style={[
+                                                            styles.coinValue,
+                                                            isClaimed && { color: '#6ee7b7' },
+                                                        ]}
+                                                    >
+                                                        +{item.coins}
+                                                    </Text>
+                                                </View>
+                                                <Text style={styles.coinUnit}>
+                                                    {isClaimed ? 'Alındı' : 'Coin'}
+                                                </Text>
+                                            </View>
+                                        );
+                                    })}
+                                </View>
+
+                                {/* Day 7 Grand Reward */}
+                                {grandDay && (
+                                    <LinearGradient
+                                        colors={
+                                            grandDay.status === 'claimable'
+                                                ? ['rgba(245, 158, 11, 0.28)', 'rgba(236, 72, 153, 0.28)']
+                                                : ['rgba(255, 255, 255, 0.05)', 'rgba(255, 255, 255, 0.03)']
+                                        }
+                                        start={{ x: 0, y: 0 }}
+                                        end={{ x: 1, y: 0 }}
+                                        style={[
+                                            styles.grandTile,
+                                            grandDay.status === 'claimable' && styles.dayTileClaimable,
+                                            grandDay.status === 'claimed' && styles.dayTileClaimed,
+                                        ]}
+                                    >
+                                        <View style={styles.grandLeft}>
+                                            <View style={styles.giftBadge}>
+                                                <Ionicons name="gift" size={20} color="#fde047" />
+                                            </View>
+                                            <View>
+                                                <Text style={styles.grandTitle}>7. Gün Büyük Ödül</Text>
+                                                <Text style={styles.grandSub}>
+                                                    {grandDay.status === 'claimed'
+                                                        ? 'Bu haftanın büyük ödülü alındı!'
+                                                        : 'Seriyi bozma, büyük bonusu kap'}
+                                                </Text>
+                                            </View>
+                                        </View>
+                                        <View style={styles.grandCoinBadge}>
+                                            <Text style={styles.grandCoinText}>+{grandDay.coins} Coin</Text>
+                                        </View>
+                                    </LinearGradient>
+                                )}
+
+                                {claimedResult && (
+                                    <View style={styles.successBanner}>
+                                        <Ionicons name="checkmark-circle" size={18} color="#34d399" />
+                                        <Text style={styles.successText}>{claimedResult.message}</Text>
+                                    </View>
+                                )}
+
+                                {!!errorMsg && (
+                                    <Text style={styles.errorText}>{errorMsg}</Text>
+                                )}
+
+                                {/* Action Button */}
+                                {status?.canClaim ? (
+                                    <TouchableOpacity
+                                        onPress={handleClaim}
+                                        disabled={claiming}
+                                        activeOpacity={0.9}
+                                        style={{ marginTop: 14 }}
+                                    >
+                                        <LinearGradient
+                                            colors={['#ec4899', '#8b5cf6']}
+                                            start={{ x: 0, y: 0 }}
+                                            end={{ x: 1, y: 0 }}
+                                            style={styles.ctaButton}
+                                        >
+                                            {claiming ? (
+                                                <ActivityIndicator color="#fff" />
+                                            ) : (
+                                                <>
+                                                    <Ionicons name="gift-outline" size={20} color="#fff" />
+                                                    <Text style={styles.ctaText}>
+                                                        +{status.todayRewardCoins} Coin Ödülünü Al
+                                                    </Text>
+                                                </>
+                                            )}
+                                        </LinearGradient>
+                                    </TouchableOpacity>
+                                ) : (
+                                    <TouchableOpacity
+                                        onPress={onClose}
+                                        activeOpacity={0.85}
+                                        style={[styles.secondaryBtn, { marginTop: 14 }]}
+                                    >
+                                        <Text style={styles.secondaryBtnText}>
+                                            {claimedResult ? 'Harika, Devam Et' : 'Yarın Tekrar Gel 🔥'}
+                                        </Text>
+                                    </TouchableOpacity>
+                                )}
+                            </>
+                        )}
+                    </LinearGradient>
+                </Animated.View>
+            </View>
+        </Modal>
+    );
+}
+
+const styles = StyleSheet.create({
+    backdrop: {
+        flex: 1,
+        backgroundColor: 'rgba(6, 4, 14, 0.82)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: 18,
+    },
+    cardWrapper: {
+        width: '100%',
+        maxWidth: 380,
+    },
+    card: {
+        borderRadius: 24,
+        padding: 20,
+        borderWidth: 1.5,
+        borderColor: 'rgba(236, 72, 153, 0.35)',
+        shadowColor: '#ec4899',
+        shadowOffset: { width: 0, height: 10 },
+        shadowOpacity: 0.25,
+        shadowRadius: 20,
+        elevation: 12,
+    },
+    closeBtn: {
+        position: 'absolute',
+        top: 14,
+        right: 14,
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        backgroundColor: 'rgba(255,255,255,0.08)',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 10,
+    },
+    header: {
+        alignItems: 'center',
+        marginBottom: 16,
+    },
+    flameCircle: {
+        width: 52,
+        height: 52,
+        borderRadius: 26,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginBottom: 10,
+    },
+    title: {
+        color: '#fff',
+        fontSize: 20,
+        fontWeight: '900',
+        letterSpacing: 0.2,
+    },
+    subtitle: {
+        color: '#cbd5e1',
+        fontSize: 12.5,
+        textAlign: 'center',
+        marginTop: 4,
+        lineHeight: 17,
+    },
+    streakPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        marginTop: 10,
+        paddingHorizontal: 12,
+        paddingVertical: 5,
+        borderRadius: 999,
+        backgroundColor: 'rgba(245, 158, 11, 0.16)',
+        borderWidth: 1,
+        borderColor: 'rgba(251, 191, 36, 0.35)',
+    },
+    streakPillText: {
+        color: '#fde68a',
+        fontSize: 11.5,
+        fontWeight: '800',
+    },
+    loaderBox: {
+        paddingVertical: 40,
+        alignItems: 'center',
+    },
+    grid: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        justifyContent: 'space-between',
+        gap: 8,
+    },
+    dayTile: {
+        width: '31.5%',
+        borderRadius: 16,
+        paddingVertical: 11,
+        paddingHorizontal: 8,
+        alignItems: 'center',
+        backgroundColor: 'rgba(255, 255, 255, 0.05)',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.08)',
+        position: 'relative',
+    },
+    dayTileClaimed: {
+        backgroundColor: 'rgba(16, 185, 129, 0.12)',
+        borderColor: 'rgba(52, 211, 153, 0.35)',
+    },
+    dayTileClaimable: {
+        backgroundColor: 'rgba(236, 72, 153, 0.18)',
+        borderColor: '#f472b6',
+        borderWidth: 1.5,
+    },
+    todayTag: {
+        position: 'absolute',
+        top: -8,
+        backgroundColor: '#ec4899',
+        paddingHorizontal: 7,
+        paddingVertical: 2,
+        borderRadius: 999,
+    },
+    todayTagText: {
+        color: '#fff',
+        fontSize: 8.5,
+        fontWeight: '900',
+        letterSpacing: 0.4,
+    },
+    dayLabel: {
+        color: '#94a3b8',
+        fontSize: 10.5,
+        fontWeight: '700',
+        marginBottom: 4,
+    },
+    coinRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+    },
+    coinValue: {
+        color: '#fde047',
+        fontSize: 15,
+        fontWeight: '900',
+    },
+    coinUnit: {
+        color: '#cbd5e1',
+        fontSize: 10,
+        fontWeight: '600',
+        marginTop: 2,
+    },
+    grandTile: {
+        marginTop: 10,
+        borderRadius: 16,
+        padding: 12,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        borderWidth: 1,
+        borderColor: 'rgba(251, 191, 36, 0.3)',
+    },
+    grandLeft: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        flex: 1,
+    },
+    giftBadge: {
+        width: 38,
+        height: 38,
+        borderRadius: 12,
+        backgroundColor: 'rgba(251, 191, 36, 0.16)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    grandTitle: {
+        color: '#fef08a',
+        fontSize: 13,
+        fontWeight: '900',
+    },
+    grandSub: {
+        color: '#cbd5e1',
+        fontSize: 10.5,
+        marginTop: 1,
+    },
+    grandCoinBadge: {
+        backgroundColor: 'rgba(245, 158, 11, 0.25)',
+        borderWidth: 1,
+        borderColor: 'rgba(251, 191, 36, 0.45)',
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: 999,
+    },
+    grandCoinText: {
+        color: '#fde047',
+        fontSize: 12,
+        fontWeight: '900',
+    },
+    successBanner: {
+        marginTop: 12,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        backgroundColor: 'rgba(16, 185, 129, 0.15)',
+        borderWidth: 1,
+        borderColor: 'rgba(52, 211, 153, 0.4)',
+        borderRadius: 12,
+        padding: 10,
+    },
+    successText: {
+        color: '#a7f3d0',
+        fontSize: 12,
+        fontWeight: '700',
+        flex: 1,
+    },
+    errorText: {
+        color: '#fda4af',
+        fontSize: 12,
+        fontWeight: '700',
+        textAlign: 'center',
+        marginTop: 10,
+    },
+    ctaButton: {
+        borderRadius: 14,
+        paddingVertical: 14,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+    },
+    ctaText: {
+        color: '#fff',
+        fontSize: 15,
+        fontWeight: '900',
+    },
+    secondaryBtn: {
+        borderRadius: 14,
+        paddingVertical: 13,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: 'rgba(255, 255, 255, 0.08)',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.14)',
+    },
+    secondaryBtnText: {
+        color: '#e2e8f0',
+        fontSize: 14,
+        fontWeight: '800',
+    },
+});

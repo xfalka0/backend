@@ -33,6 +33,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import * as ImagePicker from 'expo-image-picker';
 import { resolveImageUrl } from '../utils/imageUtils';
 import ImageViewing from 'react-native-image-viewing';
+import DailyStreakModal from '../components/DailyStreakModal';
 import { useAlert } from '../contexts/AlertContext';
 import { useAppStore } from '../store/useAppStore';
 import { preventScreenshots } from '../utils/security';
@@ -172,6 +173,13 @@ const VipBoostClaimWidget = ({ userId, vipLevel, balance, setBalance, showAlert 
                     </LinearGradient>
                 </TouchableOpacity>
             </View>
+            <DailyStreakModal
+                visible={showDailyStreakModal}
+                onClose={() => setShowDailyStreakModal(false)}
+                onClaimSuccess={(res) => {
+                    if (res?.newBalance !== undefined) setBalance(res.newBalance);
+                }}
+            />
         </View>
     );
 };
@@ -186,6 +194,7 @@ const ProfileScreen = ({ route }) => {
     const [loading, setLoading] = useState(false);
     const [refreshing, setRefreshing] = useState(false);
     const [balance, setBalance] = useState(user?.balance || user?.coins || user?.hearts || 0);
+    const [showDailyStreakModal, setShowDailyStreakModal] = useState(false);
     const [userPhotos, setUserPhotos] = useState(user?.photos || []);
     const [pendingPhotos, setPendingPhotos] = useState([]);
     const [isImageViewerVisible, setIsImageViewerVisible] = useState(false);
@@ -1191,6 +1200,22 @@ const ProfileScreen = ({ route }) => {
                         </TouchableOpacity>
                         <View style={styles.unifiedDivider} />
                     </View>
+
+                    <TouchableOpacity style={styles.unifiedCardItem} activeOpacity={0.7} onPress={() => setShowDailyStreakModal(true)}>
+                        <View style={styles.boostCard}>
+                            <View style={styles.boostLeft}>
+                                <View style={styles.boostIconCircle}>
+                                    <GradientIcon IconComponent={Ionicons} name="flame" size={20} colors={['#f59e0b', '#ec4899']} />
+                                </View>
+                                <View>
+                                    <Text style={styles.boostMainText}>Günlük Giriş Serisi</Text>
+                                    <Text style={styles.boostSubText}>Her gün gir, 5 → 30 Coin ödül kazan!</Text>
+                                </View>
+                            </View>
+                            <Ionicons name="chevron-forward" size={16} color="#8e85a6" />
+                        </View>
+                    </TouchableOpacity>
+                    <View style={styles.unifiedDivider} />
 
                     <TouchableOpacity style={styles.unifiedCardItem} activeOpacity={0.7} onPress={() => navigation.navigate('Invite')}>
                         <View style={styles.boostCard}>

@@ -78,6 +78,7 @@ const { startUserAutoEngagement, stopUserAutoEngagement, onUserCompletedOnboardi
 const { processAiAutoReply, startAiHookSweeper } = require('./services/aiChatService');
 const { scheduleEveningActiveLockedPhoto, startLockedPhotoPromoSweeper } = require('./services/lockedPhotoPromoService');
 const adminLockedPhotosRoutes = require('./routes/adminLockedPhotos');
+const dailyStreakRoutes = require('./routes/dailyStreakRoutes');
 const { getDashboardOverviewStats, getDashboardRangeStats } = require('./services/adminStatsService');
 const {
     ensureMessageAttributionColumns,
@@ -1991,6 +1992,7 @@ app.use('/api/store', storeRoutes);
 app.use('/api/vip', vipRoutes);
 app.use('/api/admin/crm', adminCrmRoutes);
 app.use('/api/admin/locked-photos', adminLockedPhotosRoutes);
+app.use('/api/daily-streak', dailyStreakRoutes);
 app.use('/api/admin', adminInsightsRouter);
 app.use('/api/cron', cronInsightsRouter);
 

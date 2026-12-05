@@ -100,6 +100,8 @@ export default function DailyStreakModal({ visible, onClose, initialStatus = nul
     const days = status?.days || [];
     const regularDays = days.filter((d) => !d.isGrand);
     const grandDay = days.find((d) => d.isGrand);
+    const completedDays = days.filter((d) => d.status === 'claimed').length;
+    const progressPct = Math.round((completedDays / 7) * 100);
 
     return (
         <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -120,7 +122,7 @@ export default function DailyStreakModal({ visible, onClose, initialStatus = nul
                             </LinearGradient>
                             <Text style={styles.title}>Günlük Giriş Serisi</Text>
                             <Text style={styles.subtitle}>
-                                Her gün giriş yap, artan ücretsiz Coin ödüllerini topla!
+                                Her gün giriş yap +10 Coin kazan, 7. günde +100 Coin kap! Bir gün girmezsen seri baştan başlar.
                             </Text>
                             {status && (
                                 <View style={styles.streakPill}>
@@ -130,7 +132,52 @@ export default function DailyStreakModal({ visible, onClose, initialStatus = nul
                                     </Text>
                                 </View>
                             )}
+                            {status?.streakBroken && (
+                                <View style={styles.brokenPill}>
+                                    <Ionicons name="refresh-circle" size={14} color="#fda4af" />
+                                    <Text style={styles.brokenPillText}>
+                                        Dün giriş yapılmadığı için seri sıfırlandı, baştan başlıyorsun!
+                                    </Text>
+                                </View>
+                            )}
                         </View>
+
+                        {status && (
+                            <View style={styles.progressSection}>
+                                <View style={styles.progressHeader}>
+                                    <Text style={styles.progressLabel}>Haftalık Seri İlerlemesi</Text>
+                                    <Text style={styles.progressCount}>{completedDays} / 7 Gün</Text>
+                                </View>
+                                <View style={styles.progressTrack}>
+                                    <LinearGradient
+                                        colors={['#f59e0b', '#ec4899', '#8b5cf6']}
+                                        start={{ x: 0, y: 0 }}
+                                        end={{ x: 1, y: 0 }}
+                                        style={[styles.progressFill, { width: `${Math.max(progressPct, 6)}%` }]}
+                                    />
+                                </View>
+                                <View style={styles.milestoneRow}>
+                                    {[1, 2, 3, 4, 5, 6, 7].map((d) => {
+                                        const done = d <= completedDays;
+                                        const current = !status.claimedToday && d === status.activeDay;
+                                        return (
+                                            <View
+                                                key={d}
+                                                style={[
+                                                    styles.milestoneDot,
+                                                    done && styles.milestoneDotDone,
+                                                    current && styles.milestoneDotCurrent,
+                                                ]}
+                                            >
+                                                <Text style={[styles.milestoneText, (done || current) && { color: '#fff' }]}>
+                                                    {d}
+                                                </Text>
+                                            </View>
+                                        );
+                                    })}
+                                </View>
+                            </View>
+                        )}
 
                         {loading && !status ? (
                             <View style={styles.loaderBox}>
@@ -350,6 +397,86 @@ const styles = StyleSheet.create({
         fontSize: 11.5,
         fontWeight: '800',
     },
+    brokenPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        marginTop: 8,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 10,
+        backgroundColor: 'rgba(244, 63, 94, 0.14)',
+        borderWidth: 1,
+        borderColor: 'rgba(251, 113, 133, 0.35)',
+    },
+    brokenPillText: {
+        color: '#fecdd3',
+        fontSize: 10.5,
+        fontWeight: '700',
+        flex: 1,
+    },
+    progressSection: {
+        marginBottom: 14,
+        backgroundColor: 'rgba(255, 255, 255, 0.04)',
+        borderRadius: 14,
+        padding: 10,
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.07)',
+    },
+    progressHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 6,
+    },
+    progressLabel: {
+        color: '#cbd5e1',
+        fontSize: 11,
+        fontWeight: '700',
+    },
+    progressCount: {
+        color: '#fde047',
+        fontSize: 11.5,
+        fontWeight: '900',
+    },
+    progressTrack: {
+        height: 8,
+        borderRadius: 999,
+        backgroundColor: 'rgba(255, 255, 255, 0.08)',
+        overflow: 'hidden',
+    },
+    progressFill: {
+        height: '100%',
+        borderRadius: 999,
+    },
+    milestoneRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        marginTop: 8,
+    },
+    milestoneDot: {
+        width: 22,
+        height: 22,
+        borderRadius: 11,
+        backgroundColor: 'rgba(255, 255, 255, 0.07)',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.12)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    milestoneDotDone: {
+        backgroundColor: '#10b981',
+        borderColor: '#34d399',
+    },
+    milestoneDotCurrent: {
+        backgroundColor: '#ec4899',
+        borderColor: '#f9a8d4',
+    },
+    milestoneText: {
+        color: '#94a3b8',
+        fontSize: 10,
+        fontWeight: '900',
+    },
     loaderBox: {
         paddingVertical: 40,
         alignItems: 'center',
@@ -515,3 +642,4 @@ const styles = StyleSheet.create({
         fontWeight: '800',
     },
 });
+

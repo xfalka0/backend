@@ -6,13 +6,13 @@ const { authenticateToken } = require('../middleware/auth');
 const TR_TZ = 'Europe/Istanbul';
 
 const DAILY_REWARDS = [
-    { day: 1, coins: 5, label: '1. Gün' },
+    { day: 1, coins: 10, label: '1. Gün' },
     { day: 2, coins: 10, label: '2. Gün' },
-    { day: 3, coins: 15, label: '3. Gün' },
-    { day: 4, coins: 15, label: '4. Gün' },
-    { day: 5, coins: 20, label: '5. Gün' },
-    { day: 6, coins: 25, label: '6. Gün' },
-    { day: 7, coins: 30, label: '7. Gün', isGrand: true },
+    { day: 3, coins: 10, label: '3. Gün' },
+    { day: 4, coins: 10, label: '4. Gün' },
+    { day: 5, coins: 10, label: '5. Gün' },
+    { day: 6, coins: 10, label: '6. Gün' },
+    { day: 7, coins: 100, label: '7. Gün', isGrand: true },
 ];
 
 let streakSchemaPromise = null;
@@ -82,7 +82,9 @@ function buildStreakPayload(row, todayStr, yesterdayStr) {
     return {
         claimedToday,
         canClaim: !claimedToday,
+        streakBroken: Boolean(lastClaim && !claimedToday && !isContinuing && rawStreak > 0),
         currentStreak: effectiveStreak,
+        completedInCycle,
         longestStreak: parseInt(row?.longest_streak || 0, 10),
         totalClaims: parseInt(row?.total_claims || 0, 10),
         totalCoinsEarned: parseInt(row?.total_coins_earned || 0, 10),
@@ -210,3 +212,4 @@ router.post('/claim', authenticateToken, async (req, res) => {
 });
 
 module.exports = router;
+

@@ -1202,7 +1202,7 @@ const ProfileScreen = ({ route }) => {
                                 </View>
                                 <View>
                                     <Text style={styles.boostMainText}>Günlük Giriş Serisi</Text>
-                                    <Text style={styles.boostSubText}>Her gün gir, 5 → 30 Coin ödül kazan!</Text>
+                                    <Text style={styles.boostSubText}>Her gün 10 Coin, 7. günde 100 Coin kazan!</Text>
                                 </View>
                             </View>
                             <Ionicons name="chevron-forward" size={16} color="#8e85a6" />

@@ -111,6 +111,38 @@ const getSmartHints = (chat) => {
     return hints.slice(0, 3);
 };
 
+const normalizeMediaUrl = (rawUrl) => {
+    if (!rawUrl || typeof rawUrl !== 'string') return '';
+    let url = rawUrl.trim();
+    if (url.startsWith('/')) {
+        return `${API_URL}${url}`;
+    }
+    if (typeof window !== 'undefined' && window.location?.protocol === 'https:' && url.startsWith('http://')) {
+        url = url.replace(/^http:\/\//i, 'https://');
+    }
+    return url;
+};
+
+const getPlayableVideoUrl = (rawUrl) => {
+    const url = normalizeMediaUrl(rawUrl);
+    if (!url) return '';
+    if (url.includes('res.cloudinary.com') && url.includes('/video/upload/') && !url.includes('vc_h264')) {
+        const transformed = url.replace('/video/upload/', '/video/upload/f_mp4,vc_h264,ac_aac/');
+        return transformed.replace(/\.(mov|mkv|avi|m4v|3gp)(\?.*)?$/i, '.mp4$2');
+    }
+    return url;
+};
+
+const getVideoPosterUrl = (rawUrl) => {
+    const url = normalizeMediaUrl(rawUrl);
+    if (!url) return undefined;
+    if (url.includes('res.cloudinary.com') && url.includes('/video/upload/')) {
+        const withPoster = url.replace('/video/upload/', '/video/upload/so_0,f_jpg,q_auto/');
+        return withPoster.replace(/\.(mp4|mov|webm|mkv|avi|m4v|3gp)(\?.*)?$/i, '.jpg$2');
+    }
+    return undefined;
+};
+
 const Chats = () => {
     const { token, user, logout } = useAuth();
     const [searchParams] = useSearchParams();
@@ -1171,12 +1203,25 @@ const Chats = () => {
                             ) : msg.content_type === 'video' || msg.content_type === 'locked_video' || msg.type === 'video' || msg.type === 'locked_video' ? (
                                 <div className="relative group/vid">
                                     <video
-                                        src={msg.content}
+                                        src={getPlayableVideoUrl(msg.content)}
+                                        poster={getVideoPosterUrl(msg.content)}
                                         controls
-                                        className={`max-w-full rounded-lg shadow-2xl border border-white/10 ${msg.content_type === 'locked_video' && !msg.is_unlocked && msg.sender_id != selectedChat.operator_id ? 'blur-md pointer-events-none' : ''}`}
+                                        playsInline
+                                        preload="metadata"
+                                        onError={(e) => {
+                                            const el = e.currentTarget;
+                                            if (el.dataset.fallbackTried === '1') return;
+                                            el.dataset.fallbackTried = '1';
+                                            const raw = normalizeMediaUrl(msg.content);
+                                            if (raw && el.src !== raw) {
+                                                el.src = raw;
+                                                el.load();
+                                            }
+                                        }}
+                                        className={`w-full max-w-[280px] max-h-[340px] rounded-lg shadow-2xl border border-white/10 bg-black ${msg.content_type === 'locked_video' && !msg.is_unlocked && msg.sender_id != selectedChat.operator_id ? 'blur-md pointer-events-none' : ''}`}
                                     />
                                     {(msg.content_type === 'locked_video' || msg.type === 'locked_video') && (
-                                        <div className={`absolute top-2 right-2 text-white text-[10px] px-2.5 py-1 rounded-full flex items-center gap-1 font-bold shadow-lg backdrop-blur-md border ${msg.is_unlocked ? 'bg-emerald-600/90 border-emerald-400/50' : 'bg-rose-600/90 border-rose-400/50'}`}>
+                                        <div className={`absolute top-2 right-2 text-white text-[10px] px-2.5 py-1 rounded-full flex items-center gap-1 font-bold shadow-lg backdrop-blur-md border pointer-events-none ${msg.is_unlocked ? 'bg-emerald-600/90 border-emerald-400/50' : 'bg-rose-600/90 border-rose-400/50'}`}>
                                             <span>{msg.is_unlocked ? '🔓' : '🔒'}</span> {msg.is_unlocked ? 'Açıldı' : 'Açılmadı'} ({msg.unlock_cost || 200} Coin)
                                         </div>
                                     )}
@@ -1189,6 +1234,16 @@ const Chats = () => {
                                             <span className="text-[10px] opacity-80 font-normal">{msg.is_unlocked ? 'Kilit Açık' : `${msg.unlock_cost || 200} Coin`}</span>
                                         </div>
                                     )}
+                                    <div className="mt-1 flex justify-end">
+                                        <a
+                                            href={getPlayableVideoUrl(msg.content)}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="text-[10px] text-white/70 hover:text-white underline"
+                                        >
+                                            Videoyu yeni sekmede aç ↗
+                                        </a>
+                                    </div>
                                 </div>
                             ) : (
                                 msg.content

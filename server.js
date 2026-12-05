@@ -1375,14 +1375,24 @@ app.use(cors());
 app.use(express.json());
 app.use('/uploads', express.static(uploadsDir, {
     setHeaders: (res, filePath) => {
-        if (filePath.endsWith('.m4a')) {
+        const lower = filePath.toLowerCase();
+        if (lower.endsWith('.m4a')) {
             res.setHeader('Content-Type', 'audio/mp4');
-        } else if (filePath.endsWith('.aac')) {
+        } else if (lower.endsWith('.aac')) {
             res.setHeader('Content-Type', 'audio/aac');
-        } else if (filePath.endsWith('.mp3')) {
+        } else if (lower.endsWith('.mp3')) {
             res.setHeader('Content-Type', 'audio/mpeg');
+        } else if (lower.endsWith('.mp4') || lower.endsWith('.m4v')) {
+            res.setHeader('Content-Type', 'video/mp4');
+        } else if (lower.endsWith('.mov')) {
+            res.setHeader('Content-Type', 'video/quicktime');
+        } else if (lower.endsWith('.webm')) {
+            res.setHeader('Content-Type', 'video/webm');
+        } else if (lower.endsWith('.mkv')) {
+            res.setHeader('Content-Type', 'video/x-matroska');
         }
-        // Allow cross-origin audio playback from mobile app
+        res.setHeader('Accept-Ranges', 'bytes');
+        // Allow cross-origin media playback from mobile app and admin web
         res.setHeader('Access-Control-Allow-Origin', '*');
     }
 }));
@@ -4846,9 +4856,9 @@ app.post('/api/media-upload', authenticateToken, upload.any(), async (req, res) 
                 fs.copyFileSync(filePath, targetPath);
                 try { fs.unlinkSync(filePath); } catch (e) {}
             }
-            const protocol = req.protocol;
+            const forwardedProto = (req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
             const host = req.get('host');
-            finalUrl = `${protocol}://${host}/uploads/${file.filename}`;
+            finalUrl = `${forwardedProto}://${host}/uploads/${file.filename}`;
         }
 
         console.log(`[UPLOAD] Success! Final URL: ${finalUrl}`);

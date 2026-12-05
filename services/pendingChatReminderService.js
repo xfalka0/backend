@@ -2,6 +2,7 @@ const db = require('../db');
 const { sanitizeUser } = require('../utils/helpers');
 const { sendPushNotification } = require('../utils/notificationUtils');
 const { getActiveCustomerIds } = require('../utils/autoMessageSystem');
+const { isProfileOnline } = require('../utils/presenceManager');
 
 let reminderSchemaPromise = null;
 let sweeperTimer = null;
@@ -41,6 +42,8 @@ async function getPendingReplyForUser(userId, req = null) {
             c.operator_id,
             COALESCE(op.display_name, op.username, 'Fiora') AS operator_name,
             op.avatar_url AS operator_avatar,
+            op.role AS operator_role,
+            op.gender AS operator_gender,
             lm.id AS message_id,
             lm.content AS last_message,
             lm.content_type AS last_message_type,
@@ -55,7 +58,7 @@ async function getPendingReplyForUser(userId, req = null) {
          FROM chats c
          JOIN users op ON c.operator_id = op.id
          CROSS JOIN LATERAL (
-             SELECT m.id, m.sender_id, m.content, m.content_type, m.created_at
+             SELECT m.id, m.sender_id, m.content, m.content_type, m.created_at, m.is_read
              FROM messages m
              WHERE m.chat_id = c.id
              ORDER BY m.created_at DESC
@@ -63,14 +66,9 @@ async function getPendingReplyForUser(userId, req = null) {
          ) lm
          WHERE c.user_id::text = $1::text
            AND lm.sender_id::text <> $1::text
-           AND lm.created_at >= NOW() - INTERVAL '7 days'
-         ORDER BY (
-             CASE WHEN EXISTS (
-                 SELECT 1 FROM messages um
-                 WHERE um.chat_id = c.id AND um.sender_id::text <> $1::text AND um.is_read = false
-             ) THEN 0 ELSE 1 END
-         ) ASC,
-         lm.created_at DESC
+           AND COALESCE(lm.is_read, false) = false
+           AND lm.created_at BETWEEN NOW() - INTERVAL '24 hours' AND NOW() - INTERVAL '2 minutes'
+         ORDER BY lm.created_at DESC
          LIMIT 1`,
         [String(userId)]
     );
@@ -87,6 +85,13 @@ async function getPendingReplyForUser(userId, req = null) {
         operator_id: row.operator_id,
         operator_name: row.operator_name,
         operator_avatar: cleanedAvatar || row.operator_avatar || null,
+        is_online: isProfileOnline({
+            id: row.operator_id,
+            role: row.operator_role,
+            gender: row.operator_gender,
+            is_operator: true,
+        }),
+        message_id: row.message_id,
         last_message: row.last_message,
         last_message_type: row.last_message_type || 'text',
         last_message_preview: formatReminderPreview(row.last_message_type, row.last_message),

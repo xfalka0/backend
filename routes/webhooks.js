@@ -252,11 +252,19 @@ async function handleSuccessfulPayment(userId, event, io) {
     let price = isStarterProduct ? STARTER_PACK.discounted_price : 0;
 
     try {
-        const dbPkg = await db.query(
+        const cleanLower = cleanProductId.toLowerCase();
+        let dbPkg = await db.query(
             `SELECT * FROM coin_packages 
-             WHERE revenuecat_id = $1 OR revenuecat_id = $2 OR revenuecat_id = $3`,
-            [cleanProductId, cleanProductId + '_v1', cleanProductId.replace('_v1', '')]
+             WHERE LOWER(revenuecat_id) = $1 OR LOWER(revenuecat_id) = $2 OR LOWER(revenuecat_id) = $3
+             LIMIT 1`,
+            [cleanLower, cleanLower + '_v1', cleanLower.replace(/_v1$/, '')]
         );
+        if (dbPkg.rows.length === 0 && !isStarterProduct && coinAmount > 0) {
+            dbPkg = await db.query(
+                `SELECT * FROM coin_packages WHERE coins = $1 ORDER BY is_active DESC, id ASC LIMIT 1`,
+                [coinAmount]
+            );
+        }
         if (dbPkg.rows.length > 0) {
             isCoinProduct = true;
             if (!isStarterProduct) {
@@ -264,6 +272,12 @@ async function handleSuccessfulPayment(userId, event, io) {
             }
             packageId = dbPkg.rows[0].id;
             price = parseFloat(dbPkg.rows[0].price);
+        }
+        if ((!price || price <= 0) && String(event.currency || '').toUpperCase() === 'TRY') {
+            const rcPrice = parseFloat(event.price_in_purchased_currency ?? event.price);
+            if (Number.isFinite(rcPrice) && rcPrice > 0) {
+                price = rcPrice;
+            }
         }
     } catch (e) {
         console.warn('[WEBHOOK] coin_packages DB check fallback:', e.message);

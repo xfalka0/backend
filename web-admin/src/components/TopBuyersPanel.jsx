@@ -1,6 +1,11 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
-import { Crown, Search, Zap, MessageCircle, Bell, BellOff, Coins, RefreshCw, X, CheckCircle2, Clock } from 'lucide-react';
+import io from 'socket.io-client';
+import { Crown, Search, Zap, MessageCircle, Bell, BellOff, Coins, RefreshCw, X, CheckCircle2, Clock, ArrowDownUp } from 'lucide-react';
+
+const SOCKET_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+    ? 'http://localhost:5000'
+    : window.location.origin;
 
 const NUDGE_TEMPLATES = [
     { label: 'Özledim', text: 'Seni çok özledim, neden buralara uğramıyorsun? 🥺' },
@@ -16,6 +21,11 @@ const FILTERS = [
     { key: 'inactive_3d', label: '3+ Gün Yok' },
     { key: 'inactive_7d', label: '7+ Gün Yok' },
     { key: 'never_nudged', label: 'Dürtülmedi' },
+];
+
+const SORTS = [
+    { key: 'spent', label: 'En Çok Harcayan' },
+    { key: 'recent', label: 'Son Alımlar' },
 ];
 
 const formatCurrencyTL = (amount) => {
@@ -57,8 +67,10 @@ const TopBuyersPanel = ({ token, isActive, onOpenChat }) => {
     const [loadingMore, setLoadingMore] = useState(false);
     const [error, setError] = useState('');
     const [filter, setFilter] = useState('all');
+    const [sort, setSort] = useState('spent');
     const [search, setSearch] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
+    const hasOperatorsRef = useRef(false);
 
     // Nudge Modal state
     const [nudgeTarget, setNudgeTarget] = useState(null);
@@ -76,20 +88,21 @@ const TopBuyersPanel = ({ token, isActive, onOpenChat }) => {
         return () => clearTimeout(timer);
     }, [search]);
 
-    const fetchTopBuyers = useCallback(async (offsetVal = 0, append = false) => {
+    const fetchTopBuyers = useCallback(async (offsetVal = 0, append = false, silent = false) => {
         if (!token) return;
         if (append) setLoadingMore(true);
-        else setLoading(true);
-        setError('');
+        else if (!silent) setLoading(true);
+        if (!silent) setError('');
 
         try {
             const res = await axios.get('/api/chats/top-buyers', {
                 params: {
                     filter,
+                    sort,
                     search: debouncedSearch,
-                    limit: 50,
+                    limit: 100,
                     offset: offsetVal,
-                    includeOperators: operators.length === 0 ? '1' : '0',
+                    includeOperators: hasOperatorsRef.current ? '0' : '1',
                 },
                 headers: { Authorization: `Bearer ${token}` },
             });
@@ -98,6 +111,7 @@ const TopBuyersPanel = ({ token, isActive, onOpenChat }) => {
             setTotal(res.data?.total || 0);
             if (Array.isArray(res.data?.operators)) {
                 setOperators(res.data.operators);
+                hasOperatorsRef.current = res.data.operators.length > 0;
             }
             if (append) {
                 setBuyers((prev) => {
@@ -108,18 +122,39 @@ const TopBuyersPanel = ({ token, isActive, onOpenChat }) => {
                 setBuyers(rows);
             }
         } catch (err) {
-            setError(err.response?.data?.error || 'Alıcılar yüklenemedi.');
+            if (!silent) {
+                setError(err.response?.data?.error || 'Alıcılar yüklenemedi.');
+            }
         } finally {
             setLoading(false);
             setLoadingMore(false);
         }
-    }, [token, filter, debouncedSearch, operators.length]);
+    }, [token, filter, sort, debouncedSearch]);
 
     useEffect(() => {
         if (isActive) {
             fetchTopBuyers(0, false);
         }
-    }, [isActive, filter, debouncedSearch, fetchTopBuyers]);
+    }, [isActive, filter, sort, debouncedSearch, fetchTopBuyers]);
+
+    // Real-time refresh when new purchases arrive
+    useEffect(() => {
+        if (!isActive || !token) return;
+        const socket = io(SOCKET_URL, {
+            transports: ['websocket', 'polling'],
+            auth: { token },
+        });
+        const handlePaymentEvent = () => {
+            fetchTopBuyers(0, false, true);
+        };
+        socket.on('new_payment', handlePaymentEvent);
+        socket.on('admin_payment_update', handlePaymentEvent);
+        return () => {
+            socket.off('new_payment', handlePaymentEvent);
+            socket.off('admin_payment_update', handlePaymentEvent);
+            socket.disconnect();
+        };
+    }, [isActive, token, fetchTopBuyers]);
 
     const openNudgeModal = (buyer) => {
         setNudgeTarget(buyer);
@@ -261,6 +296,27 @@ const TopBuyersPanel = ({ token, isActive, onOpenChat }) => {
                         {total} kişi
                     </span>
                 </div>
+
+                <div className="flex items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-500 mr-0.5">
+                        <ArrowDownUp size={11} />
+                        Sırala:
+                    </span>
+                    {SORTS.map((s) => (
+                        <button
+                            key={s.key}
+                            type="button"
+                            onClick={() => setSort(s.key)}
+                            className={`px-2.5 py-1 rounded-lg text-[10px] font-black whitespace-nowrap border transition ${
+                                sort === s.key
+                                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                                    : 'bg-white/5 text-slate-400 border-white/5 hover:text-white hover:bg-white/10'
+                            }`}
+                        >
+                            {s.label}
+                        </button>
+                    ))}
+                </div>
             </div>
 
             {/* Buyer List */}
@@ -330,6 +386,12 @@ const TopBuyersPanel = ({ token, isActive, onOpenChat }) => {
                                         <p className="text-[11px] text-slate-400 truncate">
                                             @{buyer.username || 'kullanici'} • {buyer.purchase_count} alım • 🪙 {Number(buyer.balance || 0).toLocaleString('tr-TR')}
                                         </p>
+                                        {buyer.last_purchase_at && (
+                                            <p className="text-[10px] text-emerald-300/80 mt-0.5 truncate">
+                                                Son alım: {formatRelativeTime(buyer.last_purchase_at)}
+                                                {buyer.last_package_name ? ` (${buyer.last_package_name})` : ''}
+                                            </p>
+                                        )}
 
                                         <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                                             <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${activity.cls}`}>

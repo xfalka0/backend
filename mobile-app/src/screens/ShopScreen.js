@@ -1,15 +1,13 @@
 import React from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Pressable, Image, SafeAreaView, Dimensions, StatusBar, Platform, Animated, Easing } from 'react-native';
-import * as Haptics from 'expo-haptics';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, SafeAreaView, Dimensions, StatusBar, Platform, Animated, Easing, InteractionManager } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import axios from 'axios';
-import { API_URL, PERFORMANCE } from '../config';
+import { API_URL } from '../config';
 import { useTheme } from '../contexts/ThemeContext';
 import { PurchaseService } from '../services/purchaseService';
 import { useEffect, useState, useRef } from 'react';
-import { Motion } from '../components/motion/MotionSystem';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import ModernAlert from '../components/ui/ModernAlert';
 import { STORE_THEME } from '../constants/storeTheme';
@@ -17,6 +15,10 @@ import { Modal } from 'react-native';
 import { useScreenActive } from '../utils/useScreenActive';
 
 const { width } = Dimensions.get('window');
+
+// Session memory cache so re-opening the store renders packages immediately with zero stutter
+let cachedOfferingsMemory = null;
+let cachedDealerMemory = null;
 
 const getBalanceGlowStyle = (bal) => {
     const numBal = Number(bal) || 0;
@@ -74,147 +76,62 @@ const CoinStackVisual = React.memo(({ coinAmount, size = 'md' }) => {
 
             {coinAmount >= 5000 ? (
                 <View style={styles.stackCluster}>
-                    <Image source={COIN_IMAGE} style={[styles.stackCoin, { width: 22, height: 22, left: 2, top: 8, transform: [{ rotate: '-18deg' }] }]} resizeMode="contain" />
-                    <Image source={COIN_IMAGE} style={[styles.stackCoin, { width: 22, height: 22, right: 2, top: 8, transform: [{ rotate: '18deg' }] }]} resizeMode="contain" />
-                    <Image source={COIN_IMAGE} style={[styles.stackCoin, { width: 26, height: 26, top: 0, alignSelf: 'center' }]} resizeMode="contain" />
-                    <Image source={COIN_IMAGE} style={[styles.stackCoin, { width: 28, height: 28, bottom: 0, alignSelf: 'center' }]} resizeMode="contain" />
+                    <Image source={COIN_IMAGE} fadeDuration={0} style={[styles.stackCoin, { width: 22, height: 22, left: 2, top: 8, transform: [{ rotate: '-18deg' }] }]} resizeMode="contain" />
+                    <Image source={COIN_IMAGE} fadeDuration={0} style={[styles.stackCoin, { width: 22, height: 22, right: 2, top: 8, transform: [{ rotate: '18deg' }] }]} resizeMode="contain" />
+                    <Image source={COIN_IMAGE} fadeDuration={0} style={[styles.stackCoin, { width: 26, height: 26, top: 0, alignSelf: 'center' }]} resizeMode="contain" />
+                    <Image source={COIN_IMAGE} fadeDuration={0} style={[styles.stackCoin, { width: 28, height: 28, bottom: 0, alignSelf: 'center' }]} resizeMode="contain" />
                 </View>
             ) : coinAmount >= 1200 ? (
                 <View style={styles.stackCluster}>
-                    <Image source={COIN_IMAGE} style={[styles.stackCoin, { width: 24, height: 24, left: 4, bottom: 2, transform: [{ rotate: '-14deg' }] }]} resizeMode="contain" />
-                    <Image source={COIN_IMAGE} style={[styles.stackCoin, { width: 24, height: 24, right: 4, bottom: 2, transform: [{ rotate: '14deg' }] }]} resizeMode="contain" />
-                    <Image source={COIN_IMAGE} style={[styles.stackCoin, { width: 28, height: 28, top: 1, alignSelf: 'center' }]} resizeMode="contain" />
+                    <Image source={COIN_IMAGE} fadeDuration={0} style={[styles.stackCoin, { width: 24, height: 24, left: 4, bottom: 2, transform: [{ rotate: '-14deg' }] }]} resizeMode="contain" />
+                    <Image source={COIN_IMAGE} fadeDuration={0} style={[styles.stackCoin, { width: 24, height: 24, right: 4, bottom: 2, transform: [{ rotate: '14deg' }] }]} resizeMode="contain" />
+                    <Image source={COIN_IMAGE} fadeDuration={0} style={[styles.stackCoin, { width: 28, height: 28, top: 1, alignSelf: 'center' }]} resizeMode="contain" />
                 </View>
             ) : coinAmount >= 400 ? (
                 <View style={styles.stackCluster}>
-                    <Image source={COIN_IMAGE} style={[styles.stackCoin, { width: 25, height: 25, left: 7, top: 6, transform: [{ rotate: '-12deg' }] }]} resizeMode="contain" />
-                    <Image source={COIN_IMAGE} style={[styles.stackCoin, { width: 27, height: 27, right: 7, top: 4, transform: [{ rotate: '10deg' }] }]} resizeMode="contain" />
+                    <Image source={COIN_IMAGE} fadeDuration={0} style={[styles.stackCoin, { width: 25, height: 25, left: 7, top: 6, transform: [{ rotate: '-12deg' }] }]} resizeMode="contain" />
+                    <Image source={COIN_IMAGE} fadeDuration={0} style={[styles.stackCoin, { width: 27, height: 27, right: 7, top: 4, transform: [{ rotate: '10deg' }] }]} resizeMode="contain" />
                 </View>
             ) : (
-                <Image source={COIN_IMAGE} style={{ width: 32, height: 32 }} resizeMode="contain" />
+                <Image source={COIN_IMAGE} fadeDuration={0} style={{ width: 32, height: 32 }} resizeMode="contain" />
             )}
         </View>
     );
 });
 
-/**
- * Tactile spring-press wrapper with haptic feedback for satisfying card taps.
- */
-const TactilePressCard = React.memo(({ children, onPress, style, accessibilityLabel, pressScale = 0.945 }) => {
-    const scaleAnim = useRef(new Animated.Value(1)).current;
-    const translateYAnim = useRef(new Animated.Value(0)).current;
-
-    const handlePressIn = () => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-        Animated.parallel([
-            Animated.spring(scaleAnim, {
-                toValue: pressScale,
-                speed: 45,
-                bounciness: 4,
-                useNativeDriver: true,
-            }),
-            Animated.timing(translateYAnim, {
-                toValue: 2.5,
-                duration: 70,
-                useNativeDriver: true,
-            }),
-        ]).start();
-    };
-
-    const handlePressOut = () => {
-        Animated.parallel([
-            Animated.spring(scaleAnim, {
-                toValue: 1,
-                friction: 4,
-                tension: 260,
-                useNativeDriver: true,
-            }),
-            Animated.spring(translateYAnim, {
-                toValue: 0,
-                friction: 5,
-                tension: 220,
-                useNativeDriver: true,
-            }),
-        ]).start();
-    };
-
-    const handlePress = () => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-        onPress?.();
-    };
-
-    return (
-        <Pressable
-            onPressIn={handlePressIn}
-            onPressOut={handlePressOut}
-            onPress={handlePress}
-            accessibilityLabel={accessibilityLabel}
-            accessibilityRole="button"
-        >
-            <Animated.View
-                style={[
-                    style,
-                    {
-                        transform: [
-                            { scale: scaleAnim },
-                            { translateY: translateYAnim },
-                        ],
-                    },
-                ]}
-            >
-                {children}
-            </Animated.View>
-        </Pressable>
-    );
-});
-
-const HeroPackageCard = React.memo(({ pack, handlePurchaseIntent, baseRate, shimmerAnim, borderBeamAnim }) => {
+const HeroPackageCard = React.memo(({ pack, handlePurchaseIntent, baseRate, borderBeamAnim }) => {
     const product = pack.product;
     const coinAmount = getCoinAmount(pack);
     const realAdvantage = computeAdvantage(coinAmount, product.price, baseRate);
 
-    const beamRotate = borderBeamAnim
-        ? borderBeamAnim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] })
-        : '0deg';
-    const cardSheenX = borderBeamAnim
-        ? borderBeamAnim.interpolate({ inputRange: [0, 0.45, 1], outputRange: [-width * 0.6, width, width] })
-        : -width;
+    const beamSweepX = borderBeamAnim
+        ? borderBeamAnim.interpolate({ inputRange: [0, 0.58, 1], outputRange: [-140, width, width] })
+        : -140;
 
     return (
-        <Motion.SlideUp delay={80}>
-            <TactilePressCard
-                style={styles.heroCardOuter}
-                onPress={() => handlePurchaseIntent(pack)}
-                pressScale={0.96}
-                accessibilityLabel={`En Popüler, ${coinAmount} coin, ${product.priceString}`}
-            >
-                {/* Animated Golden Border Light Beam Frame */}
+        <TouchableOpacity
+            style={styles.heroCardOuter}
+            onPress={() => handlePurchaseIntent(pack)}
+            activeOpacity={0.8}
+            accessibilityLabel={`En Popüler, ${coinAmount} coin, ${product.priceString}`}
+        >
+                {/* Lightweight Horizontal Border Light Beam Frame */}
                 <View style={styles.heroBorderFrame}>
                     {borderBeamAnim && (
-                        <View style={styles.heroBeamClip} pointerEvents="none">
-                            <Animated.View
-                                style={[
-                                    styles.heroBeamRotator,
-                                    { transform: [{ rotate: beamRotate }] }
-                                ]}
-                            >
-                                <LinearGradient
-                                    colors={[
-                                        'transparent',
-                                        'rgba(255, 197, 61, 0.25)',
-                                        '#FFE58F',
-                                        '#FFFDF0',
-                                        '#FFD451',
-                                        'rgba(255, 197, 61, 0.25)',
-                                        'transparent',
-                                    ]}
-                                    locations={[0, 0.36, 0.46, 0.5, 0.54, 0.64, 1]}
-                                    start={{ x: 0, y: 0 }}
-                                    end={{ x: 1, y: 0 }}
-                                    style={StyleSheet.absoluteFill}
-                                />
-                            </Animated.View>
-                        </View>
+                        <Animated.View
+                            pointerEvents="none"
+                            style={[
+                                styles.heroBeamSweeper,
+                                { transform: [{ translateX: beamSweepX }, { skewX: '-22deg' }] }
+                            ]}
+                        >
+                            <LinearGradient
+                                colors={['transparent', 'rgba(255, 224, 125, 0.5)', '#FFFBE6', 'rgba(255, 212, 81, 0.5)', 'transparent']}
+                                start={{ x: 0, y: 0 }}
+                                end={{ x: 1, y: 0 }}
+                                style={StyleSheet.absoluteFill}
+                            />
+                        </Animated.View>
                     )}
 
                     <LinearGradient
@@ -229,11 +146,11 @@ const HeroPackageCard = React.memo(({ pack, handlePurchaseIntent, baseRate, shim
                                 pointerEvents="none"
                                 style={[
                                     styles.heroSurfaceSheen,
-                                    { transform: [{ translateX: cardSheenX }, { rotate: '22deg' }] }
+                                    { transform: [{ translateX: beamSweepX }, { rotate: '22deg' }] }
                                 ]}
                             >
                                 <LinearGradient
-                                    colors={['transparent', 'rgba(255, 224, 125, 0.14)', 'transparent']}
+                                    colors={['transparent', 'rgba(255, 224, 125, 0.12)', 'transparent']}
                                     start={{ x: 0, y: 0 }}
                                     end={{ x: 1, y: 0 }}
                                     style={StyleSheet.absoluteFill}
@@ -271,22 +188,6 @@ const HeroPackageCard = React.memo(({ pack, handlePurchaseIntent, baseRate, shim
                                 end={{ x: 1, y: 1 }}
                                 style={styles.heroCtaBtn}
                             >
-                                {shimmerAnim && (
-                                    <Animated.View
-                                        pointerEvents="none"
-                                        style={[
-                                            styles.ctaShimmer,
-                                            { transform: [{ translateX: shimmerAnim }, { rotate: '20deg' }] }
-                                        ]}
-                                    >
-                                        <LinearGradient
-                                            colors={['transparent', 'rgba(255,255,255,0.5)', 'transparent']}
-                                            start={{ x: 0, y: 0 }}
-                                            end={{ x: 1, y: 0 }}
-                                            style={StyleSheet.absoluteFill}
-                                        />
-                                    </Animated.View>
-                                )}
                                 <Text style={styles.heroCtaPrice}>{product.priceString}</Text>
                                 <View style={styles.heroCtaArrow}>
                                     <Ionicons name="chevron-forward" size={14} color="#FFE07D" />
@@ -308,12 +209,11 @@ const HeroPackageCard = React.memo(({ pack, handlePurchaseIntent, baseRate, shim
                         <Text style={styles.heroPopularText}>EN POPÜLER</Text>
                     </LinearGradient>
                 </View>
-            </TactilePressCard>
-        </Motion.SlideUp>
+            </TouchableOpacity>
     );
 });
 
-const CoinPackageCard = React.memo(({ pack, index, handlePurchaseIntent, isCheapest, baseRate, isFullWidth }) => {
+const CoinPackageCard = React.memo(({ pack, handlePurchaseIntent, isCheapest, baseRate, isFullWidth }) => {
     const product = pack.product;
     const coinAmount = getCoinAmount(pack);
     const realAdvantage = computeAdvantage(coinAmount, product.price, baseRate);
@@ -328,13 +228,12 @@ const CoinPackageCard = React.memo(({ pack, index, handlePurchaseIntent, isCheap
 
     if (isFullWidth) {
         return (
-            <Motion.SlideUp delay={index * 45}>
-                <TactilePressCard
-                    style={styles.cardContainerFull}
-                    onPress={() => handlePurchaseIntent(pack)}
-                    pressScale={0.96}
-                    accessibilityLabel={`${coinAmount} coin, ${product.priceString}`}
-                >
+            <TouchableOpacity
+                style={styles.cardContainerFull}
+                onPress={() => handlePurchaseIntent(pack)}
+                activeOpacity={0.8}
+                accessibilityLabel={`${coinAmount} coin, ${product.priceString}`}
+            >
                     <LinearGradient
                         colors={isCheapest ? ['#3A0E20', '#210813', '#2E0B1A'] : cardColors}
                         start={{ x: 0, y: 0 }}
@@ -396,25 +295,30 @@ const CoinPackageCard = React.memo(({ pack, index, handlePurchaseIntent, isCheap
                             </LinearGradient>
                         </View>
                     )}
-                </TactilePressCard>
-            </Motion.SlideUp>
+                </TouchableOpacity>
         );
     }
 
+    const CardContainerComponent = isCheapest ? LinearGradient : View;
+    const cardBgProps = isCheapest
+        ? {
+            colors: ['rgba(255, 61, 110, 0.14)', 'rgba(38, 10, 22, 0.9)'],
+            start: { x: 0, y: 0 },
+            end: { x: 1, y: 1 },
+            style: [styles.card, { borderColor }],
+        }
+        : {
+            style: [styles.card, { borderColor, backgroundColor: 'rgba(255, 255, 255, 0.045)' }],
+        };
+
     return (
-        <Motion.SlideUp delay={index * 45}>
-            <TactilePressCard
-                style={styles.cardContainer}
-                onPress={() => handlePurchaseIntent(pack)}
-                pressScale={0.935}
-                accessibilityLabel={`${coinAmount} coin, ${product.priceString}`}
-            >
-                <LinearGradient
-                    colors={cardColors}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={[styles.card, { borderColor }]}
-                >
+        <TouchableOpacity
+            style={styles.cardContainer}
+            onPress={() => handlePurchaseIntent(pack)}
+            activeOpacity={0.8}
+            accessibilityLabel={`${coinAmount} coin, ${product.priceString}`}
+        >
+                <CardContainerComponent {...cardBgProps}>
                     {/* Top Badge (only for best value, crisp vector icon) */}
                     {isCheapest && (
                         <View style={styles.badgeRow}>
@@ -460,10 +364,63 @@ const CoinPackageCard = React.memo(({ pack, index, handlePurchaseIntent, isCheap
                     >
                         <Text style={styles.priceButtonText}>{product.priceString}</Text>
                     </LinearGradient>
-                </LinearGradient>
-            </TactilePressCard>
-        </Motion.SlideUp>
+                </CardContainerComponent>
+            </TouchableOpacity>
     );
+});
+
+/**
+ * Smooth count-up balance display isolated in its own memoized component
+ * so counting ticks never re-render the rest of ShopScreen.
+ */
+const AnimatedBalanceNumber = React.memo(({ value, style }) => {
+    const target = Math.max(0, Number(value) || 0);
+    const [displayVal, setDisplayVal] = useState(0);
+    const currentRef = useRef(0);
+
+    useEffect(() => {
+        const startVal = currentRef.current;
+        if (startVal === target) return;
+
+        let rafId = null;
+        let cancelled = false;
+        const duration = 1000;
+
+        const task = InteractionManager.runAfterInteractions(() => {
+            if (cancelled) return;
+            const startTime = Date.now();
+
+            const step = () => {
+                if (cancelled) return;
+                const elapsed = Date.now() - startTime;
+                const progress = Math.min(1, elapsed / duration);
+                const eased = 1 - Math.pow(1 - progress, 3);
+                const next = Math.round(startVal + (target - startVal) * eased);
+
+                if (next !== currentRef.current) {
+                    currentRef.current = next;
+                    setDisplayVal(next);
+                }
+
+                if (progress < 1) {
+                    rafId = requestAnimationFrame(step);
+                } else if (currentRef.current !== target) {
+                    currentRef.current = target;
+                    setDisplayVal(target);
+                }
+            };
+
+            rafId = requestAnimationFrame(step);
+        });
+
+        return () => {
+            cancelled = true;
+            task.cancel?.();
+            if (rafId !== null) cancelAnimationFrame(rafId);
+        };
+    }, [target]);
+
+    return <Text style={style}>{displayVal.toLocaleString('tr-TR')}</Text>;
 });
 
 export default function ShopScreen({ navigation, route }) {
@@ -471,185 +428,119 @@ export default function ShopScreen({ navigation, route }) {
     const { user, initialTab } = route.params || {};
     const [currentUserId, setCurrentUserId] = useState(user?.id);
     const [balance, setBalance] = useState(user?.balance || 0);
-    const [offerings, setOfferings] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [dealer, setDealer] = useState(null);
+    const [offerings, setOfferings] = useState(() => cachedOfferingsMemory || []);
+    const [loading, setLoading] = useState(() => !cachedOfferingsMemory);
+    const [dealer, setDealer] = useState(() => cachedDealerMemory || null);
     const [alertConfig, setAlertConfig] = useState({ visible: false, title: '', message: '', type: 'info' });
 
     const handlePurchaseIntent = (pack) => {
         handlePurchase(pack);
     };
 
-    // Load userId from AsyncStorage if missing
+    // Load userId from AsyncStorage if missing, deferred after navigation transition
     useEffect(() => {
-        if (!currentUserId) {
-            AsyncStorage.getItem('user').then(storedUser => {
-                if (storedUser) {
-                    const parsed = JSON.parse(storedUser);
-                    console.log('[Shop] Loaded userId from storage:', parsed.id);
-                    setCurrentUserId(parsed.id);
-                    if (parsed.balance !== undefined) setBalance(parsed.balance);
-                    PurchaseService.identifyUser(parsed.id);
-                }
-            });
-        } else {
-            PurchaseService.identifyUser(currentUserId);
-        }
+        const task = InteractionManager.runAfterInteractions(() => {
+            if (!currentUserId) {
+                AsyncStorage.getItem('user').then(storedUser => {
+                    if (storedUser) {
+                        const parsed = JSON.parse(storedUser);
+                        setCurrentUserId(parsed.id);
+                        if (parsed.balance !== undefined) setBalance(parsed.balance);
+                        PurchaseService.identifyUser(parsed.id);
+                    }
+                });
+            } else {
+                PurchaseService.identifyUser(currentUserId);
+            }
+        });
+        return () => task.cancel?.();
     }, [currentUserId]);
 
-    // Premium Animations
+    // Lightweight Hero border light beam animation started after navigation transition settles
     const { shouldAnimate } = useScreenActive();
-    const shimmerAnim = useRef(new Animated.Value(-width)).current;
-    const floatAnim = useRef(new Animated.Value(0)).current;
-    const balanceScaleAnim = useRef(new Animated.Value(1)).current;
-    const continuousPulse = useRef(new Animated.Value(0)).current;
     const borderBeamAnim = useRef(new Animated.Value(0)).current;
 
     useEffect(() => {
         if (!shouldAnimate) {
-            shimmerAnim.stopAnimation();
-            floatAnim.stopAnimation();
-            continuousPulse.stopAnimation();
             borderBeamAnim.stopAnimation();
-            shimmerAnim.setValue(-width);
-            floatAnim.setValue(0);
-            continuousPulse.setValue(0);
             borderBeamAnim.setValue(0);
             return;
         }
-        // Default ('balanced'): cap to 2 concurrent loops (floatLoop + pulseLoop);
-        // shimmerLoop is gated under PERFORMANCE.enableExtendedIdleAnimations.
-        let shimmerLoop = null;
-        if (PERFORMANCE.enableExtendedIdleAnimations) {
-            shimmerLoop = Animated.loop(
+
+        let beamLoop = null;
+        const task = InteractionManager.runAfterInteractions(() => {
+            beamLoop = Animated.loop(
                 Animated.sequence([
-                    Animated.timing(shimmerAnim, {
-                        toValue: width + 200,
-                        duration: 6000, // Drastically slowed down to 6 seconds
+                    Animated.timing(borderBeamAnim, {
+                        toValue: 1,
+                        duration: 2400,
+                        easing: Easing.inOut(Easing.ease),
                         useNativeDriver: true,
                     }),
-                    Animated.delay(3000), // Adjusted delay
+                    Animated.delay(1400),
                 ])
             );
-            shimmerLoop.start();
-        } else {
-            shimmerAnim.stopAnimation();
-            shimmerAnim.setValue(-width);
-        }
-
-        // Continuous Floating Icon
-        const floatLoop = Animated.loop(
-            Animated.sequence([
-                Animated.timing(floatAnim, {
-                    toValue: -10,
-                    duration: 1500,
-                    useNativeDriver: true,
-                }),
-                Animated.timing(floatAnim, {
-                    toValue: 0,
-                    duration: 1500,
-                    useNativeDriver: true,
-                })
-            ])
-        );
-
-        const pulseLoop = Animated.loop(
-            Animated.sequence([
-                Animated.timing(continuousPulse, { toValue: 1, duration: 2500, useNativeDriver: true }),
-                Animated.timing(continuousPulse, { toValue: 0, duration: 2500, useNativeDriver: true })
-            ])
-        );
-
-        const beamLoop = Animated.loop(
-            Animated.timing(borderBeamAnim, {
-                toValue: 1,
-                duration: 3600,
-                easing: Easing.linear,
-                useNativeDriver: true,
-            })
-        );
-
-        floatLoop.start();
-        pulseLoop.start();
-        beamLoop.start();
+            beamLoop.start();
+        });
 
         return () => {
-            shimmerLoop?.stop();
-            floatLoop.stop();
-            pulseLoop.stop();
-            beamLoop.stop();
+            task.cancel?.();
+            beamLoop?.stop();
         };
-    }, [shouldAnimate, shimmerAnim, floatAnim, continuousPulse, borderBeamAnim]);
+    }, [shouldAnimate, borderBeamAnim]);
 
     useFocusEffect(
         React.useCallback(() => {
-            console.log('[Shop] Focus triggered, currentUserId:', currentUserId);
-            if (currentUserId) {
+            if (!currentUserId) return;
+            const task = InteractionManager.runAfterInteractions(() => {
                 AsyncStorage.getItem('token').then(token => {
+                    if (!token) return;
                     axios.get(`${API_URL}/users/${currentUserId}`, {
                         headers: { Authorization: `Bearer ${token}` }
                     })
                         .then(res => {
-                            console.log('[Shop] Balance fetch success:', res.data.balance);
-                            if (res.data && res.data.balance !== undefined) {
-                                setBalance(res.data.balance);
-                                // Also update stored user for consistency
+                            const nextBalance = res.data?.balance;
+                            if (nextBalance !== undefined) {
+                                setBalance(prev => (prev === nextBalance ? prev : nextBalance));
                                 AsyncStorage.getItem('user').then(storedUser => {
                                     if (storedUser) {
                                         const parsed = JSON.parse(storedUser);
-                                        parsed.balance = res.data.balance;
-                                        AsyncStorage.setItem('user', JSON.stringify(parsed));
+                                        if (parsed.balance !== nextBalance) {
+                                            parsed.balance = nextBalance;
+                                            AsyncStorage.setItem('user', JSON.stringify(parsed));
+                                        }
                                     }
                                 });
                             }
                         })
                         .catch(err => console.log('[Shop] Balance sync error:', err.message));
                 });
-            }
+            });
+            return () => task.cancel?.();
         }, [currentUserId])
     );
 
-    // Pulse balance when it changes
-    useEffect(() => {
-        Animated.sequence([
-            Animated.timing(balanceScaleAnim, {
-                toValue: 1.2,
-                duration: 200,
-                useNativeDriver: true,
-            }),
-            Animated.spring(balanceScaleAnim, {
-                toValue: 1,
-                friction: 4,
-                useNativeDriver: true,
-            })
-        ]).start();
-    }, [balance]);
 
     useEffect(() => {
-        const fetchOfferings = async () => {
-            setLoading(true);
+        let mounted = true;
+        const task = InteractionManager.runAfterInteractions(async () => {
+            if (!cachedOfferingsMemory) setLoading(true);
             try {
                 const token = await AsyncStorage.getItem('token');
                 const authHeader = token ? { Authorization: `Bearer ${token}` } : {};
 
-                // 1. Fetch live backend packages
-                let backendPackages = [];
-                try {
-                    const res = await axios.get(`${API_URL}/offerings`, { headers: authHeader });
-                    if (Array.isArray(res.data)) {
-                        backendPackages = res.data;
-                    }
-                } catch (e) {
-                    console.log('[Shop] Backend offerings fetch error:', e.message);
-                }
+                // Fetch backend offerings & RevenueCat offerings in parallel (never wait for /operators)
+                const [backendRes, rcRes] = await Promise.allSettled([
+                    axios.get(`${API_URL}/offerings`, { headers: authHeader, timeout: 8000 }),
+                    PurchaseService.getOfferings(),
+                ]);
 
-                // 2. Fetch RevenueCat offerings
-                let availablePackages = [];
-                try {
-                    availablePackages = await PurchaseService.getOfferings() || [];
-                } catch (e) {
-                    console.log('[Shop] RevenueCat offerings fetch error:', e.message);
-                }
+                const backendPackages = backendRes.status === 'fulfilled' && Array.isArray(backendRes.value?.data)
+                    ? backendRes.value.data
+                    : [];
+                const availablePackages = rcRes.status === 'fulfilled' && Array.isArray(rcRes.value)
+                    ? rcRes.value
+                    : [];
 
                 // Filter out Starter Packs and Premium subscription packages
                 const filteredRC = availablePackages.filter(p =>
@@ -670,7 +561,6 @@ export default function ShopScreen({ navigation, route }) {
                 backendPackages.forEach(pkg => {
                     const rcId = (pkg.revenuecat_id || '').toLowerCase();
                     const coinCount = parseInt(pkg.coins, 10);
-                    // Skip if this exact product is already returned from RevenueCat
                     if (coinCount > 0 && (!rcId || !rcIdentifiers.has(rcId))) {
                         mergedList.push({
                             isLocal: true,
@@ -693,23 +583,33 @@ export default function ShopScreen({ navigation, route }) {
                     return amountA - amountB;
                 });
 
-                setOfferings(mergedList);
-
-                // Fetch Dealer Profile (gender: coin_bayisi)
-                const opRes = await axios.get(`${API_URL}/operators?limit=50`, { headers: authHeader });
-                if (Array.isArray(opRes.data)) {
-                    const coinDealer = opRes.data.find(op => op.gender === 'coin_bayisi');
-                    if (coinDealer) {
-                        setDealer(coinDealer);
-                    }
+                cachedOfferingsMemory = mergedList;
+                if (mounted) {
+                    setOfferings(mergedList);
+                    setLoading(false);
                 }
+
+                // Fetch Dealer Profile in background without blocking package display
+                axios.get(`${API_URL}/operators?limit=50`, { headers: authHeader, timeout: 8000 })
+                    .then(opRes => {
+                        if (Array.isArray(opRes.data)) {
+                            const coinDealer = opRes.data.find(op => op.gender === 'coin_bayisi');
+                            if (coinDealer) {
+                                cachedDealerMemory = coinDealer;
+                                if (mounted) setDealer(coinDealer);
+                            }
+                        }
+                    })
+                    .catch(() => {});
             } catch (err) {
                 console.error('[Shop] Fetch error:', err);
-            } finally {
-                setLoading(false);
+                if (mounted) setLoading(false);
             }
+        });
+        return () => {
+            mounted = false;
+            task.cancel?.();
         };
-        fetchOfferings();
     }, []);
 
     const handleDealerPress = () => {
@@ -993,72 +893,43 @@ export default function ShopScreen({ navigation, route }) {
                 </View>
 
                 <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-                    {/* Modern Animated Balance Card */}
+                    {/* Balance Card */}
                     <View style={[styles.balanceCard, { backgroundColor: 'rgba(255, 197, 61, 0.08)', borderColor: STORE_THEME.colors.accentGold, borderWidth: 1 }]}>
-                        <Animated.View style={[
-                            styles.shimmerLayer,
-                            { transform: [{ translateX: shimmerAnim }, { rotate: '25deg' }] }
-                        ]}>
-                            <LinearGradient
-                                colors={['transparent', 'rgba(255,255,255,0.45)', 'transparent']}
-                                start={{ x: 0, y: 0 }}
-                                end={{ x: 1, y: 0 }}
-                                style={StyleSheet.absoluteFill}
-                            />
-                        </Animated.View>
-
                         <View style={styles.balanceInfo}>
                             <Text style={styles.balanceLabel}>Mevcut Bakiyen</Text>
-                            <Animated.Text style={[
-                                styles.balanceValue,
-                                { color: STORE_THEME.colors.accentGold },
-                                {
-                                    transform: [
-                                        { scale: balanceScaleAnim },
-                                        {
-                                            scale: continuousPulse.interpolate({
-                                                inputRange: [0, 1],
-                                                outputRange: balance >= 20000 ? [1, 1.08] : balance >= 10000 ? [1, 1.03] : [1, 1]
-                                            })
-                                        }
-                                    ]
-                                }
-                            ]}>
-                                {Number(balance).toLocaleString('tr-TR')}
-                            </Animated.Text>
+                            <AnimatedBalanceNumber
+                                value={balance}
+                                style={[styles.balanceValue, { color: STORE_THEME.colors.accentGold }]}
+                            />
                         </View>
 
-                        <Animated.View style={[
-                            styles.balanceIconWrapper,
-                            { transform: [{ translateY: floatAnim }] }
-                        ]}>
+                        <View style={styles.balanceIconWrapper}>
                             <Image
                                 source={COIN_IMAGE}
+                                fadeDuration={0}
                                 style={{ width: 62, height: 62 }}
                                 resizeMode="contain"
                             />
-                        </Animated.View>
+                        </View>
                     </View>
 
                     {/* Dealer Promotion */}
-                    <Motion.SlideUp delay={40}>
-                        <TactilePressCard
-                            onPress={handleDealerPress}
-                            style={styles.dealerPromoContainer}
-                            pressScale={0.97}
-                        >
-                            <View style={[styles.dealerPromo, { backgroundColor: STORE_THEME.colors.surfaceDark, borderColor: STORE_THEME.colors.surfaceDarkBorder, borderWidth: 1 }]}>
-                                <View style={styles.dealerPromoIcon}>
-                                    <Ionicons name="diamond" size={20} color={STORE_THEME.colors.primaryGradient[0]} />
-                                </View>
-                                <View style={styles.dealerPromoInfo}>
-                                    <Text style={[styles.dealerPromoTitle, { color: STORE_THEME.colors.textWhite }]}>Resmi Bayi</Text>
-                                    <Text style={[styles.dealerPromoDesc, { color: STORE_THEME.colors.textMuted }]}>Alternatif ödeme yöntemleriyle bayi üzerinden coin alabilirsiniz.</Text>
-                                </View>
-                                <Ionicons name="chevron-forward" size={18} color={STORE_THEME.colors.textMuted} />
+                    <TouchableOpacity
+                        onPress={handleDealerPress}
+                        style={styles.dealerPromoContainer}
+                        activeOpacity={0.8}
+                    >
+                        <View style={[styles.dealerPromo, { backgroundColor: STORE_THEME.colors.surfaceDark, borderColor: STORE_THEME.colors.surfaceDarkBorder, borderWidth: 1 }]}>
+                            <View style={styles.dealerPromoIcon}>
+                                <Ionicons name="diamond" size={20} color={STORE_THEME.colors.primaryGradient[0]} />
                             </View>
-                        </TactilePressCard>
-                    </Motion.SlideUp>
+                            <View style={styles.dealerPromoInfo}>
+                                <Text style={[styles.dealerPromoTitle, { color: STORE_THEME.colors.textWhite }]}>Resmi Bayi</Text>
+                                <Text style={[styles.dealerPromoDesc, { color: STORE_THEME.colors.textMuted }]}>Alternatif ödeme yöntemleriyle bayi üzerinden coin alabilirsiniz.</Text>
+                            </View>
+                            <Ionicons name="chevron-forward" size={18} color={STORE_THEME.colors.textMuted} />
+                        </View>
+                    </TouchableOpacity>
 
                     <Text style={[styles.sectionTitle, { color: STORE_THEME.colors.textWhite }]}>Coin Paketleri</Text>
                     <Text style={[styles.sectionSub, { color: STORE_THEME.colors.textMuted }]}>Coin ile mesaj gönder, hediye yolla, profilini öne çıkar.</Text>
@@ -1089,7 +960,6 @@ export default function ShopScreen({ navigation, route }) {
                                     pack={popularPack}
                                     handlePurchaseIntent={handlePurchaseIntent}
                                     baseRate={dynamicBaseRate}
-                                    shimmerAnim={PERFORMANCE.enableExtendedIdleAnimations ? shimmerAnim : null}
                                     borderBeamAnim={shouldAnimate ? borderBeamAnim : null}
                                 />
                             )}
@@ -1197,6 +1067,7 @@ const styles = StyleSheet.create({
     balanceValue: {
         fontSize: 34,
         fontWeight: '900',
+        fontVariant: ['tabular-nums'],
     },
     shimmerLayer: {
         position: 'absolute',
@@ -1233,14 +1104,11 @@ const styles = StyleSheet.create({
         backgroundColor: 'rgba(255, 197, 61, 0.25)',
         overflow: 'hidden',
     },
-    heroBeamClip: {
-        ...StyleSheet.absoluteFillObject,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    heroBeamRotator: {
-        width: width * 1.25,
-        height: width * 1.25,
+    heroBeamSweeper: {
+        position: 'absolute',
+        top: 0,
+        bottom: 0,
+        width: 110,
     },
     heroFloatingBadgeWrap: {
         position: 'absolute',

@@ -43,7 +43,7 @@ import { useChat } from '../contexts/ChatContext';
 import QuickActionsModal from '../components/QuickActionsModal';
 import IntimacyDetailModal from '../components/IntimacyDetailModal';
 import IntimacyHeartBadge from '../components/ui/IntimacyHeartBadge';
-import { getStreakAppearance } from '../utils/streakTheme';
+import StreakFlameBadge from '../components/ui/StreakFlameBadge';
 
 const getSystemNoticeMeta = (item) => {
     const rawText = typeof item?.content === 'string' ? item.content.trim() : '';
@@ -1102,129 +1102,7 @@ export default function ChatScreen({ route, navigation }) {
         });
     }, [streakInfo, showAlert]);
 
-    // Header Config
-    React.useLayoutEffect(() => {
-        const streakLook = !isFamilyChat ? getStreakAppearance(streakInfo?.streak, streakInfo?.tier) : null;
-        navigation.setOptions({
-            headerShown: true,
-            headerTransparent: true,
-            headerTitleAlign: 'center',
-            headerTitle: () => (
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-                    {!isFamilyChat && <View style={{ width: 46 }} />}
-                    <TouchableOpacity 
-                        onPress={() => !isFamilyChat && navigation.navigate('OperatorProfile', { operator: { id: operatorId, name: partnerName || name, avatar_url: partnerAvatar || avatar_url, is_online: partnerOnline, vip_level }, user })}
-                        activeOpacity={0.8}
-                        style={{ alignItems: 'center', flexShrink: 1 }}
-                    >
-                        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 1, gap: 4 }}>
-                            <Text style={{ color: nobility_name_color || theme.colors.text, fontSize: 15, fontWeight: '900', marginRight: 2, flexShrink: 1 }} numberOfLines={1}>
-                                {partnerName ? partnerName.toUpperCase() : (name ? name.toUpperCase() : 'SOHBET')}
-                            </Text>
-
-                            {nobility_key && (
-                                <View style={{
-                                    backgroundColor: `${nobility_name_color || '#FFD166'}20`,
-                                    borderColor: nobility_name_color || '#FFD166',
-                                    borderWidth: 1,
-                                    paddingHorizontal: 5,
-                                    paddingVertical: 1.5,
-                                    borderRadius: 6,
-                                    marginRight: 4,
-                                    flexDirection: 'row',
-                                    alignItems: 'center'
-                                }}>
-                                    <Ionicons name="shield-checkmark" size={9} color={nobility_name_color || '#FFD166'} />
-                                    <Text style={{ color: nobility_name_color || '#FFD166', fontSize: 9, fontWeight: '900', marginLeft: 2 }}>
-                                        {nobility_name}
-                                    </Text>
-                                </View>
-                            )}
-
-                            {vip_level > 0 && (
-                                <VipBadge level={gender === 'coin_bayisi' ? 'dealer' : vip_level} size={42} style={{ marginRight: 2 }} />
-                            )}
-
-                            <Ionicons name="checkmark-circle" size={14} color="#3b82f6" />
-                        </View>
-                        {isFamilyChat ? (
-                            <View style={{ backgroundColor: '#ec4899', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, marginTop: 2 }}>
-                                <Text style={{ color: '#fff', fontSize: 9, fontWeight: '900' }}>AİLE</Text>
-                            </View>
-                        ) : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                <View style={{
-                                    width: 6,
-                                    height: 6,
-                                    borderRadius: 3,
-                                    backgroundColor: isFamilyChat ? '#ec4899' : (partnerOnline ? '#10b981' : theme.colors.textSecondary),
-                                    marginRight: 4
-                                }} />
-                                <Text style={{ color: partnerOnline ? '#10b981' : theme.colors.textSecondary, fontSize: 11, fontWeight: '700' }}>
-                                    {partnerOnline ? 'Çevrimiçi' : 'Çevrimdışı'}
-                                </Text>
-                            </View>
-                            {streakLook && (
-                                <TouchableOpacity onPress={handleShowStreakInfo} activeOpacity={0.75}>
-                                    <LinearGradient
-                                        colors={streakLook.colors}
-                                        start={{ x: 0, y: 0 }}
-                                        end={{ x: 1, y: 0 }}
-                                        style={{
-                                            flexDirection: 'row',
-                                            alignItems: 'center',
-                                            gap: 3,
-                                            paddingHorizontal: 7,
-                                            paddingVertical: 1.5,
-                                            borderRadius: 9,
-                                        }}
-                                    >
-                                        <Ionicons name={streakLook.icon} size={9.5} color={streakLook.iconColor} />
-                                        <Text style={{ color: streakLook.textColor, fontSize: 9.5, fontWeight: '900' }}>
-                                            {streakLook.label}{streakInfo?.atRisk ? ' ⏳' : ''}
-                                        </Text>
-                                    </LinearGradient>
-                                </TouchableOpacity>
-                            )}
-                        </View>}
-                    </TouchableOpacity>
-
-                    {!isFamilyChat && (
-                        <IntimacyHeartBadge
-                            level={intimacyInfo?.level || 1}
-                            score={intimacyInfo?.preciseXp ?? intimacyInfo?.xp ?? 0}
-                            onPress={() => setShowIntimacyModal(true)}
-                        />
-                    )}
-                </View>
-            ),
-            headerLeft: () => (
-                <TouchableOpacity onPress={handleSafeGoBack} style={{ marginLeft: 10, padding: 5 }}>
-                    <Ionicons name="chevron-back" size={28} color={theme.colors.text} />
-                </TouchableOpacity>
-            ),
-            headerRight: () => isFamilyChat ? null : (
-                <TouchableOpacity 
-                    onPress={() => navigation.navigate('OperatorProfile', { operator: { id: operatorId, name: partnerName || name, avatar_url: partnerAvatar || avatar_url, is_online: partnerOnline, vip_level }, user })} 
-                    style={{ marginRight: 10 }}
-                >
-                    <VipFrame
-                        avatar={partnerAvatar || avatar_url}
-                        level={vip_level}
-                        size={40}
-                        isStatic={true}
-                    />
-                </TouchableOpacity>
-            ),
-            headerStyle: {
-                backgroundColor: 'transparent',
-                elevation: 0,
-                shadowOpacity: 0,
-            },
-            headerTintColor: theme.colors.text,
-            headerBackVisible: false,
-        });
-    }, [navigation, showOptions, partnerName, partnerAvatar, name, partnerOnline, avatar_url, operatorId, user, vip_level, nobility_key, nobility_name, nobility_name_color, isFamilyChat, streakInfo, intimacyInfo, handleShowStreakInfo]);
+    // Header is rendered inline inside ChatScreen container for exact horizontal centering across Android & iOS
 
     // Initialize Chat
     useEffect(() => {
@@ -3120,6 +2998,133 @@ export default function ChatScreen({ route, navigation }) {
         <View style={styles.container}>
             <StatusBar style="light" translucent backgroundColor="transparent" />
             <ChatBackground themeMode={themeMode} />
+
+            <View
+                pointerEvents="box-none"
+                style={{
+                    position: 'absolute',
+                    top: insets.top,
+                    left: 0,
+                    right: 0,
+                    height: 56,
+                    zIndex: 20,
+                    justifyContent: 'center',
+                }}
+            >
+                <TouchableOpacity
+                    onPress={handleSafeGoBack}
+                    style={{ position: 'absolute', left: 10, padding: 5, zIndex: 2 }}
+                >
+                    <Ionicons name="chevron-back" size={28} color={theme.colors.text} />
+                </TouchableOpacity>
+
+                <View
+                    pointerEvents="box-none"
+                    style={{
+                        position: 'absolute',
+                        left: 54,
+                        right: 54,
+                        top: 0,
+                        bottom: 0,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                    }}
+                >
+                    <View style={{ flex: 1, minWidth: 64, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', paddingRight: 10 }}>
+                        {!isFamilyChat && (
+                            <StreakFlameBadge
+                                streak={streakInfo?.streak || 0}
+                                tier={streakInfo?.tier}
+                                atRisk={Boolean(streakInfo?.atRisk)}
+                                onPress={handleShowStreakInfo}
+                            />
+                        )}
+                    </View>
+
+                    <TouchableOpacity
+                        onPress={() => !isFamilyChat && navigation.navigate('OperatorProfile', { operator: { id: operatorId, name: partnerName || name, avatar_url: partnerAvatar || avatar_url, is_online: partnerOnline, vip_level }, user })}
+                        activeOpacity={0.8}
+                        style={{ alignItems: 'center', flexShrink: 1 }}
+                    >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 1 }}>
+                            <View style={{ width: 18, flexShrink: 0 }} />
+                            <Text style={{ color: nobility_name_color || theme.colors.text, fontSize: 15, fontWeight: '900', textAlign: 'center', flexShrink: 1 }} numberOfLines={1}>
+                                {partnerName ? partnerName.toUpperCase() : (name ? name.toUpperCase() : 'SOHBET')}
+                            </Text>
+
+                            {nobility_key && (
+                                <View style={{
+                                    backgroundColor: `${nobility_name_color || '#FFD166'}20`,
+                                    borderColor: nobility_name_color || '#FFD166',
+                                    borderWidth: 1,
+                                    paddingHorizontal: 5,
+                                    paddingVertical: 1.5,
+                                    borderRadius: 6,
+                                    marginLeft: 4,
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                }}>
+                                    <Ionicons name="shield-checkmark" size={9} color={nobility_name_color || '#FFD166'} />
+                                    <Text style={{ color: nobility_name_color || '#FFD166', fontSize: 9, fontWeight: '900', marginLeft: 2 }}>
+                                        {nobility_name}
+                                    </Text>
+                                </View>
+                            )}
+
+                            {vip_level > 0 && (
+                                <VipBadge level={gender === 'coin_bayisi' ? 'dealer' : vip_level} size={42} style={{ marginLeft: 4 }} />
+                            )}
+
+                            <View style={{ width: 18, flexShrink: 0, alignItems: 'flex-end', justifyContent: 'center' }}>
+                                <Ionicons name="checkmark-circle" size={14} color="#3b82f6" />
+                            </View>
+                        </View>
+                        {isFamilyChat ? (
+                            <View style={{ backgroundColor: '#ec4899', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, marginTop: 2 }}>
+                                <Text style={{ color: '#fff', fontSize: 9, fontWeight: '900' }}>AİLE</Text>
+                            </View>
+                        ) : (
+                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+                                <View style={{
+                                    width: 6,
+                                    height: 6,
+                                    borderRadius: 3,
+                                    backgroundColor: partnerOnline ? '#10b981' : theme.colors.textSecondary,
+                                    marginRight: 4,
+                                }} />
+                                <Text style={{ color: partnerOnline ? '#10b981' : theme.colors.textSecondary, fontSize: 11, fontWeight: '700' }}>
+                                    {partnerOnline ? 'Çevrimiçi' : 'Çevrimdışı'}
+                                </Text>
+                            </View>
+                        )}
+                    </TouchableOpacity>
+
+                    <View style={{ flex: 1, minWidth: 64, flexDirection: 'row', justifyContent: 'flex-start', alignItems: 'center', paddingLeft: 18 }}>
+                        {!isFamilyChat && (
+                            <IntimacyHeartBadge
+                                level={intimacyInfo?.level || 1}
+                                score={intimacyInfo?.preciseXp ?? intimacyInfo?.xp ?? 0}
+                                onPress={() => setShowIntimacyModal(true)}
+                            />
+                        )}
+                    </View>
+                </View>
+
+                {!isFamilyChat && (
+                    <TouchableOpacity
+                        onPress={() => navigation.navigate('OperatorProfile', { operator: { id: operatorId, name: partnerName || name, avatar_url: partnerAvatar || avatar_url, is_online: partnerOnline, vip_level }, user })}
+                        style={{ position: 'absolute', right: 10, zIndex: 2 }}
+                    >
+                        <VipFrame
+                            avatar={partnerAvatar || avatar_url}
+                            level={vip_level}
+                            size={40}
+                            isStatic={true}
+                        />
+                    </TouchableOpacity>
+                )}
+            </View>
 
             {streakMilestoneBanner && (
                 <TouchableOpacity

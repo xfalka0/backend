@@ -10,57 +10,124 @@ import { useAppStore } from '../store/useAppStore';
 import { resolveImageUrl } from '../utils/imageUtils';
 import * as RootNavigation from '../services/navigationRef';
 
+const ALLOWED_ROUTES = ['Ana Sayfa', 'Keşfet'];
+const POLL_INTERVAL_MS = 5 * 60 * 1000;
+const MIN_FETCH_GAP_MS = 2 * 60 * 1000;
+const AUTO_HIDE_MS = 7000;
+const SHOWN_COOLDOWN_MS = 15 * 60 * 1000;
+const DISMISS_COOLDOWN_MS = 2 * 60 * 60 * 1000;
+const STORAGE_DISMISSED_KEYS = 'pending_chat_banner_dismissed_keys';
+const STORAGE_COOLDOWN_UNTIL = 'pending_chat_banner_cooldown_until';
+
+function getMessageKey(item) {
+    if (!item?.chat_id) return null;
+    return item.message_id ? `msg_${item.message_id}` : `chat_${item.chat_id}_${item.last_message_at || ''}`;
+}
+
 export default function PendingChatBanner({ activeUser, currentRouteName }) {
     const insets = useSafeAreaInsets();
     const [pending, setPending] = useState(null);
-    const [dismissedChatId, setDismissedChatId] = useState(null);
-    const slideAnim = useRef(new Animated.Value(-80)).current;
+    const [dismissedKey, setDismissedKey] = useState(null);
+    const slideAnim = useRef(new Animated.Value(-110)).current;
+    const lastFetchAtRef = useRef(0);
+    const autoHideTimerRef = useRef(null);
 
     const isEligibleUser = Boolean(
         activeUser?.id &&
         ['user', 'customer'].includes(String(activeUser.role || 'user').toLowerCase())
     );
 
-    const isHiddenRoute = [
-        'Chat', 'Sohbet', 'Call', 'VoiceCall', 'VideoCall',
-        'PartyRoom', 'Splash', 'Auth', 'Welcome', 'Onboarding'
-    ].includes(currentRouteName);
+    const isAllowedRoute = ALLOWED_ROUTES.includes(currentRouteName);
 
-    const fetchPendingReply = useCallback(async () => {
-        if (!isEligibleUser) return;
+    const markDismissed = useCallback(async (item, cooldownMs = DISMISS_COOLDOWN_MS) => {
+        if (autoHideTimerRef.current) {
+            clearTimeout(autoHideTimerRef.current);
+            autoHideTimerRef.current = null;
+        }
+        const key = getMessageKey(item);
+        if (key) setDismissedKey(key);
+        setPending(null);
         try {
+            const until = Date.now() + cooldownMs;
+            await AsyncStorage.setItem(STORAGE_COOLDOWN_UNTIL, String(until));
+            if (key) {
+                const raw = await AsyncStorage.getItem(STORAGE_DISMISSED_KEYS);
+                const parsed = raw ? JSON.parse(raw) : [];
+                const list = Array.isArray(parsed) ? parsed : [];
+                if (!list.includes(key)) {
+                    const next = [key, ...list].slice(0, 30);
+                    await AsyncStorage.setItem(STORAGE_DISMISSED_KEYS, JSON.stringify(next));
+                }
+            }
+        } catch (_) {}
+    }, []);
+
+    const fetchPendingReply = useCallback(async (force = false) => {
+        if (!isEligibleUser || !isAllowedRoute) return;
+        const now = Date.now();
+        if (!force && now - lastFetchAtRef.current < MIN_FETCH_GAP_MS) return;
+        lastFetchAtRef.current = now;
+
+        try {
+            const cooldownRaw = await AsyncStorage.getItem(STORAGE_COOLDOWN_UNTIL);
+            const cooldownUntil = cooldownRaw ? Number(cooldownRaw) : 0;
+            if (cooldownUntil > Date.now()) {
+                setPending(null);
+                return;
+            }
+
             const token = await AsyncStorage.getItem('token');
             if (!token) return;
             const res = await axios.get(`${API_URL}/chats/pending-reply`, {
                 headers: { Authorization: `Bearer ${token}` },
             });
-            setPending(res.data?.pending || null);
+            const item = res.data?.pending || null;
+            if (!item) {
+                setPending(null);
+                return;
+            }
+
+            const key = getMessageKey(item);
+            const rawDismissed = await AsyncStorage.getItem(STORAGE_DISMISSED_KEYS);
+            const dismissedList = rawDismissed ? JSON.parse(rawDismissed) : [];
+            if (key && Array.isArray(dismissedList) && dismissedList.includes(key)) {
+                setPending(null);
+                return;
+            }
+
+            setPending(item);
         } catch (_) {
             // Silent fail so UI is never disrupted
         }
-    }, [isEligibleUser]);
+    }, [isEligibleUser, isAllowedRoute]);
 
     useEffect(() => {
         if (!isEligibleUser) {
             setPending(null);
             return;
         }
-        fetchPendingReply();
-        const interval = setInterval(fetchPendingReply, 45000);
-        return () => clearInterval(interval);
-    }, [isEligibleUser, fetchPendingReply]);
-
-    useEffect(() => {
-        if (isEligibleUser && currentRouteName && !isHiddenRoute) {
-            fetchPendingReply();
+        if (!isAllowedRoute) {
+            setPending(null);
+            return;
         }
-    }, [currentRouteName, isEligibleUser, isHiddenRoute, fetchPendingReply]);
 
+        const initialTimer = setTimeout(() => {
+            fetchPendingReply(false);
+        }, 3500);
+        const interval = setInterval(() => fetchPendingReply(false), POLL_INTERVAL_MS);
+
+        return () => {
+            clearTimeout(initialTimer);
+            clearInterval(interval);
+        };
+    }, [isEligibleUser, isAllowedRoute, fetchPendingReply]);
+
+    const currentKey = getMessageKey(pending);
     const visible = Boolean(
         pending &&
         pending.chat_id &&
-        dismissedChatId !== pending.chat_id &&
-        !isHiddenRoute
+        currentKey !== dismissedKey &&
+        isAllowedRoute
     );
 
     useEffect(() => {
@@ -70,18 +137,39 @@ export default function PendingChatBanner({ activeUser, currentRouteName }) {
             tension: 65,
             useNativeDriver: true,
         }).start();
-    }, [visible, slideAnim]);
+
+        if (autoHideTimerRef.current) {
+            clearTimeout(autoHideTimerRef.current);
+            autoHideTimerRef.current = null;
+        }
+
+        if (visible && pending) {
+            AsyncStorage.setItem(STORAGE_COOLDOWN_UNTIL, String(Date.now() + SHOWN_COOLDOWN_MS)).catch(() => {});
+            autoHideTimerRef.current = setTimeout(() => {
+                markDismissed(pending, SHOWN_COOLDOWN_MS);
+            }, AUTO_HIDE_MS);
+        }
+
+        return () => {
+            if (autoHideTimerRef.current) {
+                clearTimeout(autoHideTimerRef.current);
+                autoHideTimerRef.current = null;
+            }
+        };
+    }, [visible, pending, slideAnim, markDismissed]);
 
     if (!visible) return null;
 
     const handleOpenChat = () => {
-        setDismissedChatId(pending.chat_id);
+        const target = pending;
+        markDismissed(target, SHOWN_COOLDOWN_MS);
         RootNavigation.navigate('Chat', {
             chatType: 'direct',
-            chatId: pending.chat_id,
-            operatorId: pending.operator_id,
-            operatorName: pending.operator_name,
-            operatorAvatar: pending.operator_avatar,
+            chatId: target.chat_id,
+            operatorId: target.operator_id,
+            name: target.operator_name,
+            avatar_url: target.operator_avatar,
+            is_online: Boolean(target.is_online),
         });
     };
 
@@ -115,7 +203,7 @@ export default function PendingChatBanner({ activeUser, currentRouteName }) {
                                 </Text>
                             </View>
                         )}
-                        <View style={styles.onlineDot} />
+                        {pending.is_online && <View style={styles.onlineDot} />}
                     </View>
 
                     <View style={styles.textWrap}>
@@ -140,7 +228,7 @@ export default function PendingChatBanner({ activeUser, currentRouteName }) {
                     <TouchableOpacity
                         onPress={(e) => {
                             e.stopPropagation?.();
-                            setDismissedChatId(pending.chat_id);
+                            markDismissed(pending, DISMISS_COOLDOWN_MS);
                         }}
                         hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
                         style={styles.closeBtn}

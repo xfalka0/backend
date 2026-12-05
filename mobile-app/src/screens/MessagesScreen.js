@@ -466,20 +466,23 @@ export default function MessagesScreen({ navigation, route }) {
                                         )}
                                         <Ionicons name="checkmark-circle" size={14} color="#3b82f6" />
                                         {streakLook && (
-                                            <LinearGradient
-                                                colors={streakLook.colors}
-                                                start={{ x: 0, y: 0 }}
-                                                end={{ x: 1, y: 0 }}
-                                                style={styles.streakPill}
+                                            <View
+                                                style={[
+                                                    styles.streakPill,
+                                                    {
+                                                        backgroundColor: streakLook.glowBg,
+                                                        borderColor: streakLook.borderColor,
+                                                    },
+                                                ]}
                                             >
-                                                <Ionicons name={streakLook.icon} size={10} color={streakLook.iconColor} />
+                                                <Ionicons name={streakLook.icon} size={9.5} color={streakLook.colors[0]} />
                                                 <Text style={[styles.streakPillText, { color: streakLook.textColor }]}>
                                                     {streakLook.label}
                                                 </Text>
                                                 {item.streak_at_risk && (
-                                                    <Text style={styles.streakRiskDot}>⏳</Text>
+                                                    <View style={styles.streakRiskDot} />
                                                 )}
-                                            </LinearGradient>
+                                            </View>
                                         )}
                                     </View>
                                     {item.is_agency_invite ? (
@@ -726,19 +729,23 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         flexShrink: 0,
-        gap: 3,
-        paddingHorizontal: 7,
-        paddingVertical: 2,
-        borderRadius: 10,
-        marginLeft: 6,
+        gap: 2.5,
+        paddingHorizontal: 5.5,
+        paddingVertical: 1.5,
+        borderRadius: 7,
+        borderWidth: 1,
+        marginLeft: 5,
     },
     streakPillText: {
-        fontSize: 10.5,
-        fontWeight: '900',
-        letterSpacing: 0.2,
+        fontSize: 9.5,
+        fontWeight: '800',
+        letterSpacing: 0.1,
     },
     streakRiskDot: {
-        fontSize: 9,
+        width: 4,
+        height: 4,
+        borderRadius: 2,
+        backgroundColor: '#fbbf24',
         marginLeft: 1,
     },
     content: {

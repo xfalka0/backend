@@ -75,6 +75,7 @@ router.get('/top-buyers', authenticateToken, authorizeRole('admin', 'super_admin
     try {
         const data = await listTopBuyers({
             filter: req.query.filter || 'all',
+            sort: req.query.sort || 'spent',
             search: req.query.search || '',
             limit: req.query.limit || 50,
             offset: req.query.offset || 0,

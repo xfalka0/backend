@@ -49,7 +49,7 @@ function sanitizeAvatar(avatarUrl, req) {
  * Lists top paying users with purchase totals, activity status, last chat/operator,
  * and last nudge metadata for admin/moderator retention workflows.
  */
-async function listTopBuyers({ filter = 'all', search = '', limit = 50, offset = 0, includeOperators = true }, req) {
+async function listTopBuyers({ filter = 'all', sort = 'spent', search = '', limit = 50, offset = 0, includeOperators = true }, req) {
     await ensureUserNudgesTable();
     await ensureMessageAttributionColumns();
 
@@ -57,8 +57,8 @@ async function listTopBuyers({ filter = 'all', search = '', limit = 50, offset =
     const parsedOffset = Math.max(0, parseInt(offset, 10) || 0);
     const params = [];
     const whereClauses = [
-        `COALESCE(u.role, 'user') = 'user'`,
-        `COALESCE(pa.total_spent_amount, 0) > 0`,
+        `COALESCE(NULLIF(LOWER(BTRIM(u.role)), ''), 'user') = 'user'`,
+        `(COALESCE(pa.total_spent_amount, 0) > 0 OR COALESCE(pa.purchase_count, 0) > 0)`,
     ];
 
     if (search && search.trim()) {
@@ -83,7 +83,22 @@ async function listTopBuyers({ filter = 'all', search = '', limit = 50, offset =
             SELECT
                 p.user_id::text AS uid,
                 COUNT(*)::int AS purchase_count,
-                COALESCE(SUM(p.amount), 0) AS total_spent_amount,
+                COALESCE(SUM(
+                    CASE
+                        WHEN COALESCE(NULLIF(LOWER(BTRIM(p.status)), ''), 'completed') = 'completed_vip' AND COALESCE(p.amount, 0) <= 12 THEN
+                            CASE
+                                WHEN LOWER(COALESCE(p.package_name_snapshot, '')) LIKE '%6%' OR COALESCE(p.amount, 0) = 6 THEN 1499.99
+                                WHEN LOWER(COALESCE(p.package_name_snapshot, '')) LIKE '%3%' OR COALESCE(p.amount, 0) = 3 THEN 969.99
+                                ELSE 449.99
+                            END
+                        ELSE COALESCE(
+                            NULLIF(p.amount, 0),
+                            cp.price,
+                            (SELECT cp2.price FROM coin_packages cp2 WHERE p.coin_amount > 0 AND cp2.coins = p.coin_amount ORDER BY cp2.is_active DESC, cp2.id ASC LIMIT 1),
+                            0
+                        )
+                    END
+                ), 0) AS total_spent_amount,
                 COALESCE(SUM(COALESCE(p.coin_amount, cp.coins, 0)), 0)::int AS purchased_coins,
                 MAX(p.created_at) AS last_purchase_at,
                 (ARRAY_AGG(
@@ -92,7 +107,7 @@ async function listTopBuyers({ filter = 'all', search = '', limit = 50, offset =
                 ))[1] AS last_package_name
             FROM payments p
             LEFT JOIN coin_packages cp ON p.package_id = cp.id
-            WHERE COALESCE(p.status, 'completed') = 'completed'
+            WHERE COALESCE(NULLIF(LOWER(BTRIM(p.status)), ''), 'completed') IN ('completed', 'completed_vip', 'success', 'paid')
             GROUP BY p.user_id::text
         ),
         last_chat AS (
@@ -138,6 +153,10 @@ async function listTopBuyers({ filter = 'all', search = '', limit = 50, offset =
         WHERE ${baseWhere}
     `;
 
+    const orderByClause = sort === 'recent'
+        ? `pa.last_purchase_at DESC NULLS LAST, pa.total_spent_amount DESC, pa.purchase_count DESC`
+        : `pa.total_spent_amount DESC, pa.purchase_count DESC, pa.last_purchase_at DESC NULLS LAST`;
+
     const dataQuery = `
         ${cteSql}
         SELECT
@@ -174,7 +193,7 @@ async function listTopBuyers({ filter = 'all', search = '', limit = 50, offset =
         LEFT JOIN last_nudge ln ON ln.uid = u.id::text
         LEFT JOIN nudge_counts nc ON nc.uid = u.id::text
         WHERE ${baseWhere}
-        ORDER BY pa.total_spent_amount DESC, pa.purchase_count DESC, pa.last_purchase_at DESC NULLS LAST
+        ORDER BY ${orderByClause}
         LIMIT $${limitIdx} OFFSET $${offsetIdx}
     `;
 

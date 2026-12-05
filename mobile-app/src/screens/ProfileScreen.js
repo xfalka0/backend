@@ -173,13 +173,6 @@ const VipBoostClaimWidget = ({ userId, vipLevel, balance, setBalance, showAlert 
                     </LinearGradient>
                 </TouchableOpacity>
             </View>
-            <DailyStreakModal
-                visible={showDailyStreakModal}
-                onClose={() => setShowDailyStreakModal(false)}
-                onClaimSuccess={(res) => {
-                    if (res?.newBalance !== undefined) setBalance(res.newBalance);
-                }}
-            />
         </View>
     );
 };
@@ -1848,6 +1841,14 @@ const ProfileScreen = ({ route }) => {
                     </BlurView>
                 </View>
             )}
+            {/* Daily Login Streak Modal */}
+            <DailyStreakModal
+                visible={showDailyStreakModal}
+                onClose={() => setShowDailyStreakModal(false)}
+                onClaimSuccess={(res) => {
+                    if (res?.newBalance !== undefined) setBalance(res.newBalance);
+                }}
+            />
         </LinearGradient>
     );
 };

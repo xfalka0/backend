@@ -71,8 +71,6 @@ import AgencyOperatorsScreen from './src/screens/AgencyOperatorsScreen';
 import AnimatedTabBar from './src/components/animated/AnimatedTabBar';
 import GenderConfirmationModal, { needsGenderConfirmation } from './src/components/GenderConfirmationModal';
 import DailyStreakModal from './src/components/DailyStreakModal';
-import axios from 'axios';
-import { API_URL } from './src/config';
 import * as RootNavigation from './src/services/navigationRef';
 import { useAppStore } from './src/store/useAppStore';
 import PartyRoomsListScreen from './src/screens/PartyRoomsListScreen';

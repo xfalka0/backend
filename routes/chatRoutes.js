@@ -6,6 +6,7 @@ const { sanitizeUser } = require('../utils/helpers');
 const { getRtcProvider } = require('../utils/rtcProvider');
 const { listTopBuyers, nudgeBuyer } = require('../services/topBuyersNudgeService');
 const { isUserPremiumActive } = require('../utils/vipUtils');
+const { getPendingReplyForUser } = require('../services/pendingChatReminderService');
 
 const ADMIN_CHAT_SELECT = `
     SELECT c.*, 
@@ -138,6 +139,17 @@ router.get('/admin', authenticateToken, authorizeRole('admin', 'super_admin', 'o
         res.json(result.rows.map((row) => sanitizeAdminChatRow(row, req)));
     } catch (err) {
         res.status(500).json({ error: err.message });
+    }
+});
+
+// GET PENDING UNANSWERED CHAT REMINDER FOR CURRENT USER
+router.get('/pending-reply', authenticateToken, async (req, res) => {
+    try {
+        const pending = await getPendingReplyForUser(req.user.id, req);
+        res.json({ pending });
+    } catch (err) {
+        console.error('Pending reply fetch error:', err.message);
+        res.status(500).json({ error: 'Hatırlatma bilgisi alınamadı.' });
     }
 });
 

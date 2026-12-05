@@ -71,6 +71,7 @@ import AgencyOperatorsScreen from './src/screens/AgencyOperatorsScreen';
 import AnimatedTabBar from './src/components/animated/AnimatedTabBar';
 import GenderConfirmationModal, { needsGenderConfirmation } from './src/components/GenderConfirmationModal';
 import DailyStreakModal from './src/components/DailyStreakModal';
+import PendingChatBanner from './src/components/PendingChatBanner';
 import * as RootNavigation from './src/services/navigationRef';
 import { useAppStore } from './src/store/useAppStore';
 import PartyRoomsListScreen from './src/screens/PartyRoomsListScreen';
@@ -191,6 +192,8 @@ import * as Notifications from 'expo-notifications';
 function AppContent() {
     const { theme } = useTheme();
     const sessionStatus = useAppStore(state => state.sessionStatus);
+    const activeUser = useAppStore(state => state.user);
+    const [currentRouteName, setCurrentRouteName] = React.useState(null);
     const handledInitialNotificationRef = React.useRef(false);
     const pendingNotificationDataRef = React.useRef(null);
 
@@ -320,8 +323,12 @@ function AppContent() {
             onReady={() => {
                 flushPendingNavigation();
                 flushNotificationTarget();
+                setCurrentRouteName(navigationRef.getCurrentRoute()?.name || null);
             }}
-            onStateChange={flushNotificationTarget}
+            onStateChange={() => {
+                flushNotificationTarget();
+                setCurrentRouteName(navigationRef.getCurrentRoute()?.name || null);
+            }}
         >
             <StarterPackProvider>
                 <StatusBar style="light" translucent backgroundColor="transparent" />
@@ -372,6 +379,7 @@ function AppContent() {
                     <Stack.Screen name="Family" component={FamilyScreen} />
                     <Stack.Screen name="Nobility" component={NobilityScreen} />
                 </Stack.Navigator>
+                <PendingChatBanner activeUser={activeUser} currentRouteName={currentRouteName} />
             </StarterPackProvider>
         </NavigationContainer>
     );

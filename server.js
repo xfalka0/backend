@@ -77,6 +77,7 @@ const { handlePartyRoomSockets, startStaleSeatSweeper } = require('./socket/part
 const { startUserAutoEngagement, stopUserAutoEngagement, onUserCompletedOnboarding, runOfflineHookNotifications } = require('./utils/autoMessageSystem');
 const { processAiAutoReply, startAiHookSweeper } = require('./services/aiChatService');
 const { scheduleEveningActiveLockedPhoto, startLockedPhotoPromoSweeper } = require('./services/lockedPhotoPromoService');
+const { startPendingChatReminderSweeper } = require('./services/pendingChatReminderService');
 const adminLockedPhotosRoutes = require('./routes/adminLockedPhotos');
 const dailyStreakRoutes = require('./routes/dailyStreakRoutes');
 const { getDashboardOverviewStats, getDashboardRangeStats } = require('./services/adminStatsService');
@@ -6939,6 +6940,7 @@ if (require.main === module) {
         startStaleSeatSweeper(io);
         startAiHookSweeper(io);
         startLockedPhotoPromoSweeper(io);
+        startPendingChatReminderSweeper();
         startDailySummaryScheduler(db);
     });
 }

@@ -8,8 +8,40 @@ const db = require('../db');
 const expo = new Expo();
 const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 
+const TR_TZ = 'Europe/Istanbul';
+const MESSAGE_PUSH_COOLDOWN_MS = 8 * 60 * 60 * 1000; // İki mesaj bildirimi arası en az 8 saat
+const MESSAGE_PUSH_DAILY_MAX = 2; // Günde en fazla 2 özet mesaj bildirimi
+
 let cachedServiceAccount = undefined;
 let cachedGoogleAuth = null;
+let pushThrottleColumnsPromise = null;
+
+async function ensurePushThrottleColumns() {
+    if (!pushThrottleColumnsPromise) {
+        pushThrottleColumnsPromise = (async () => {
+            try {
+                await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS last_msg_push_at TIMESTAMPTZ');
+                await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS msg_push_day TEXT');
+                await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS msg_push_day_count INTEGER DEFAULT 0');
+            } catch (err) {
+                pushThrottleColumnsPromise = null;
+                throw err;
+            }
+        })();
+    }
+    return pushThrottleColumnsPromise;
+}
+
+function getIstanbulClockNow() {
+    const trNow = new Date(new Date().toLocaleString('en-US', { timeZone: TR_TZ }));
+    const y = trNow.getFullYear();
+    const m = String(trNow.getMonth() + 1).padStart(2, '0');
+    const d = String(trNow.getDate()).padStart(2, '0');
+    return {
+        hour: trNow.getHours(),
+        todayStr: `${y}-${m}-${d}`,
+    };
+}
 
 /**
  * Loads Firebase Service Account credentials from env vars or gitignored local JSON file.
@@ -108,7 +140,7 @@ function sanitizeFcmData(data) {
 /**
  * Sends a notification directly via Firebase Cloud Messaging HTTP v1 API using a raw FCM device token.
  */
-async function sendDirectFcmNotification(userId, fcmToken, { title, body, data, channelId = 'default' }) {
+async function sendDirectFcmNotification(userId, fcmToken, { title, body, data, channelId = 'default', collapseTag = null }) {
     const serviceAccount = loadFirebaseServiceAccount();
     if (!serviceAccount) {
         console.error('[NOTIFY ERROR] Firebase service account credentials missing for direct FCM push.');
@@ -137,6 +169,7 @@ async function sendDirectFcmNotification(userId, fcmToken, { title, body, data, 
                         color: '#EC4899',
                         channel_id: String(channelId || 'default'),
                         sound: 'default',
+                        ...(collapseTag ? { tag: String(collapseTag) } : {}),
                     },
                 },
                 apns: {
@@ -184,8 +217,71 @@ async function sendDirectFcmNotification(userId, fcmToken, { title, body, data, 
  * Sends a push notification to a user.
  * Uses direct Firebase FCM HTTP v1 for native device tokens and Expo Push Service for legacy ExpoPushToken values.
  */
-const sendPushNotification = async (userId, { title, body, data, channelId = 'default' }) => {
+const sendPushNotification = async (userId, { title, body, data, channelId = 'default', bypassThrottle = false, rawContent = false }) => {
     try {
+        const isMessagePush = (data?.type || 'message') === 'message' && channelId !== 'calls';
+
+        if (isMessagePush && !bypassThrottle) {
+            const { hour, todayStr } = getIstanbulClockNow();
+            // 00:00 - 09:00 TR sessiz saatler: gece bildirim gönderme
+            if (hour >= 0 && hour < 9) {
+                return { sent: false, reason: 'quiet_hours' };
+            }
+
+            await ensurePushThrottleColumns();
+            const userRes = await db.query(
+                'SELECT push_token, last_msg_push_at, msg_push_day, COALESCE(msg_push_day_count, 0) AS msg_push_day_count FROM users WHERE id::text = $1::text',
+                [String(userId)]
+            );
+            const row = userRes.rows[0];
+            const pushToken = row?.push_token;
+            if (!pushToken || typeof pushToken !== 'string' || !pushToken.trim()) {
+                return { sent: false, reason: 'invalid_or_missing_token' };
+            }
+
+            const lastPushMs = row.last_msg_push_at ? new Date(row.last_msg_push_at).getTime() : 0;
+            if (lastPushMs > 0 && (Date.now() - lastPushMs < MESSAGE_PUSH_COOLDOWN_MS)) {
+                return { sent: false, reason: 'cooldown_8h' };
+            }
+            const todayCount = row.msg_push_day === todayStr ? parseInt(row.msg_push_day_count || 0, 10) : 0;
+            if (todayCount >= MESSAGE_PUSH_DAILY_MAX) {
+                return { sent: false, reason: 'daily_cap_reached' };
+            }
+
+            // Tek özet bildirim metni ("Yeni mesajın var 💬") + tek bildirim etiketi (tekrarları ezer)
+            const finalTitle = rawContent ? title : 'Fiora';
+            const finalBody = rawContent ? body : 'Yeni mesajın var 💬';
+            const cleanToken = pushToken.trim();
+
+            const result = !Expo.isExpoPushToken(cleanToken)
+                ? await sendDirectFcmNotification(userId, cleanToken, {
+                    title: finalTitle,
+                    body: finalBody,
+                    data,
+                    channelId,
+                    collapseTag: 'fiora_messages',
+                })
+                : await sendExpoPush(userId, cleanToken, {
+                    title: finalTitle,
+                    body: finalBody,
+                    data,
+                    channelId,
+                });
+
+            if (result?.sent) {
+                await db.query(
+                    `UPDATE users
+                     SET last_msg_push_at = NOW(),
+                         msg_push_day = $2,
+                         msg_push_day_count = CASE WHEN msg_push_day = $2 THEN COALESCE(msg_push_day_count, 0) + 1 ELSE 1 END
+                     WHERE id::text = $1::text`,
+                    [String(userId), todayStr]
+                ).catch(() => {});
+            }
+
+            return result;
+        }
+
         const res = await db.query('SELECT push_token FROM users WHERE id::text = $1::text', [String(userId)]);
         const pushToken = res.rows[0]?.push_token;
 
@@ -200,7 +296,14 @@ const sendPushNotification = async (userId, { title, body, data, channelId = 'de
             return sendDirectFcmNotification(userId, cleanToken, { title, body, data, channelId });
         }
 
-        // Legacy ExpoPushToken path (for older builds still emitting ExponentPushToken[...])
+        return sendExpoPush(userId, cleanToken, { title, body, data, channelId });
+    } catch (err) {
+        console.error('[NOTIFY ERROR] Critical error:', err.message);
+        return { sent: false, error: err.message };
+    }
+};
+
+async function sendExpoPush(userId, cleanToken, { title, body, data, channelId = 'default' }) {
         const messages = [{
             to: cleanToken,
             sound: 'default',
@@ -240,11 +343,7 @@ const sendPushNotification = async (userId, { title, body, data, channelId = 'de
         }
 
         return { sent: tickets.some((t) => t.status === 'ok'), provider: 'expo', tickets };
-    } catch (err) {
-        console.error('[NOTIFY ERROR] Critical error:', err.message);
-        return { sent: false, error: err.message };
-    }
-};
+}
 
 module.exports = {
     sendPushNotification,

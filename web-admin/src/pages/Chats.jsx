@@ -902,6 +902,12 @@ const Chats = () => {
         const file = e.target.files[0];
         if (!file || !selectedChat) return;
 
+        if (file.size > 100 * 1024 * 1024) {
+            alert('Dosya boyutu 100MB sınırını aşıyor.');
+            if (fileInputRef.current) fileInputRef.current.value = '';
+            return;
+        }
+
         setUploading(true);
         const formData = new FormData();
         formData.append('file', file);
@@ -911,13 +917,17 @@ const Chats = () => {
                 headers: {
                     'Content-Type': 'multipart/form-data',
                     Authorization: `Bearer ${token}`
-                }
+                },
+                timeout: 120000
             });
 
             const fileUrl = res.data.url;
             const tempId = Date.now().toString();
 
-            const isVideo = file.type.startsWith('video/');
+            const isVideo = Boolean(
+                file.type?.startsWith('video/') ||
+                /\.(mp4|mov|webm|mkv|avi|m4v|3gp)$/i.test(file.name || '')
+            );
             const msgType = isVideo
                 ? (isLockedImage ? 'locked_video' : 'video')
                 : (isLockedImage ? 'locked_image' : 'image');
@@ -950,7 +960,8 @@ const Chats = () => {
             setMessages((prev) => [...prev, optimisticMsg]);
         } catch (err) {
             console.error('Upload Error:', err);
-            alert('Dosya yüklenemedi.');
+            const serverErr = err.response?.data?.error || err.response?.data?.message;
+            alert(serverErr || 'Dosya yüklenemedi.');
         } finally {
             setUploading(false);
             if (fileInputRef.current) fileInputRef.current.value = '';

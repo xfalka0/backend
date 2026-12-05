@@ -1320,10 +1320,17 @@ const storage = multer.diskStorage({
 
 const upload = multer({
     storage,
-    limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
+    limits: { fileSize: 100 * 1024 * 1024 }, // 100MB limit for video/media uploads
     fileFilter: (req, file, cb) => {
-        const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime'];
-        if (allowedTypes.includes(file.mimetype) || file.mimetype.startsWith('audio/')) {
+        const mime = (file.mimetype || '').toLowerCase();
+        const ext = path.extname(file.originalname || '').toLowerCase();
+        const allowedExts = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.heic', '.mp4', '.mov', '.webm', '.mkv', '.avi', '.m4v', '.3gp', '.mp3', '.m4a', '.aac', '.wav', '.ogg'];
+        if (
+            mime.startsWith('image/') ||
+            mime.startsWith('video/') ||
+            mime.startsWith('audio/') ||
+            allowedExts.includes(ext)
+        ) {
             cb(null, true);
         } else {
             cb(new Error('Desteklenmeyen dosya türü. Sadece resim, video ve ses yüklenebilir.'));
@@ -4786,8 +4793,8 @@ app.post('/api/media-upload', authenticateToken, upload.any(), async (req, res) 
 
         // Handle Optimization and Cloudinary Upload for Image / Audio / Video
         let finalUrl = '';
-        const isImage = ['.jpg', '.jpeg', '.png', '.webp'].includes(ext);
-        const isAudioOrVideo = ['.mp3', '.m4a', '.aac', '.wav', '.ogg', '.mp4', '.webm', '.3gp'].includes(ext) || file.mimetype?.startsWith('audio/') || file.mimetype?.startsWith('video/');
+        const isImage = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic'].includes(ext);
+        const isAudioOrVideo = ['.mp3', '.m4a', '.aac', '.wav', '.ogg', '.mp4', '.mov', '.webm', '.mkv', '.avi', '.m4v', '.3gp'].includes(ext) || file.mimetype?.startsWith('audio/') || file.mimetype?.startsWith('video/');
 
         try {
             // Verify Cloudinary config before attempting upload
@@ -4796,11 +4803,12 @@ app.post('/api/media-upload', authenticateToken, upload.any(), async (req, res) 
                 throw new Error('Cloudinary not configured: missing env vars (CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET)');
             }
 
-            console.log(`[UPLOAD] Uploading to Cloudinary: ${filePath}, type: ${file.mimetype}, resource_type: ${isAudioOrVideo ? 'video' : 'auto'}`);
+            console.log(`[UPLOAD] Uploading to Cloudinary: ${filePath}, size: ${file.size}, type: ${file.mimetype}, resource_type: ${isAudioOrVideo ? 'video' : 'auto'}`);
 
             const uploadOptions = {
                 folder: isImage ? 'dating_app_avatars' : 'dating_app_media',
-                resource_type: isAudioOrVideo ? 'video' : 'auto'
+                resource_type: isAudioOrVideo ? 'video' : 'auto',
+                timeout: 120000,
             };
 
             if (isImage) {
@@ -4810,7 +4818,15 @@ app.post('/api/media-upload', authenticateToken, upload.any(), async (req, res) 
                 ];
             }
 
-            const cloudResult = await cloudinary.uploader.upload(filePath, uploadOptions);
+            const cloudResult = (file.size > 15 * 1024 * 1024)
+                ? await new Promise((resolve, reject) => {
+                    cloudinary.uploader.upload_large(
+                        filePath,
+                        { ...uploadOptions, chunk_size: 6000000 },
+                        (err, result) => (err ? reject(err) : resolve(result))
+                    );
+                })
+                : await cloudinary.uploader.upload(filePath, uploadOptions);
             finalUrl = cloudResult.secure_url;
             console.log('[UPLOAD] Cloudinary Success:', finalUrl);
 
@@ -6667,6 +6683,15 @@ offlineHookScheduler.unref?.();
 // Global Error Handler for Multer/Other
 app.use((err, req, res, next) => {
     console.error('SERVER ERROR:', err);
+    if (err instanceof multer.MulterError) {
+        if (err.code === 'LIMIT_FILE_SIZE') {
+            return res.status(413).json({ error: 'Dosya boyutu 100MB sınırını aşıyor.' });
+        }
+        return res.status(400).json({ error: 'Yükleme hatası: ' + err.message });
+    }
+    if (err?.message && err.message.includes('Desteklenmeyen dosya türü')) {
+        return res.status(400).json({ error: err.message });
+    }
     res.status(500).json({ error: err.message || 'Internal Server Error' });
 });
 

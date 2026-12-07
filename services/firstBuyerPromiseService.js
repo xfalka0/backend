@@ -12,7 +12,7 @@ const DEFAULT_TEMPLATES = {
             "{sehirde} yaşıyosan yarın evim boş akşam 7 gibi gelebileceksen yaz bana",
             "{sehir} tarafındaysan yarın akşam tek başımayım saat 7 gibi müsait olursan yazsana",
             "profilinde {sehir} gördüm ben de burdayım yarın akşam ev boş gelebilirsen haber ver",
-            "{sehirde} oturuyosan yarın akşam 7'den sonra evde kimse yok gelebileceksen yaz bana"
+            "{sehirde} oturuyosan yarın akşam 7den sonra evde kimse yok gelebileceksen yaz bana"
         ],
         generic: [
             "yakınlardaysan yarın evim boş akşam 7 gibi gelebileceksen yaz bana",
@@ -172,19 +172,28 @@ function applyQuietHoursTR(targetDate, quietStartHour = 1, quietEndHour = 9) {
     return new Date(d.getTime() + addMinutes * 60 * 1000);
 }
 
+function sanitizePromiseText(text, preservePlaceholders = false) {
+    if (!text) return '';
+    const lower = String(text).toLocaleLowerCase('tr-TR');
+    const noApostrophes = lower.replace(/['’‘"“”`]/g, '');
+    const stripped = preservePlaceholders
+        ? noApostrophes.replace(/[^\p{L}\p{N}\s{}]/gu, ' ')
+        : noApostrophes.replace(/[^\p{L}\p{N}\s]/gu, ' ');
+    return stripped.replace(/\s+/g, ' ').trim();
+}
+
 function normalizeCityName(rawCity) {
     if (!rawCity || typeof rawCity !== 'string') return '';
-    const trimmed = rawCity.trim();
-    if (trimmed.length < 2) return '';
-    const lower = trimmed.toLocaleLowerCase('tr-TR');
-    if (['belirtilmemiş', 'belirtilmemis', 'yok', 'unknown', 'null', 'none', '-', 'türkiye', 'turkiye'].includes(lower)) {
+    const cleaned = sanitizePromiseText(rawCity);
+    if (cleaned.length < 2) return '';
+    if (['belirtilmemiş', 'belirtilmemis', 'yok', 'unknown', 'null', 'none', 'türkiye', 'turkiye'].includes(cleaned)) {
         return '';
     }
-    return trimmed;
+    return cleaned;
 }
 
 function buildTurkishCityLocative(cityName) {
-    const lower = cityName.toLocaleLowerCase('tr-TR');
+    const lower = String(cityName || '').toLocaleLowerCase('tr-TR');
     const cleanAlpha = lower.replace(/[^a-zçğıöşü]/g, '');
     const lastChar = cleanAlpha.slice(-1);
     const vowels = cleanAlpha.match(/[aeıioöuü]/g) || [];
@@ -192,19 +201,20 @@ function buildTurkishCityLocative(cityName) {
     const hardConsonant = 'fstkçşhp'.includes(lastChar);
     const consonant = hardConsonant ? 't' : 'd';
     const vowel = 'aıou'.includes(lastVowel) ? 'a' : 'e';
-    return `${cityName}'${consonant}${vowel}`;
+    return `${lower}${consonant}${vowel}`;
 }
 
 function renderPromiseMessage(template, rawCity) {
     const city = normalizeCityName(rawCity);
-    if (!city) {
-        return String(template || '').trim();
-    }
-    const locative = buildTurkishCityLocative(city);
-    return String(template || '')
-        .replace(/\{sehirde\}/gi, locative)
-        .replace(/\{sehir\}/gi, city)
-        .trim();
+    const rawText = String(template || '');
+    const replaced = city
+        ? rawText
+            .replace(/\{sehirde\}/gi, buildTurkishCityLocative(city))
+            .replace(/\{sehir\}/gi, city)
+        : rawText
+            .replace(/\{sehirde\}/gi, 'yakınlarda')
+            .replace(/\{sehir\}/gi, 'buralarda');
+    return sanitizePromiseText(replaced, false);
 }
 
 function normalizeTemplatesPayload(raw) {
@@ -214,9 +224,9 @@ function normalizeTemplatesPayload(raw) {
         const defaults = DEFAULT_TEMPLATES[waveKey];
         const incoming = src[waveKey] && typeof src[waveKey] === 'object' ? src[waveKey] : {};
         const cleanList = (arr, fallback) => {
-            if (!Array.isArray(arr)) return [...fallback];
-            const filtered = arr.map((s) => String(s || '').trim()).filter(Boolean);
-            return filtered.length > 0 ? filtered : [...fallback];
+            if (!Array.isArray(arr)) return fallback.map((s) => sanitizePromiseText(s, true));
+            const filtered = arr.map((s) => sanitizePromiseText(s, true)).filter(Boolean);
+            return filtered.length > 0 ? filtered : fallback.map((s) => sanitizePromiseText(s, true));
         };
         out[waveKey] = {
             city: cleanList(incoming.city, defaults.city),

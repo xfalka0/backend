@@ -22,8 +22,8 @@ const getRestMessageCost = (type) => {
     if (type === 'location') return 400;
     return 10;
 };
-const { recordLockedPhotoInsufficientHit, recordLockedPhotoUnlock } = require('./services/lockedPhotoPromoService');
-const { onUserBalanceDepleted } = require('./services/firstBuyerPromiseService');
+const { recordLockedPhotoInsufficientHit, recordLockedPhotoUnlock } = require('../services/lockedPhotoPromoService');
+const { onUserBalanceDepleted } = require('../services/firstBuyerPromiseService');
 
 // GET MESSAGES FOR A CHAT
 router.get('/:chatId', async (req, res) => {

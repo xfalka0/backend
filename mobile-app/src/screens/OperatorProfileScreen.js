@@ -267,9 +267,9 @@ export default function OperatorProfileScreen({ route, navigation }) {
                 style={[styles.imageContainer, animatedImageStyle]}
             >
                 <Image
-                    source={{ uri: resolveImageUrl(operator.avatar_url || operator.avatar, 'large') }}
-                    onError={(e) => console.log(`[DEBUG MainImage Error] URI: ${resolveImageUrl(operator.avatar_url || operator.avatar, 'large')}, Error:`, e.nativeEvent.error)}
-                    onLoad={() => console.log(`[DEBUG MainImage Success] URI: ${resolveImageUrl(operator.avatar_url || operator.avatar, 'large')} loaded successfully`)}
+                    source={{ uri: resolveImageUrl(operator.avatar_url || operator.avatar || operator.photos?.[0], 'large') }}
+                    onError={(e) => console.log(`[DEBUG MainImage Error] URI: ${resolveImageUrl(operator.avatar_url || operator.avatar || operator.photos?.[0], 'large')}, Error:`, e.nativeEvent.error)}
+                    onLoad={() => console.log(`[DEBUG MainImage Success] URI: ${resolveImageUrl(operator.avatar_url || operator.avatar || operator.photos?.[0], 'large')} loaded successfully`)}
                     style={styles.mainImage}
                 />
                 <LinearGradient

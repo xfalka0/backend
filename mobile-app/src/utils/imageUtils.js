@@ -21,7 +21,12 @@ const optimizeCloudinaryUrl = (url, type) => {
     if (!url || typeof url !== 'string' || !url.includes('res.cloudinary.com') || !url.includes('/image/upload/')) {
         return url;
     }
-    
+
+    const afterUpload = url.split('/image/upload/')[1] || '';
+    if (/(^|,|\/)(c_fill|c_limit|w_\d+|f_auto|q_auto)/.test(afterUpload.split('/')[0] || '')) {
+        return url;
+    }
+
     // Define optimized transformations for different contexts
     let transformation = 'q_auto,f_auto';
     if (type === 'avatar') {
@@ -31,7 +36,7 @@ const optimizeCloudinaryUrl = (url, type) => {
     } else if (type === 'large') {
         transformation = 'c_limit,w_1000,q_auto,f_auto';
     }
-    
+
     return url.replace('/image/upload/', `/image/upload/${transformation}/`);
 };
 
@@ -65,9 +70,13 @@ export const resolveImageUrl = (url, type = 'medium') => {
     }
 
     // 2. Check if it's already an absolute URL (http/https)
-    // Cloudinary etc. will pass through here
+    // Upgrade http:// to https:// for Cloudinary / Render hosts to prevent Android cleartext failures
     if (trimmedUrl.startsWith('http://') || trimmedUrl.startsWith('https://')) {
-        const resolvedUrl = safeEncodeUrl(trimmedUrl);
+        let safeUrl = trimmedUrl;
+        if (safeUrl.startsWith('http://') && (safeUrl.includes('res.cloudinary.com') || safeUrl.includes('onrender.com'))) {
+            safeUrl = safeUrl.replace(/^http:\/\//i, 'https://');
+        }
+        const resolvedUrl = safeEncodeUrl(safeUrl);
         return optimizeCloudinaryUrl(resolvedUrl, type);
     }
 

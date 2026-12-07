@@ -63,13 +63,13 @@ router.get('/:id', async (req, res) => {
     try {
         const { id } = req.params;
         const result = await db.query(
-            `SELECT o.*, u.city, u.display_name, u.name, u.gender, u.age, u.vip_level, u.job, u.relationship, u.zodiac, u.interests
+            `SELECT o.*, u.avatar_url, u.city, u.display_name, u.name, u.gender, u.age, u.vip_level, u.job, u.relationship, u.zodiac, u.interests
              FROM operators o
              JOIN users u ON u.id::text = o.user_id::text
              WHERE o.user_id::text = $1`, [id]
         );
         if (result.rows.length === 0) return res.json({ photos: [] });
-        const op = result.rows[0];
+        const op = sanitizeUser(result.rows[0], req);
         res.json({
             ...op,
             is_online: isProfileOnline({ ...op, id: op.user_id, role: 'operator', is_operator: true }),

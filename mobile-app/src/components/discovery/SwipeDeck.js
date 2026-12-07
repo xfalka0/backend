@@ -154,7 +154,7 @@ export default function SwipeDeck({ data = [], onSwipeLeft, onSwipeRight, onCard
 
         const cardContent = (
             <Animated.View style={[styles.card, animatedCardStyle]}>
-                <FallbackImage url={resolveImageUrl(item.avatar_url || item.avatar)} name={item.name} style={styles.image} theme={theme} />
+                <FallbackImage url={resolveImageUrl(item.avatar_url || item.avatar || item.photos?.[0])} name={item.name} style={styles.image} theme={theme} />
                 <LinearGradient
                     colors={['transparent', 'rgba(0,0,0,0.8)']}
                     style={styles.gradient}

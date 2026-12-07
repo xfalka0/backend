@@ -5,6 +5,7 @@ const { authenticateToken, authorizeRole } = require('../middleware/auth');
 const { withTransaction } = require('../utils/dbUtils');
 const { creditCoinPurchaseAtomic } = require('../utils/revenuecatUtils');
 const { recordLockedPhotoPurchaseConversion } = require('../services/lockedPhotoPromoService');
+const { onCoinPurchaseCompleted } = require('../services/firstBuyerPromiseService');
 const { emitPaymentWithAttribution } = require('../utils/paymentAttribution');
 
 // GET COIN PACKAGES (Admin)
@@ -180,6 +181,7 @@ router.post('/purchase', authenticateToken, async (req, res) => {
             io.emit('admin_payment_update', { type: 'coins', user_id: userId });
         }
         recordLockedPhotoPurchaseConversion({ userId, paymentId: transactionId, amount: price || coinsToAdd }).catch(() => {});
+        onCoinPurchaseCompleted({ userId, paymentId: transactionId, amount: price || coinsToAdd }).catch(() => {});
 
         res.json({ success: true, balance: newBalance, hearts: newBalance, vip_level: newVipLevel, coins_added: coinsToAdd });
     } catch (err) {

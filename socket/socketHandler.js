@@ -7,6 +7,7 @@ const { logFreeMessagesExhausted } = require('../utils/helpers');
 const { ensureMessageAttributionColumns } = require('../utils/paymentAttribution');
 const { onChatMessagePersisted } = require('../services/chatEngagementHooks');
 const { recordCallIntimacy } = require('../services/chatIntimacyService');
+const { onUserBalanceDepleted } = require('../services/firstBuyerPromiseService');
 
 const MANAGEMENT_ROLES = ['admin', 'super_admin', 'moderator', 'staff', 'operator'];
 const isManagementRole = (role) => MANAGEMENT_ROLES.includes((role || '').toString().trim().toLowerCase());
@@ -222,6 +223,10 @@ async function refundFirstMinute(io, callerId, receiverId, chatId, callId, callT
                 if (refundCheck.rows.length > 0) {
                     console.log(`[CALL REFUND] Already refunded for callId ${callId}. Bypassing duplicate refund.`);
                     await client.query('COMMIT');
+
+                if (isSenderUser && !isFreeSender && userBalance < 10) {
+                    onUserBalanceDepleted({ io, userId: senderId })?.catch(() => {});
+                }
                     return;
                 }
             }
@@ -718,6 +723,7 @@ function initializeSockets(io) {
                         if (currentBalance <= 0 && chatReceiverId) {
                             scheduleAiNumaraHook({ io, userId: senderId, chatId, operatorId: chatReceiverId })?.catch(() => {});
                         }
+                        onUserBalanceDepleted({ io, userId: senderId })?.catch(() => {});
                         io.to(socket.id).emit('message_error', {
                             code: 'INSUFFICIENT_FUNDS',
                             message: `Yetersiz bakiye. Bu işlem için ${cost} coin gerekli.`,
@@ -856,6 +862,10 @@ function initializeSockets(io) {
                 }
 
                 await client.query('COMMIT');
+
+                if (isSenderUser && !isFreeSender && userBalance < 10) {
+                    onUserBalanceDepleted({ io, userId: senderId })?.catch(() => {});
+                }
 
                 onChatMessagePersisted({
                     chatId,

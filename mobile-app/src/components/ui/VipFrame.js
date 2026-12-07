@@ -101,6 +101,11 @@ const VipFrame = memo(({ level = 0, avatar, size = 80, isStatic = false }) => {
     const { shouldAnimate } = useScreenActive();
     const config = VIP_FRAME_CONFIGS[level];
     const pulseValue = useSharedValue(1);
+    const [imgFailed, setImgFailed] = useState(false);
+
+    useEffect(() => {
+        setImgFailed(false);
+    }, [avatar]);
 
     useEffect(() => {
         if (config?.hasPulse && !isStatic && shouldAnimate) {
@@ -164,12 +169,15 @@ const VipFrame = memo(({ level = 0, avatar, size = 80, isStatic = false }) => {
 
         return (
             <View style={{ width: innerSizeValue, height: innerSizeValue }}>
-                {!source && fallback}
-                {source && (
+                {(!source || imgFailed) && fallback}
+                {source && !imgFailed && (
                     <Image
                         key={source.uri || (typeof avatar === 'string' ? avatar : JSON.stringify(avatar))}
                         source={source}
-                        onError={(e) => console.log(`[DEBUG VipFrame Error] URI: ${source.uri || 'no-uri'}, Error:`, e.nativeEvent.error)}
+                        onError={(e) => {
+                            console.log(`[DEBUG VipFrame Error] URI: ${source.uri || 'no-uri'}, Error:`, e.nativeEvent.error);
+                            setImgFailed(true);
+                        }}
                         onLoad={() => console.log(`[DEBUG VipFrame Success] URI: ${source.uri || 'no-uri'} loaded successfully`)}
                         style={{
                             position: 'absolute',

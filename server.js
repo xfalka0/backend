@@ -40,7 +40,7 @@ const bcrypt = require('bcrypt');
 const { authenticateToken, authorizeRole, SECRET_KEY } = require('./middleware/auth');
 const { getVipLevel, getVipProgress } = require('./utils/vipUtils');
 const { withTransaction } = require('./utils/dbUtils');
-const { isSyntheticTransactionId, ensurePaymentSchema, verifyRevenueCatPurchase, creditCoinPurchaseAtomic, autoClaimPendingWebhookPurchase } = require('./utils/revenuecatUtils');
+const { isSyntheticTransactionId, isCanonicalStoreTxId, ensurePaymentSchema, verifyRevenueCatPurchase, creditCoinPurchaseAtomic, autoClaimPendingWebhookPurchase } = require('./utils/revenuecatUtils');
 const { saveOptionalRegistrationMeta, touchUserSession } = require('./utils/registrationMeta');
 const { recordOperatorCommission } = require('./utils/commissionUtils');
 const { isPanelActive, getOnlineSocketUserIds, isProfileOnline, registerSocketConnection } = require('./utils/presenceManager');
@@ -78,9 +78,11 @@ const { handlePartyRoomSockets, startStaleSeatSweeper } = require('./socket/part
 const { startUserAutoEngagement, stopUserAutoEngagement, onUserCompletedOnboarding, runOfflineHookNotifications } = require('./utils/autoMessageSystem');
 const { processAiAutoReply, startAiHookSweeper } = require('./services/aiChatService');
 const { scheduleEveningActiveLockedPhoto, startLockedPhotoPromoSweeper } = require('./services/lockedPhotoPromoService');
+const { startFirstBuyerPromiseSweeper, onCoinPurchaseCompleted, onUserBalanceDepleted } = require('./services/firstBuyerPromiseService');
 const { startPendingChatReminderSweeper } = require('./services/pendingChatReminderService');
 const { startRetentionNotificationSweeper } = require('./services/retentionNotificationService');
 const adminLockedPhotosRoutes = require('./routes/adminLockedPhotos');
+const adminFirstBuyerPromiseRoutes = require('./routes/adminFirstBuyerPromise');
 const dailyStreakRoutes = require('./routes/dailyStreakRoutes');
 const destinyMatchRoutes = require('./routes/destinyMatchRoutes');
 const profileCompletionRoutes = require('./routes/profileCompletionRoutes');
@@ -1699,14 +1701,20 @@ app.get('/api/operators', async (req, res) => {
 app.get('/api/operators/:id', async (req, res) => {
     try {
         const { id } = req.params;
-        const result = await db.query('SELECT * FROM operators WHERE user_id = $1', [id]);
+        const result = await db.query(
+            `SELECT o.*, u.avatar_url, u.city, u.display_name, u.name, u.gender, u.age, u.vip_level, u.job, u.relationship, u.zodiac, u.interests
+             FROM operators o
+             JOIN users u ON u.id::text = o.user_id::text
+             WHERE o.user_id::text = $1`,
+            [id]
+        );
 
         if (result.rows.length === 0) {
             // Not an operator, but return empty photos to avoid 404 in ProfileScreen
             return res.json({ photos: [] });
         }
 
-        const op = result.rows[0];
+        const op = sanitizeUser(result.rows[0], req);
         res.json({
             ...op,
             is_online: isProfileOnline({ ...op, id: op.user_id, role: 'operator', is_operator: true }),
@@ -2029,6 +2037,7 @@ app.use('/api/store', storeRoutes);
 app.use('/api/vip', vipRoutes);
 app.use('/api/admin/crm', adminCrmRoutes);
 app.use('/api/admin/locked-photos', adminLockedPhotosRoutes);
+app.use('/api/admin/first-buyer-promise', adminFirstBuyerPromiseRoutes);
 app.use('/api/daily-streak', dailyStreakRoutes);
 app.use('/api/destiny-match', destinyMatchRoutes);
 app.use('/api/profile-completion', profileCompletionRoutes);
@@ -3867,19 +3876,28 @@ app.post('/api/purchase', authenticateToken, async (req, res) => {
         await ensurePaymentSchema();
         // 1. Validate Package and Get Price/Coins from DB
         const cleanProductId = String(productId).split(':')[0].trim();
-        const pkgRes = await db.query(
+        const cleanProductLower = cleanProductId.toLowerCase();
+        const localCoinsMatch = /^local_(\d+)$/i.exec(cleanProductId);
+        let pkgRes = await db.query(
             `SELECT * FROM coin_packages 
              WHERE id = $1 
-                OR revenuecat_id = $2 
-                OR revenuecat_id = $3 
-                OR revenuecat_id = $4`,
+                OR LOWER(revenuecat_id) = $2 
+                OR LOWER(revenuecat_id) = $3 
+                OR LOWER(revenuecat_id) = $4
+             LIMIT 1`,
             [
                 isNaN(cleanProductId) ? -1 : parseInt(cleanProductId, 10),
-                cleanProductId,
-                cleanProductId + '_v1',
-                cleanProductId.replace('_v1', '')
+                cleanProductLower,
+                cleanProductLower + '_v1',
+                cleanProductLower.replace(/_v1$/, '')
             ]
         );
+        if (pkgRes.rows.length === 0 && localCoinsMatch) {
+            pkgRes = await db.query(
+                `SELECT * FROM coin_packages WHERE coins = $1 ORDER BY is_active DESC, id ASC LIMIT 1`,
+                [parseInt(localCoinsMatch[1], 10)]
+            );
+        }
 
         if (pkgRes.rows.length === 0) {
             return res.status(404).json({ error: 'Paket bulunamadı.' });
@@ -3891,8 +3909,32 @@ app.post('/api/purchase', authenticateToken, async (req, res) => {
         const packageId = pkgRes.rows[0].id;
         const rcLookupProductId = pkgRes.rows[0].revenuecat_id || cleanProductId;
 
-        // Helper: find whether webhook/auto-claim already credited this purchase in the last 120s
+        // Helper: find whether webhook/auto-claim already credited this exact purchase in the last 120s
         const findRecentCreditedPayment = async () => {
+            if (cleanTxId && !syntheticTx) {
+                const txScopedSql = isCanonicalStoreTxId(cleanTxId)
+                    ? `AND (p.transaction_id = $3::varchar OR p.external_tx_id = $3::varchar)`
+                    : `AND (
+                           p.transaction_id = $3::varchar
+                           OR p.external_tx_id = $3::varchar
+                           OR (p.external_tx_id IS NULL AND NOT (p.transaction_id ~* '^GPA\\.' OR p.transaction_id ~ '^[0-9]{10,}$'))
+                       )`;
+                const recentRes = await db.query(
+                    `SELECT p.id, p.transaction_id, u.balance, u.vip_level
+                     FROM payments p
+                     JOIN users u ON u.id::text = p.user_id::text
+                     WHERE p.user_id::text = $1::text
+                       AND p.coin_amount = $2::integer
+                       AND p.status = 'completed'
+                       AND p.payment_method IN ('revenuecat', 'revenuecat_autoclaim', 'revenuecat_verified', 'google_play+revenuecat', 'revenuecat+client')
+                       AND p.created_at > NOW() - INTERVAL '120 seconds'
+                       ${txScopedSql}
+                     ORDER BY p.id DESC
+                     LIMIT 1`,
+                    [String(userId), coinsToAdd, cleanTxId]
+                );
+                return recentRes.rows[0] || null;
+            }
             const recentRes = await db.query(
                 `SELECT p.id, p.transaction_id, u.balance, u.vip_level
                  FROM payments p
@@ -3901,6 +3943,7 @@ app.post('/api/purchase', authenticateToken, async (req, res) => {
                    AND p.coin_amount = $2::integer
                    AND p.status = 'completed'
                    AND p.payment_method IN ('revenuecat', 'revenuecat_autoclaim', 'revenuecat_verified', 'google_play+revenuecat', 'revenuecat+client')
+                   AND p.external_tx_id IS NULL
                    AND p.created_at > NOW() - INTERVAL '120 seconds'
                  ORDER BY p.id DESC
                  LIMIT 1`,
@@ -3917,7 +3960,7 @@ app.post('/api/purchase', authenticateToken, async (req, res) => {
             if (rcResult.matchedExact) {
                 chosenTx = rcResult.entries[0];
             } else {
-                // Synthetic/null txId (e.g. legacy client fallback): pick first RC tx not already in payments
+                // Synthetic/unmatched txId: pick first unrecorded RC tx, never silently re-latch onto an already-credited prior purchase
                 const candidateIds = rcResult.entries
                     .flatMap((e) => [e.store_transaction_id, e.id])
                     .filter(Boolean);
@@ -3933,7 +3976,7 @@ app.post('/api/purchase', authenticateToken, async (req, res) => {
                 );
                 chosenTx = rcResult.entries.find(
                     (e) => ![e.store_transaction_id, e.id].some((id) => id && recordedSet.has(id))
-                ) || rcResult.entries[0];
+                ) || null;
             }
         } else if (rcResult.verified === false) {
             // RevenueCat API responded cleanly and did not confirm a new transaction: check if webhook already credited
@@ -3958,9 +4001,10 @@ app.post('/api/purchase', authenticateToken, async (req, res) => {
             });
         }
 
-        // 3. Guard against unverified synthetic client IDs (test_*, manual_*, rc_*, null) when webhooks are enabled
+        // 3. Guard against unverified/unmatched calls when webhooks are enabled (let client poll while webhook credits)
         const webhooksActive = Boolean((process.env.REVENUECAT_WEBHOOK_SECRET || '').trim());
-        if (rcResult.fallback && syntheticTx && webhooksActive) {
+        const unmatchedInRevenueCat = rcResult.verified === true && !rcResult.matchedExact && !chosenTx;
+        if (webhooksActive && ((rcResult.fallback && syntheticTx) || unmatchedInRevenueCat)) {
             for (let attempt = 0; attempt < 2; attempt++) {
                 const recent = await findRecentCreditedPayment();
                 if (recent) {
@@ -4038,6 +4082,7 @@ app.post('/api/purchase', authenticateToken, async (req, res) => {
         }
 
         console.log(`[PURCHASE SUCCESS] User ${txResult.resolvedUserId}: Added ${coinsToAdd} coins. New Balance: ${txResult.balance}. Total Spent: ${txResult.totalSpent}. VIP: ${txResult.vipLevel}`);
+        onCoinPurchaseCompleted({ userId: txResult.resolvedUserId, paymentId: txResult.transactionId, amount: price }).catch(() => {});
 
         // Emit real-time update scoped strictly to purchasing user
         const io = req.app.get('io');
@@ -6737,6 +6782,7 @@ app.post('/api/messages/send-hi', authenticateToken, async (req, res) => {
         if (currentBalance < HI_COST) {
             await db.query('ROLLBACK');
             logFreeMessagesExhausted(req.app.get('io'), finalSenderId, { channel: 'send_hi', balance: currentBalance, required: HI_COST }).catch(() => {});
+            onUserBalanceDepleted({ io: req.app.get('io'), userId: finalSenderId }).catch(() => {});
             return res.status(400).json({ error: 'Yetersiz bakiye. Hi mesajı göndermek için 10 Coin gereklidir.', insufficientFunds: true });
         }
 
@@ -6770,6 +6816,9 @@ app.post('/api/messages/send-hi', authenticateToken, async (req, res) => {
         await db.query('UPDATE chats SET last_message_at = NOW(), last_message = $2 WHERE id = $1', [chatId, finalContent]);
 
         await db.query('COMMIT');
+        if ((currentBalance - HI_COST) < 10) {
+            onUserBalanceDepleted({ io: req.app.get('io'), userId: finalSenderId }).catch(() => {});
+        }
 
         // Trigger push notification (non-blocking)
         try {
@@ -7008,6 +7057,7 @@ if (require.main === module) {
         startStaleSeatSweeper(io);
         startAiHookSweeper(io);
         startLockedPhotoPromoSweeper(io);
+        startFirstBuyerPromiseSweeper(io);
         startPendingChatReminderSweeper();
         startRetentionNotificationSweeper();
         startDailySummaryScheduler(db);

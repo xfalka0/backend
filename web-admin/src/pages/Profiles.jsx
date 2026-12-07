@@ -572,7 +572,24 @@ export default function ProfilesPage() {
                         <div key={profile.id} className="group relative">
                             <div className="premium-card !p-0 overflow-hidden group-hover:border-blue-500/30 transition-all border-b-4 border-b-blue-500/10 animate-fade-up">
                                 <div className="relative aspect-[3/4] overflow-hidden">
-                                    <img src={profile.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(profile.name)}&background=random&color=fff`} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" alt="" />
+                                    <img
+                                        src={profile.avatar_url || profile.photos?.[0] || `https://ui-avatars.com/api/?name=${encodeURIComponent(profile.name)}&background=random&color=fff`}
+                                        onError={(e) => {
+                                            const img = e.currentTarget;
+                                            const photoFallback = profile.photos?.[0];
+                                            if (!img.dataset.triedPhoto && photoFallback && img.src !== photoFallback) {
+                                                img.dataset.triedPhoto = '1';
+                                                img.src = photoFallback;
+                                                return;
+                                            }
+                                            if (!img.dataset.triedFallback) {
+                                                img.dataset.triedFallback = '1';
+                                                img.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(profile.name || 'O')}&background=random&color=fff`;
+                                            }
+                                        }}
+                                        className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
+                                        alt=""
+                                    />
                                     <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-transparent opacity-80" />
 
                                     <div className="absolute top-4 left-4">

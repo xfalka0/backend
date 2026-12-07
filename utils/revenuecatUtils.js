@@ -45,6 +45,17 @@ function isSyntheticTransactionId(txId) {
 }
 
 /**
+ * Returns true if the transaction ID is a canonical store order ID (Google Play GPA.* or Apple App Store numeric ID).
+ * Two distinct canonical store IDs must never be paired onto the same payment row.
+ */
+function isCanonicalStoreTxId(txId) {
+    if (!txId || typeof txId !== 'string') return false;
+    const trimmed = txId.trim();
+    if (!trimmed) return false;
+    return /^GPA\./i.test(trimmed) || /^\d{10,}$/.test(trimmed);
+}
+
+/**
  * Generates normalized candidate product keys for Google Play / RevenueCat matching.
  */
 function normalizeProductKeys(productId) {
@@ -234,7 +245,12 @@ async function creditCoinPurchaseAtomic(client, {
     }
 
     // 2. 1-to-1 pairing between client sync and webhook when SDK tx ID differs from Google Play GPA.* order ID
+    // NEVER pair two distinct canonical store order IDs (e.g. two rapid GPA.* purchases of the same package within 180s).
+    const incomingCanonical = isCanonicalStoreTxId(primaryTxId) || isCanonicalStoreTxId(externalTxId);
     if (Array.isArray(allowPairSourceMethods) && allowPairSourceMethods.length > 0 && coinsToAdd > 0) {
+        const canonicalGuardSql = incomingCanonical
+            ? `AND NOT (transaction_id ~* '^GPA\\.' OR transaction_id ~ '^[0-9]{10,}$')`
+            : '';
         const pairRes = await client.query(
             `SELECT id, transaction_id, payment_method
              FROM payments
@@ -244,6 +260,7 @@ async function creditCoinPurchaseAtomic(client, {
                AND payment_method = ANY($3::text[])
                AND external_tx_id IS NULL
                AND created_at > NOW() - ($4::integer * INTERVAL '1 second')
+               ${canonicalGuardSql}
              ORDER BY id DESC
              LIMIT 1
              FOR UPDATE`,
@@ -476,6 +493,10 @@ async function autoClaimPendingWebhookPurchase(db, userId, io = null) {
 
     if (claimOutcome && !claimOutcome.result.alreadyProcessed && !claimOutcome.result.userNotFound) {
         console.log(`[AUTO-CLAIM SUCCESS] Credited ${claimOutcome.coinsToAdd} coins to user ${userId} from tx ${claimOutcome.txId}`);
+        try {
+            const { onCoinPurchaseCompleted } = require('../services/firstBuyerPromiseService');
+            onCoinPurchaseCompleted({ userId, paymentId: claimOutcome.txId, amount: claimOutcome.claimPrice || claimOutcome.coinsToAdd }).catch(() => {});
+        } catch (_) {}
         if (io) {
             try {
                 io.emit('new_payment', {
@@ -497,6 +518,7 @@ async function autoClaimPendingWebhookPurchase(db, userId, io = null) {
 
 module.exports = {
     isSyntheticTransactionId,
+    isCanonicalStoreTxId,
     normalizeProductKeys,
     ensurePaymentSchema,
     insertPaymentIfAbsent,

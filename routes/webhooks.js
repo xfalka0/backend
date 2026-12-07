@@ -12,6 +12,7 @@ const { withTransaction } = require('../utils/dbUtils');
 const { creditCoinPurchaseAtomic, ensurePaymentSchema, insertPaymentIfAbsent } = require('../utils/revenuecatUtils');
 const { emitPaymentWithAttribution } = require('../utils/paymentAttribution');
 const { recordLockedPhotoPurchaseConversion } = require('../services/lockedPhotoPromoService');
+const { onCoinPurchaseCompleted } = require('../services/firstBuyerPromiseService');
 
 // Server-side product catalogs (fixed truth source)
 const COIN_PRODUCT_MAPPING = {
@@ -352,6 +353,7 @@ async function handleSuccessfulPayment(userId, event, io) {
 
             console.log(`[WEBHOOK SUCCESS] Added ${coinAmount} coins to user ${txResult.resolvedUserId} for tx ${transactionId}`);
             recordLockedPhotoPurchaseConversion({ userId: txResult.resolvedUserId, paymentId: transactionId, amount: price || coinAmount }).catch(() => {});
+            onCoinPurchaseCompleted({ userId: txResult.resolvedUserId, paymentId: transactionId, amount: price || coinAmount }).catch(() => {});
 
             if (io) {
                 io.to(`user_${txResult.resolvedUserId}`).emit('balance_update', {

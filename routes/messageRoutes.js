@@ -22,7 +22,8 @@ const getRestMessageCost = (type) => {
     if (type === 'location') return 400;
     return 10;
 };
-const { recordLockedPhotoInsufficientHit, recordLockedPhotoUnlock } = require('../services/lockedPhotoPromoService');
+const { recordLockedPhotoInsufficientHit, recordLockedPhotoUnlock } = require('./services/lockedPhotoPromoService');
+const { onUserBalanceDepleted } = require('./services/firstBuyerPromiseService');
 
 // GET MESSAGES FOR A CHAT
 router.get('/:chatId', async (req, res) => {
@@ -84,6 +85,7 @@ router.post('/', authenticateToken, async (req, res) => {
             if (newBalance < cost) {
                 await client.query('ROLLBACK');
                 logFreeMessagesExhausted(req.app.get('io'), finalSenderId, { channel: 'messages_rest', balance: newBalance, required: cost, messageType: type || 'text' }).catch(() => {});
+                onUserBalanceDepleted({ io: req.app.get('io'), userId: finalSenderId }).catch(() => {});
                 return res.status(400).json({ error: `Yetersiz bakiye. Bu işlem için ${cost} coin gerekli.`, insufficientFunds: true, required: cost });
             }
 
@@ -118,6 +120,9 @@ router.post('/', authenticateToken, async (req, res) => {
         if (io && cost > 0) {
             io.emit('admin_balance_update', { userId: finalSenderId, newBalance });
             io.to(finalSenderId.toString()).emit('balance_update', { userId: finalSenderId, newBalance });
+        }
+        if (!isManagement && cost > 0 && newBalance < 10) {
+            onUserBalanceDepleted({ io, userId: finalSenderId }).catch(() => {});
         }
         onChatMessagePersisted({
             chatId,
@@ -190,6 +195,7 @@ router.post('/send-hi', authenticateToken, async (req, res) => {
             const updRes = await client.query('UPDATE users SET balance = balance - $1 WHERE id = $2 AND balance >= $1 RETURNING balance', [cost, finalSenderId]);
             if (updRes.rows.length === 0) {
                 await client.query('ROLLBACK');
+                onUserBalanceDepleted({ io: req.app.get('io'), userId: finalSenderId }).catch(() => {});
                 return res.status(400).json({ error: 'Yetersiz bakiye.', insufficientFunds: true });
             }
             newBalance = parseFloat(updRes.rows[0].balance);
@@ -214,6 +220,9 @@ router.post('/send-hi', authenticateToken, async (req, res) => {
         if (io && cost > 0) {
             io.emit('admin_balance_update', { userId: finalSenderId, newBalance });
             io.to(finalSenderId.toString()).emit('balance_update', { userId: finalSenderId, newBalance });
+        }
+        if (cost > 0 && newBalance < 10) {
+            onUserBalanceDepleted({ io, userId: finalSenderId }).catch(() => {});
         }
         onChatMessagePersisted({
             chatId,
@@ -296,6 +305,7 @@ router.post('/:messageId/unlock', authenticateToken, async (req, res) => {
                 const unlockOpId = msg.sender_id?.toString() !== userId.toString() ? msg.sender_id : null;
                 scheduleAiNumaraHook({ io: req.app.get('io'), userId, chatId: msg.chat_id, operatorId: unlockOpId }).catch(() => {});
             }
+            onUserBalanceDepleted({ io: req.app.get('io'), userId }).catch(() => {});
             return res.status(400).json({ error: 'Yetersiz bakiye.', insufficientFunds: true });
         }
 
@@ -315,6 +325,10 @@ router.post('/:messageId/unlock', authenticateToken, async (req, res) => {
         await client.query('COMMIT');
         recordLockedPhotoUnlock(messageId).catch(() => {});
         addIntimacyXp({ chatId: msg.chat_id, xpToAdd: 20, source: 'unlock', io: req.app.get('io') }).catch(() => {});
+        const unlockAfterBal = Math.max(0, (parseFloat(userRes.rows[0]?.balance || 0) || 0) - unlockCost);
+        if (unlockAfterBal < 10) {
+            onUserBalanceDepleted({ io: req.app.get('io'), userId }).catch(() => {});
+        }
 
         const updatedMsg = updated.rows[0];
 

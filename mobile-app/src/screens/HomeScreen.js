@@ -101,9 +101,9 @@ const OperatorItem = React.memo(({ item, theme, onOpenProfile, onOpenChat, onHiP
                 <View style={{ flexDirection: 'row', flex: 1, alignItems: 'center' }}>
                     <View style={styles.avatarContainer}>
                         {profileGender === 'coin_bayisi' ? (
-                            <VipFrame level="dealer" avatar={item.avatar_url} size={54} isStatic={true} />
+                            <VipFrame level="dealer" avatar={item.avatar_url || item.photos?.[0]} size={54} isStatic={true} />
                         ) : (
-                            <VipFrame level={item.vip_level || 0} avatar={item.avatar_url} size={65} isStatic={true} />
+                            <VipFrame level={item.vip_level || 0} avatar={item.avatar_url || item.photos?.[0]} size={65} isStatic={true} />
                         )}
                         {item.is_online && <View style={styles.onlineBadge} />}
                     </View>

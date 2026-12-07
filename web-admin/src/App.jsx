@@ -26,7 +26,7 @@ import NotificationsPage from './pages/Notifications';
 import CampaignsPage from './pages/Campaigns';
 import RetentionPage from './pages/Retention';
 import FakeSchedulerPage from './pages/FakeScheduler';
-import LockedPhotosPage from './pages/LockedPhotos';
+import AutomationsPage from './pages/Automations';
 import AdminManagement from './pages/AdminManagement';
 import MaintenancePage from './pages/Maintenance';
 import AgencyPayoutsPage from './pages/AgencyPayouts';
@@ -186,7 +186,8 @@ function App() {
                                 <Route path="/gifts" element={<GiftsPage />} />
                                 <Route path="/vip" element={<VipPage />} />
                                 <Route path="/retention" element={<RetentionPage />} />
-                                <Route path="/locked-photos" element={<LockedPhotosPage />} />
+                                <Route path="/automations" element={<AutomationsPage />} />
+                                <Route path="/locked-photos" element={<AutomationsPage initialTab="locked-photos" />} />
                             </Route>
 
                             {/* Fallback */}

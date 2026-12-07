@@ -24,9 +24,28 @@ const sanitizeUser = (user, req) => {
 
         const trimmedUrl = url.trim();
 
-        // 1. If it's already an absolute URL (http/https), just return it
+        // Rewrite leaked local/emulator URLs to current host
+        if (
+            (trimmedUrl.startsWith('http://') || trimmedUrl.startsWith('https://')) &&
+            (trimmedUrl.includes('localhost') || trimmedUrl.includes('127.0.0.1') || trimmedUrl.includes('10.0.2.2'))
+        ) {
+            const parts = trimmedUrl.split('/');
+            if (parts.length > 3) {
+                const relativePart = '/' + parts.slice(3).join('/');
+                return `${protocol}://${host}${relativePart}`;
+            }
+        }
+
+        // 1. If it's already an absolute URL (http/https), upgrade Cloudinary / Render http:// to https://
         if (trimmedUrl.startsWith('http://') || trimmedUrl.startsWith('https://')) {
+            if (trimmedUrl.startsWith('http://') && (trimmedUrl.includes('res.cloudinary.com') || trimmedUrl.includes('onrender.com') || protocol === 'https')) {
+                return trimmedUrl.replace(/^http:\/\//i, 'https://');
+            }
             return trimmedUrl;
+        }
+
+        if (trimmedUrl.startsWith('//')) {
+            return `https:${trimmedUrl}`;
         }
 
         // 2. Fix invalid prefixes injected sometimes
@@ -39,15 +58,34 @@ const sanitizeUser = (user, req) => {
         return `${protocol}://${host}${cleanRelativePath}`;
     };
 
-    // Rewrite common image fields
-    if (newUser.avatar_url) newUser.avatar_url = rewrite(newUser.avatar_url);
+    // Parse and rewrite Photos array if exists (for operators)
+    if (newUser.photos) {
+        let parsedPhotos = [];
+        if (Array.isArray(newUser.photos)) {
+            parsedPhotos = newUser.photos;
+        } else if (typeof newUser.photos === 'string') {
+            try {
+                parsedPhotos = JSON.parse(newUser.photos);
+            } catch (_) {
+                parsedPhotos = newUser.photos.replace(/[{}]/g, '').split(',').map(s => s.trim().replace(/"/g, '')).filter(Boolean);
+            }
+        }
+        newUser.photos = parsedPhotos.filter(Boolean).map(p => rewrite(p));
+    }
+
+    // Rewrite common image fields and fall back avatar_url to first album photo when empty
+    if (newUser.avatar_url && typeof newUser.avatar_url === 'string' && newUser.avatar_url.trim()) {
+        newUser.avatar_url = rewrite(newUser.avatar_url);
+    } else if (Array.isArray(newUser.photos) && newUser.photos.length > 0) {
+        newUser.avatar_url = newUser.photos[0];
+    }
     if (newUser.avatar) newUser.avatar = rewrite(newUser.avatar);
     if (newUser.image_url) newUser.image_url = rewrite(newUser.image_url);
     if (newUser.image) newUser.image = rewrite(newUser.image);
 
     // Casing compatibility mapping for Phase 1
     newUser.displayName = user.display_name !== undefined ? user.display_name : user.displayName;
-    newUser.avatarUrl = user.avatar_url !== undefined ? user.avatar_url : user.avatarUrl;
+    newUser.avatarUrl = newUser.avatar_url !== undefined ? newUser.avatar_url : (user.avatarUrl ? rewrite(user.avatarUrl) : undefined);
     newUser.coinBalance = user.coin_balance !== undefined ? user.coin_balance : (user.balance !== undefined ? user.balance : user.coinBalance);
     newUser.diamondBalance = user.diamond_balance !== undefined ? user.diamond_balance : user.diamondBalance;
     newUser.vipLevel = user.vip_level !== undefined ? user.vip_level : (user.vipLevel !== undefined ? user.vipLevel : 0);
@@ -63,11 +101,6 @@ const sanitizeUser = (user, req) => {
     // Pass through onboarding status
     if (user.onboarding_completed !== undefined) {
         newUser.onboarding_completed = !!user.onboarding_completed;
-    }
-
-    // Rewrite Photos array if exists (for operators)
-    if (newUser.photos && Array.isArray(newUser.photos)) {
-        newUser.photos = newUser.photos.map(p => rewrite(p));
     }
 
     // Strip sensitive security & internal fields

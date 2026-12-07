@@ -16,6 +16,7 @@ const {
     creditCoinPurchaseAtomic,
 } = require('../utils/revenuecatUtils');
 const { recordLockedPhotoPurchaseConversion } = require('../services/lockedPhotoPromoService');
+const { onCoinPurchaseCompleted } = require('../services/firstBuyerPromiseService');
 
 // Ensure starter_pack_purchases table exists
 ensureStarterPackTable(db).catch(console.error);
@@ -241,6 +242,7 @@ router.post('/purchase', authenticateToken, async (req, res) => {
                 io.emit('admin_payment_update', { type: 'coins', user_id: userId });
             }
             recordLockedPhotoPurchaseConversion({ userId, paymentId: canonicalTxId, amount: STARTER_PACK.discounted_price }).catch(() => {});
+            onCoinPurchaseCompleted({ userId, paymentId: canonicalTxId, amount: STARTER_PACK.discounted_price }).catch(() => {});
             console.log(`[STARTER PACK] User ${userId} purchased starter pack (+${STARTER_PACK.coins}). New balance: ${outcome.newBalance}`);
         } else {
             console.log(`[STARTER PACK] User ${userId} starter pack already credited by webhook. Returning balance: ${outcome.body.new_balance}`);

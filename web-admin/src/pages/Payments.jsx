@@ -4,6 +4,8 @@ import { CreditCard, TrendingUp, DollarSign, Calendar, Search, Download, CheckCi
 import axios from 'axios';
 import io from 'socket.io-client';
 import { formatAttributionMessage, getAttributionSenderMeta } from '../utils/paymentAttribution';
+import { useAuth } from '../context/AuthContext';
+import { normalizeRole } from '../utils/mobile';
 
 const API_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
     ? ''
@@ -32,6 +34,9 @@ const formatTurkeyTime = (dateStr) => {
 
 export default function PaymentsPage() {
     const navigate = useNavigate();
+    const { user } = useAuth();
+    const role = normalizeRole(user?.role);
+    const canManagePackages = role === 'admin' || role === 'super_admin';
     const [activeTab, setActiveTab] = useState('transactions'); // 'transactions' or 'packages'
     const [payments, setPayments] = useState([]);
     const [searchQuery, setSearchQuery] = useState('');
@@ -181,22 +186,24 @@ export default function PaymentsPage() {
                 </div>
 
                 <div className="flex items-center gap-3">
-                    <div className="bg-slate-900/50 p-1.5 rounded-2xl border border-white/5 flex gap-1">
-                        <button
-                            onClick={() => setActiveTab('transactions')}
-                            className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === 'transactions' ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-900/20' : 'text-slate-500 hover:text-white'
-                                }`}
-                        >
-                            İşlemler
-                        </button>
-                        <button
-                            onClick={() => setActiveTab('packages')}
-                            className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === 'packages' ? 'bg-purple-600 text-white shadow-lg shadow-purple-900/20' : 'text-slate-500 hover:text-white'
-                                }`}
-                        >
-                            Paket Ayarları
-                        </button>
-                    </div>
+                    {canManagePackages && (
+                        <div className="bg-slate-900/50 p-1.5 rounded-2xl border border-white/5 flex gap-1">
+                            <button
+                                onClick={() => setActiveTab('transactions')}
+                                className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === 'transactions' ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-900/20' : 'text-slate-500 hover:text-white'
+                                    }`}
+                            >
+                                İşlemler
+                            </button>
+                            <button
+                                onClick={() => setActiveTab('packages')}
+                                className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === 'packages' ? 'bg-purple-600 text-white shadow-lg shadow-purple-900/20' : 'text-slate-500 hover:text-white'
+                                    }`}
+                            >
+                                Paket Ayarları
+                            </button>
+                        </div>
+                    )}
                 </div>
             </div>
 

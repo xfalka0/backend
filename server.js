@@ -2075,7 +2075,7 @@ app.get('/api/admin/fix-genders', authenticateToken, authorizeRole('admin', 'sup
     }
 });
 
-app.get('/api/admin/payments', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.get('/api/admin/payments', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     try {
         await ensureMessageAttributionColumns();
         const query = `
@@ -2940,7 +2940,7 @@ app.get('/api/admin/activities', authenticateToken, authorizeRole('admin', 'supe
 });
 
 // GET ADMIN PAYMENTS
-app.get('/api/admin/payments', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.get('/api/admin/payments', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     try {
         const query = `
             SELECT t.*, u.username as user_name, u.email 

@@ -70,7 +70,7 @@ router.get('/stats', authenticateToken, authorizeRole('admin', 'super_admin'), a
 });
 
 // GET ADMIN PAYMENTS
-router.get('/payments', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+router.get('/payments', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     try {
         const result = await db.query(`
             SELECT 

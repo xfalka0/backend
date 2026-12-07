@@ -161,7 +161,6 @@ function App() {
                                 <Route path="/users" element={<UsersPage />} />
                                 <Route path="/users/:userId" element={<UserDetailPage />} />
                                 <Route path="/crm" element={<CRMPage />} />
-                                <Route path="/payments" element={<PaymentsPage />} />
                                 <Route path="/subscriptions" element={<SubscriptionsPage />} />
                                 <Route path="/withdrawals" element={<WithdrawalsPage />} />
                                 <Route path="/analytics" element={<AnalyticsPage />} />
@@ -182,6 +181,7 @@ function App() {
                             {/* Moderator + Admin Allowed Management Pages */}
                             <Route element={<ProtectedRoute allowedRoles={['admin', 'super_admin', 'moderator']} />}>
                                 <Route path="/profiles" element={<ProfilesPage />} />
+                                <Route path="/payments" element={<PaymentsPage />} />
                                 <Route path="/social" element={<SocialPage />} />
                                 <Route path="/gifts" element={<GiftsPage />} />
                                 <Route path="/vip" element={<VipPage />} />

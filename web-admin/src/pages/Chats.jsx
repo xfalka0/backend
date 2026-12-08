@@ -200,6 +200,8 @@ const Chats = () => {
     const isFetchingChatsRef = useRef(false);
     const saveUserNotesTimeoutRef = useRef(null);
     const saveOpNotesTimeoutRef = useRef(null);
+    const userNotesInputRef = useRef(null);
+    const operatorNotesInputRef = useRef(null);
     const showMobileDetailsRef = useRef(false);
 
     useEffect(() => {
@@ -1483,6 +1485,31 @@ const Chats = () => {
         }
     };
 
+    const appendNoteChip = (type, prefix) => {
+        if (!selectedChat) return;
+        const current = type === 'user' ? userNotes : operatorNotes;
+        const nextVal = current.trim() ? `${current.replace(/\s+$/, '')}\n• ${prefix}: ` : `• ${prefix}: `;
+        if (type === 'user') {
+            setUserNotes(nextVal);
+            localStorage.setItem(`draft_user_notes_${selectedChat.id}`, nextVal);
+            setSelectedChat(prev => prev ? { ...prev, user_notes: nextVal, notes: nextVal } : prev);
+            setChats(prev => prev.map(c => c.id === selectedChat.id ? { ...c, user_notes: nextVal, notes: nextVal } : c));
+            requestAnimationFrame(() => {
+                const el = userNotesInputRef.current;
+                if (el) { el.focus(); el.setSelectionRange(nextVal.length, nextVal.length); }
+            });
+        } else {
+            setOperatorNotes(nextVal);
+            localStorage.setItem(`draft_op_notes_${selectedChat.id}`, nextVal);
+            setSelectedChat(prev => prev ? { ...prev, operator_notes: nextVal } : prev);
+            setChats(prev => prev.map(c => c.id === selectedChat.id ? { ...c, operator_notes: nextVal } : c));
+            requestAnimationFrame(() => {
+                const el = operatorNotesInputRef.current;
+                if (el) { el.focus(); el.setSelectionRange(nextVal.length, nextVal.length); }
+            });
+        }
+    };
+
     const totalUnreadChats = React.useMemo(
         () => chats.reduce((acc, c) => acc + (Number(c.unread_count) > 0 ? 1 : 0), 0),
         [chats]
@@ -2193,17 +2220,18 @@ const Chats = () => {
                                     )}
                                 </div>
 
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-500/15 border border-amber-500/30 rounded-full text-amber-300 font-black text-[11px]">
-                                        🪙 {selectedChat.user_balance !== undefined && selectedChat.user_balance !== null ? Number(selectedChat.user_balance).toLocaleString() : '0'}
+                                <div className="flex items-center gap-2 shrink-0">
+                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-500/15 border border-amber-500/35 rounded-full text-amber-300 font-black text-xs shadow-sm">
+                                        <span>{selectedChat.user_balance !== undefined && selectedChat.user_balance !== null ? Number(selectedChat.user_balance).toLocaleString() : '0'}</span>
+                                        <span className="text-[10px] text-amber-400/90 uppercase tracking-wide">Coin</span>
                                     </span>
                                     {['admin', 'super_admin'].includes(user?.role) && (
-                                        <div className="inline-flex items-center gap-0.5 bg-slate-900 border border-white/10 rounded-full px-1 py-0.5">
+                                        <div className="inline-flex items-center gap-1.5 bg-slate-900 border border-white/15 rounded-full px-1.5 py-1 shadow-sm">
                                             <button
                                                 type="button"
                                                 disabled={coinAdjustLoading}
                                                 onClick={() => handleAdjustUserCoins(-(Math.abs(parseInt(coinAdjustInput || '10', 10)) || 10))}
-                                                className="w-4 h-4 rounded-full bg-rose-500/20 hover:bg-rose-500/40 text-rose-300 text-[11px] font-black flex items-center justify-center transition disabled:opacity-40"
+                                                className="w-6 h-6 rounded-full bg-rose-500/20 hover:bg-rose-500/40 text-rose-300 text-sm font-black flex items-center justify-center transition disabled:opacity-40 cursor-pointer"
                                                 title="Coin Eksilt"
                                             >
                                                 −
@@ -2215,13 +2243,13 @@ const Chats = () => {
                                                 onChange={(e) => setCoinAdjustInput(e.target.value)}
                                                 placeholder="10"
                                                 aria-label="Coin miktarı"
-                                                className="w-9 bg-transparent text-center text-[10px] font-bold text-white outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                                className="w-11 bg-transparent text-center text-xs font-black text-white outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                                             />
                                             <button
                                                 type="button"
                                                 disabled={coinAdjustLoading}
                                                 onClick={() => handleAdjustUserCoins(Math.abs(parseInt(coinAdjustInput || '10', 10)) || 10)}
-                                                className="w-4 h-4 rounded-full bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-300 text-[11px] font-black flex items-center justify-center transition disabled:opacity-40"
+                                                className="w-6 h-6 rounded-full bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-300 text-sm font-black flex items-center justify-center transition disabled:opacity-40 cursor-pointer"
                                                 title="Coin Artır"
                                             >
                                                 +
@@ -2230,18 +2258,43 @@ const Chats = () => {
                                     )}
                                 </div>
                             </div>
+
+                            {selectedChat.user_bio && (
+                                <p className="text-[11px] text-purple-200/80 italic leading-snug line-clamp-2 pt-1 border-t border-white/5">
+                                    &ldquo;{selectedChat.user_bio}&rdquo;
+                                </p>
+                            )}
                         </div>
 
                         {/* PROMINENT USER NOTES */}
-                        <div className="bg-amber-500/[0.08] border-2 border-amber-400/50 p-3.5 rounded-2xl space-y-2 shadow-lg shadow-amber-500/10">
-                            <div className="flex items-center justify-between gap-2">
-                                <label className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-                                    <span>📝</span>
-                                    <span>Kullanıcı Notu</span>
-                                </label>
-                                <div className="flex items-center gap-2">
+                        <div className={`rounded-2xl overflow-hidden border border-l-4 transition-all shadow-xl ${
+                            !userNotes.trim()
+                                ? 'bg-gradient-to-br from-amber-500/[0.12] via-slate-900/90 to-slate-950 border-amber-400/35 border-l-amber-400 shadow-amber-500/10'
+                                : 'bg-gradient-to-br from-slate-900/95 via-slate-900/85 to-amber-950/25 border-white/10 border-l-amber-400 shadow-black/30'
+                        }`}>
+                            <div className="px-3.5 py-2.5 bg-white/[0.03] border-b border-white/5 flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                    <div className="w-6 h-6 rounded-lg bg-amber-400/15 border border-amber-400/30 flex items-center justify-center text-amber-300 shrink-0">
+                                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                        </svg>
+                                    </div>
+                                    <span className="text-xs font-black uppercase tracking-wider text-amber-300 truncate">
+                                        Kullanıcı Notu
+                                    </span>
+                                    {!userNotes.trim() ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => userNotesInputRef.current?.focus()}
+                                            className="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-200 text-[9px] font-black uppercase tracking-wide animate-pulse shrink-0 cursor-pointer"
+                                        >
+                                            Not Eksik! Yaz
+                                        </button>
+                                    ) : null}
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
                                     {notesSavedStatus && (
-                                        <span className="text-[10px] font-bold text-emerald-300 bg-emerald-500/20 border border-emerald-500/35 px-2 py-0.5 rounded-full">
+                                        <span className="text-[10px] font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded-full">
                                             {notesSavedStatus}
                                         </span>
                                     )}
@@ -2252,13 +2305,15 @@ const Chats = () => {
                                             handleSaveNotes(selectedChat.id, userNotes, 'user');
                                         }}
                                         disabled={savingNotes}
-                                        className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[10px] uppercase tracking-wide transition disabled:opacity-50 cursor-pointer"
+                                        className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[10px] uppercase tracking-wide transition disabled:opacity-50 cursor-pointer shadow-sm"
                                     >
                                         {savingNotes ? '...' : 'Kaydet'}
                                     </button>
                                 </div>
                             </div>
+
                             <textarea
+                                ref={userNotesInputRef}
                                 value={userNotes}
                                 onChange={(e) => {
                                     const val = e.target.value;
@@ -2286,9 +2341,23 @@ const Chats = () => {
                                         handleSaveNotes(selectedChat.id, userNotes, 'user');
                                     }
                                 }}
-                                placeholder="Kullanıcı hakkında not ekle..."
-                                className="w-full h-44 min-h-[160px] bg-slate-950/90 border border-amber-400/30 rounded-xl p-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 transition-all resize-y font-semibold leading-relaxed"
+                                placeholder="İşi, şehri, medeni durumu, maaş günü veya beklentisini buraya not al..."
+                                className="w-full h-36 min-h-[140px] bg-transparent border-0 px-3.5 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-0 resize-y font-semibold leading-relaxed"
                             />
+
+                            <div className="px-3 py-2 bg-slate-950/50 border-t border-white/5 flex items-center gap-1.5 flex-wrap">
+                                <span className="text-[9px] font-black uppercase tracking-wider text-slate-500 mr-0.5">Hızlı Ekle:</span>
+                                {['Şehir', 'Meslek', 'Medeni Durum', 'Vaat / Söz'].map((chip) => (
+                                    <button
+                                        key={chip}
+                                        type="button"
+                                        onClick={() => appendNoteChip('user', chip)}
+                                        className="px-2 py-0.5 rounded-md bg-amber-400/10 hover:bg-amber-400/20 border border-amber-400/25 text-amber-200 text-[10px] font-bold transition cursor-pointer"
+                                    >
+                                        + {chip}
+                                    </button>
+                                ))}
+                            </div>
                         </div>
 
                         {/* Compact Operator Strip */}
@@ -2331,15 +2400,34 @@ const Chats = () => {
                         </div>
 
                         {/* PROMINENT OPERATOR NOTES */}
-                        <div className="bg-fuchsia-500/[0.08] border-2 border-fuchsia-400/50 p-3.5 rounded-2xl space-y-2 shadow-lg shadow-fuchsia-500/10">
-                            <div className="flex items-center justify-between gap-2">
-                                <label className="text-xs font-black uppercase tracking-wider text-fuchsia-300 flex items-center gap-1.5">
-                                    <span>📝</span>
-                                    <span>Operatör Notu</span>
-                                </label>
-                                <div className="flex items-center gap-2">
+                        <div className={`rounded-2xl overflow-hidden border border-l-4 transition-all shadow-xl ${
+                            !operatorNotes.trim()
+                                ? 'bg-gradient-to-br from-fuchsia-500/[0.12] via-slate-900/90 to-slate-950 border-fuchsia-400/35 border-l-fuchsia-400 shadow-fuchsia-500/10'
+                                : 'bg-gradient-to-br from-slate-900/95 via-slate-900/85 to-fuchsia-950/25 border-white/10 border-l-fuchsia-400 shadow-black/30'
+                        }`}>
+                            <div className="px-3.5 py-2.5 bg-white/[0.03] border-b border-white/5 flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                    <div className="w-6 h-6 rounded-lg bg-fuchsia-400/15 border border-fuchsia-400/30 flex items-center justify-center text-fuchsia-300 shrink-0">
+                                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
+                                        </svg>
+                                    </div>
+                                    <span className="text-xs font-black uppercase tracking-wider text-fuchsia-300 truncate">
+                                        Operatör Notu
+                                    </span>
+                                    {!operatorNotes.trim() ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => operatorNotesInputRef.current?.focus()}
+                                            className="px-2 py-0.5 rounded-full bg-fuchsia-400/20 border border-fuchsia-400/40 text-fuchsia-200 text-[9px] font-black uppercase tracking-wide animate-pulse shrink-0 cursor-pointer"
+                                        >
+                                            Not Ekle
+                                        </button>
+                                    ) : null}
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
                                     {operatorNotesSavedStatus && (
-                                        <span className="text-[10px] font-bold text-emerald-300 bg-emerald-500/20 border border-emerald-500/35 px-2 py-0.5 rounded-full">
+                                        <span className="text-[10px] font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded-full">
                                             {operatorNotesSavedStatus}
                                         </span>
                                     )}
@@ -2350,13 +2438,15 @@ const Chats = () => {
                                             handleSaveNotes(selectedChat.id, operatorNotes, 'operator');
                                         }}
                                         disabled={savingOperatorNotes}
-                                        className="px-2.5 py-1 rounded-lg bg-fuchsia-500 hover:bg-fuchsia-400 text-white font-black text-[10px] uppercase tracking-wide transition disabled:opacity-50 cursor-pointer"
+                                        className="px-2.5 py-1 rounded-lg bg-fuchsia-500 hover:bg-fuchsia-400 text-white font-black text-[10px] uppercase tracking-wide transition disabled:opacity-50 cursor-pointer shadow-sm"
                                     >
                                         {savingOperatorNotes ? '...' : 'Kaydet'}
                                     </button>
                                 </div>
                             </div>
+
                             <textarea
+                                ref={operatorNotesInputRef}
                                 value={operatorNotes}
                                 onChange={(e) => {
                                     const val = e.target.value;
@@ -2384,9 +2474,23 @@ const Chats = () => {
                                         handleSaveNotes(selectedChat.id, operatorNotes, 'operator');
                                     }
                                 }}
-                                placeholder="Operatör hakkında not ekle..."
-                                className="w-full h-44 min-h-[160px] bg-slate-950/90 border border-fuchsia-400/30 rounded-xl p-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-fuchsia-400 focus:ring-2 focus:ring-fuchsia-400/20 transition-all resize-y font-semibold leading-relaxed"
+                                placeholder="Söylediği yalan/hikaye, verdiği buluşma sözü veya semt detayını yaz..."
+                                className="w-full h-36 min-h-[140px] bg-transparent border-0 px-3.5 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-0 resize-y font-semibold leading-relaxed"
                             />
+
+                            <div className="px-3 py-2 bg-slate-950/50 border-t border-white/5 flex items-center gap-1.5 flex-wrap">
+                                <span className="text-[9px] font-black uppercase tracking-wider text-slate-500 mr-0.5">Hızlı Ekle:</span>
+                                {['Yaşadığı Yer', 'Verdiği Vaat', 'Hikaye', 'Üslup'].map((chip) => (
+                                    <button
+                                        key={chip}
+                                        type="button"
+                                        onClick={() => appendNoteChip('operator', chip)}
+                                        className="px-2 py-0.5 rounded-md bg-fuchsia-400/10 hover:bg-fuchsia-400/20 border border-fuchsia-400/25 text-fuchsia-200 text-[10px] font-bold transition cursor-pointer"
+                                    >
+                                        + {chip}
+                                    </button>
+                                ))}
+                            </div>
                         </div>
 
                     </div>

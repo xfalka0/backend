@@ -9,7 +9,10 @@ const { isUserPremiumActive } = require('../utils/vipUtils');
 const { getPendingReplyForUser } = require('../services/pendingChatReminderService');
 const { getChatStreakForUser } = require('../services/chatStreakService');
 const { getChatIntimacyForUser, getPartnerIntimacyForUser } = require('../services/chatIntimacyService');
-const { isProfileOnline } = require('../utils/presenceManager');
+const { isProfileOnline, getOnlineSocketUserIds } = require('../utils/presenceManager');
+const { sendPushNotification } = require('../utils/notificationUtils');
+const { ensureMessageAttributionColumns } = require('../utils/paymentAttribution');
+const { onChatMessagePersisted } = require('../services/chatEngagementHooks');
 
 let regularCustomersSchemaPromise = null;
 async function ensureRegularCustomersSchema() {
@@ -259,6 +262,279 @@ router.delete('/admin/:chatId/regular', authenticateToken, authorizeRole('admin'
         res.json({ success: true });
     } catch (err) {
         console.error('DELETE /api/chats/admin/:chatId/regular ERROR:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// LIST ACTIVE OPERATORS FOR ADMIN COMPOSE (Admin, Super Admin & Moderator only)
+router.get('/admin/compose/operators', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
+    try {
+        const q = String(req.query.q || '').trim();
+        const params = [];
+        let searchSql = '';
+        if (q) {
+            params.push(`%${q}%`);
+            searchSql = `AND (
+                u.display_name ILIKE $1
+                OR u.username ILIKE $1
+                OR u.city ILIKE $1
+                OR u.id::text ILIKE $1
+            )`;
+        }
+
+        const result = await db.query(`
+            SELECT
+                u.id,
+                COALESCE(u.display_name, u.name, u.username, 'Operatör') AS display_name,
+                u.username,
+                u.avatar_url,
+                u.gender,
+                u.city,
+                u.age,
+                COALESCE(o.is_online, false) AS op_is_online,
+                (o.user_id IS NOT NULL) AS is_operator
+            FROM users u
+            LEFT JOIN operators o ON o.user_id::text = u.id::text
+            WHERE u.role = 'operator'
+              AND COALESCE(u.account_status, 'active') = 'active'
+              ${searchSql}
+            ORDER BY o.is_online DESC NULLS LAST, u.display_name ASC NULLS LAST, u.id DESC
+            LIMIT 100
+        `, params);
+
+        const rows = result.rows.map((row) => {
+            const sanitized = sanitizeUser({ avatar_url: row.avatar_url }, req);
+            return {
+                ...row,
+                avatar_url: sanitized?.avatar_url || row.avatar_url,
+                is_online: isProfileOnline({
+                    id: row.id,
+                    role: 'operator',
+                    gender: row.gender,
+                    is_operator: true,
+                    is_online: row.op_is_online,
+                }),
+            };
+        });
+        res.json({ operators: rows });
+    } catch (err) {
+        console.error('GET /api/chats/admin/compose/operators ERROR:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// SEARCH / FILTER TARGET CUSTOMERS FOR ADMIN COMPOSE (Admin, Super Admin & Moderator only)
+router.get('/admin/compose/users', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
+    try {
+        const q = String(req.query.q || '').trim();
+        const filter = String(req.query.filter || 'all').trim();
+        const onlineIds = getOnlineSocketUserIds().map(String);
+        const onlineSet = new Set(onlineIds);
+
+        const params = [];
+        const conditions = [
+            `COALESCE(NULLIF(LOWER(BTRIM(u.role)), ''), 'user') IN ('user', 'customer')`,
+            `COALESCE(u.account_status, 'active') = 'active'`,
+        ];
+
+        if (q) {
+            params.push(`%${q}%`);
+            const idx = params.length;
+            conditions.push(`(
+                u.display_name ILIKE $${idx}
+                OR u.name ILIKE $${idx}
+                OR u.username ILIKE $${idx}
+                OR u.email ILIKE $${idx}
+                OR u.city ILIKE $${idx}
+                OR u.id::text ILIKE $${idx}
+            )`);
+        }
+
+        if (filter === 'online') {
+            if (onlineIds.length === 0) {
+                return res.json({ users: [] });
+            }
+            params.push(onlineIds);
+            conditions.push(`u.id::text = ANY($${params.length}::text[])`);
+        } else if (filter === 'has_coins') {
+            conditions.push(`COALESCE(u.balance, 0) > 0`);
+        } else if (filter === 'non_payer') {
+            conditions.push(`NOT EXISTS (
+                SELECT 1 FROM payments p
+                WHERE p.user_id::text = u.id::text
+                  AND COALESCE(NULLIF(LOWER(BTRIM(p.status)), ''), 'completed') IN ('completed', 'completed_vip', 'success', 'paid')
+            )`);
+        }
+
+        const result = await db.query(`
+            SELECT
+                u.id,
+                COALESCE(u.display_name, u.name, u.username, 'Kullanıcı') AS display_name,
+                u.username,
+                u.email,
+                u.city,
+                u.gender,
+                u.avatar_url,
+                COALESCE(u.balance, 0)::int AS balance,
+                COALESCE(u.vip_level, 0)::int AS vip_level,
+                u.last_login_at,
+                u.created_at,
+                EXISTS (
+                    SELECT 1 FROM payments p
+                    WHERE p.user_id::text = u.id::text
+                      AND COALESCE(NULLIF(LOWER(BTRIM(p.status)), ''), 'completed') IN ('completed', 'completed_vip', 'success', 'paid')
+                ) AS has_real_payment
+            FROM users u
+            WHERE ${conditions.join(' AND ')}
+            ORDER BY u.last_login_at DESC NULLS LAST, u.created_at DESC
+            LIMIT 50
+        `, params);
+
+        const users = result.rows.map((row) => {
+            const sanitized = sanitizeUser({ avatar_url: row.avatar_url }, req);
+            return {
+                ...row,
+                avatar_url: sanitized?.avatar_url || row.avatar_url,
+                is_online: onlineSet.has(String(row.id)),
+            };
+        });
+
+        users.sort((a, b) => Number(b.is_online) - Number(a.is_online));
+        res.json({ users });
+    } catch (err) {
+        console.error('GET /api/chats/admin/compose/users ERROR:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// SEND MESSAGE FROM SELECTED OPERATOR PROFILE TO SELECTED USER (Admin, Super Admin & Moderator only)
+router.post('/admin/compose/send', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
+    try {
+        await ensureRegularCustomersSchema();
+        await ensureMessageAttributionColumns();
+
+        const { operatorId, userId, content } = req.body || {};
+        const messageText = String(content || '').trim();
+        if (!operatorId || !userId || !messageText) {
+            return res.status(400).json({ error: 'Operatör, hedef kullanıcı ve mesaj içeriği zorunludur.' });
+        }
+
+        const [opRes, userRes] = await Promise.all([
+            db.query(
+                `SELECT id, username, COALESCE(display_name, name, username, 'Operatör') AS display_name, avatar_url, role
+                 FROM users WHERE id::text = $1::text AND role = 'operator' LIMIT 1`,
+                [String(operatorId)]
+            ),
+            db.query(
+                `SELECT id, username, COALESCE(display_name, name, username, 'Kullanıcı') AS display_name, account_status
+                 FROM users WHERE id::text = $1::text LIMIT 1`,
+                [String(userId)]
+            ),
+        ]);
+
+        if (opRes.rows.length === 0) {
+            return res.status(404).json({ error: 'Seçilen operatör profili bulunamadı.' });
+        }
+        if (userRes.rows.length === 0) {
+            return res.status(404).json({ error: 'Seçilen hedef kullanıcı bulunamadı.' });
+        }
+
+        const op = opRes.rows[0];
+        const targetUser = userRes.rows[0];
+
+        // Reuse existing chat between this user + operator pair if present, else create a new one
+        let chatId;
+        const existingChatRes = await db.query(
+            `SELECT id FROM chats
+             WHERE (user_id::text = $1::text AND operator_id::text = $2::text)
+                OR (user_id::text = $2::text AND operator_id::text = $1::text)
+             LIMIT 1`,
+            [String(targetUser.id), String(op.id)]
+        );
+        if (existingChatRes.rows.length > 0) {
+            chatId = existingChatRes.rows[0].id;
+        } else {
+            const createdChat = await db.query(
+                'INSERT INTO chats (user_id, operator_id, last_message_at) VALUES ($1, $2, NOW()) RETURNING id',
+                [targetUser.id, op.id]
+            );
+            chatId = createdChat.rows[0].id;
+        }
+
+        const msgRes = await db.query(
+            `INSERT INTO messages (chat_id, sender_id, content, content_type, sent_by_staff_id, sender_source, is_read, created_at)
+             VALUES ($1, $2, $3, 'text', $4, 'staff', false, NOW())
+             RETURNING *`,
+            [chatId, op.id, messageText, String(req.user.id)]
+        );
+        const savedMsg = msgRes.rows[0];
+
+        await db.query(
+            'UPDATE chats SET last_message = $1, last_message_at = NOW() WHERE id = $2',
+            [messageText, chatId]
+        );
+
+        const fullChatRes = await db.query(`${ADMIN_CHAT_SELECT} WHERE c.id = $1 LIMIT 1`, [chatId]);
+        const fullChat = fullChatRes.rows[0] ? sanitizeAdminChatRow(fullChatRes.rows[0], req) : null;
+
+        const io = req.app.get('io');
+        const opAvatarSanitized = sanitizeUser({ avatar_url: op.avatar_url }, req)?.avatar_url || op.avatar_url;
+        const chatIdStr = String(chatId);
+        const userIdStr = String(targetUser.id);
+        const opIdStr = String(op.id);
+
+        const msgToEmit = {
+            ...savedMsg,
+            chat_id: chatIdStr,
+            type: 'text',
+            sender_id: opIdStr,
+            sender_name: op.display_name,
+            sender_username: op.username,
+            sender_avatar: opAvatarSanitized,
+            created_at: savedMsg.created_at || new Date().toISOString(),
+        };
+
+        if (io) {
+            io.to(chatIdStr).emit('receive_message', msgToEmit);
+            io.to(userIdStr).emit('new_message', msgToEmit);
+            io.to(userIdStr).emit('chat_updated', {
+                chatId: chatIdStr,
+                last_message: messageText,
+                last_message_at: new Date(),
+            });
+            io.emit('admin_notification', msgToEmit);
+        }
+
+        onChatMessagePersisted({
+            chatId,
+            senderId: op.id,
+            contentType: 'text',
+            contentLength: messageText.length,
+            io,
+        }).catch(() => {});
+
+        const isOnline = getOnlineSocketUserIds().includes(userIdStr);
+        if (!isOnline) {
+            await sendPushNotification(targetUser.id, {
+                title: op.display_name,
+                body: messageText,
+                data: {
+                    chatId: chatIdStr,
+                    senderId: opIdStr,
+                    senderName: op.display_name,
+                    senderAvatar: opAvatarSanitized,
+                    type: 'message',
+                },
+            }).catch(() => {});
+        }
+
+        res.json({
+            success: true,
+            chat: fullChat,
+            message: msgToEmit,
+        });
+    } catch (err) {
+        console.error('POST /api/chats/admin/compose/send ERROR:', err.message);
         res.status(500).json({ error: err.message });
     }
 });

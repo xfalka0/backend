@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { isPhoneDevice, useIsPhone } from '../utils/mobile';
 import TopBuyersPanel from '../components/TopBuyersPanel';
+import ComposeChatModal from '../components/ComposeChatModal';
 
 const API_URL = '';
 const SOCKET_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
@@ -148,7 +149,7 @@ const Chats = () => {
     const [searchParams] = useSearchParams();
     const targetChatIdParam = searchParams.get('chatId');
     const isPhone = useIsPhone();
-    const canSeeTopBuyers = ['admin', 'super_admin', 'moderator'].includes(user?.role);
+    const canSeeTopBuyers = ['admin', 'super_admin', 'moderator'].includes(String(user?.role || '').toLowerCase());
     const [sidebarTab, setSidebarTab] = useState('chats');
     const [chats, setChats] = useState([]);
     const [regularChats, setRegularChats] = useState([]);
@@ -156,6 +157,8 @@ const Chats = () => {
     const [regularSearch, setRegularSearch] = useState('');
     const [regularMenu, setRegularMenu] = useState(null);
     const [regularActionLoading, setRegularActionLoading] = useState(false);
+    const [composeOpen, setComposeOpen] = useState(false);
+    const [composeInitialUser, setComposeInitialUser] = useState(null);
     const [selectedChat, setSelectedChat] = useState(null);
     const [showMobileDetails, setShowMobileDetails] = useState(false);
     const [messages, setMessages] = useState([]);
@@ -566,8 +569,8 @@ const Chats = () => {
     const handleChatContextMenu = React.useCallback((e, chat) => {
         e.preventDefault();
         e.stopPropagation();
-        const menuW = 240;
-        const menuH = 120;
+        const menuW = 248;
+        const menuH = 165;
         const x = Math.min(e.clientX, Math.max(8, window.innerWidth - menuW - 12));
         const y = Math.min(e.clientY, Math.max(8, window.innerHeight - menuH - 12));
         setRegularMenu({ x, y, chat });
@@ -1488,18 +1491,23 @@ const Chats = () => {
     return (
         <div className={`${isPhone ? 'fixed inset-0 z-20 flex flex-col h-[100dvh]' : 'flex flex-col md:flex-row h-[100dvh] md:h-screen'} w-full bg-slate-950/50 overflow-hidden`}>
             <div className={`${isPhone ? (selectedChat ? 'hidden' : 'flex w-full') : `${selectedChat ? 'hidden md:flex' : 'flex'} w-full md:w-96`} h-full border-r border-white/5 flex-col bg-slate-900/50`}>
-                <div className="px-4 py-4 md:px-5 md:py-5 border-b border-white/10 md:border-white/5 bg-slate-950/80 md:bg-transparent backdrop-blur-xl flex items-center justify-between gap-2 shrink-0">
-                    <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                <div className="px-3 py-3.5 md:px-4 md:py-4 border-b border-white/10 md:border-white/5 bg-slate-950/80 md:bg-transparent backdrop-blur-xl flex items-center justify-between gap-2 shrink-0">
+                    <div className="flex items-center gap-1.5 min-w-0 flex-1 flex-nowrap">
                         <button
                             type="button"
                             onClick={() => setSidebarTab('chats')}
-                            className={`px-3 py-1.5 rounded-xl border text-xs md:text-sm font-black tracking-tight transition cursor-pointer ${
+                            className={`flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border text-[11px] font-black tracking-wide whitespace-nowrap flex items-center justify-center gap-1 transition cursor-pointer ${
                                 sidebarTab === 'chats'
                                     ? 'bg-white/10 border-white/20 text-white shadow'
-                                    : 'bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-white/5'
+                                    : 'bg-white/5 border-white/10 text-slate-400 hover:text-white hover:bg-white/10'
                             }`}
                         >
-                            Sohbetler
+                            <span>SOHBET</span>
+                            {totalUnreadChats > 0 && (
+                                <span className="px-1.5 py-0.5 rounded-full bg-fuchsia-600/30 text-fuchsia-200 text-[9px] font-black">
+                                    {totalUnreadChats}
+                                </span>
+                            )}
                         </button>
                         <button
                             type="button"
@@ -1507,15 +1515,15 @@ const Chats = () => {
                                 setSidebarTab('regulars');
                                 fetchRegularChats();
                             }}
-                            className={`px-3 py-1.5 rounded-xl border text-xs font-black tracking-tight flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
+                            className={`flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border text-[11px] font-black tracking-wide whitespace-nowrap flex items-center justify-center gap-1 transition cursor-pointer ${
                                 sidebarTab === 'regulars'
                                     ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300 shadow-lg shadow-emerald-500/10'
                                     : 'bg-white/5 border-white/10 text-slate-300 hover:text-emerald-300 hover:border-emerald-500/30'
                             }`}
                         >
-                            <span>Daimi Müşteriler</span>
+                            <span>DAİMİ</span>
                             {regularChats.length > 0 && (
-                                <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/25 text-emerald-200 text-[10px] font-black">
+                                <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/25 text-emerald-200 text-[9px] font-black">
                                     {regularChats.length}
                                 </span>
                             )}
@@ -1524,25 +1532,33 @@ const Chats = () => {
                             <button
                                 type="button"
                                 onClick={() => setSidebarTab('top_buyers')}
-                                className={`px-3 py-1.5 rounded-xl border text-xs font-black tracking-tight flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
+                                className={`flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border text-[11px] font-black tracking-wide whitespace-nowrap flex items-center justify-center transition cursor-pointer ${
                                     sidebarTab === 'top_buyers'
                                         ? 'bg-gradient-to-r from-amber-500/25 to-orange-500/20 border-amber-400/50 text-amber-300 shadow-lg shadow-amber-500/10'
                                         : 'bg-white/5 border-white/10 text-slate-300 hover:text-amber-300 hover:border-amber-500/30'
                                 }`}
                             >
-                                <span>En Çok Alım Yapanlar</span>
+                                <span>TOP50</span>
                             </button>
                         )}
-                        {totalUnreadChats > 0 && sidebarTab === 'chats' && (
-                            <span className={`${isPhone ? 'inline-flex' : 'md:hidden'} bg-fuchsia-600/25 border border-fuchsia-500/40 text-fuchsia-300 text-xs font-black px-2.5 py-1 rounded-full shrink-0`}>
-                                {totalUnreadChats} yeni
-                            </span>
+                        {canSeeTopBuyers && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setComposeInitialUser(null);
+                                    setComposeOpen(true);
+                                }}
+                                title="İstediğin Profilden Mesaj At"
+                                className="w-8 h-8 rounded-xl border border-fuchsia-500/40 bg-fuchsia-600/20 hover:bg-fuchsia-600/35 text-fuchsia-200 font-black text-base flex items-center justify-center transition shrink-0 cursor-pointer"
+                            >
+                                +
+                            </button>
                         )}
                     </div>
                     <button
                         type="button"
                         onClick={logout}
-                        className={`${isPhone ? 'inline-flex' : 'md:hidden'} px-3 py-2 rounded-xl bg-white/5 hover:bg-rose-500/15 border border-white/10 text-slate-300 hover:text-rose-300 text-xs font-bold transition shrink-0`}
+                        className={`${isPhone ? 'inline-flex' : 'md:hidden'} px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-rose-500/15 border border-white/10 text-slate-300 hover:text-rose-300 text-[11px] font-bold transition shrink-0`}
                     >
                         Çıkış
                     </button>
@@ -2596,6 +2612,28 @@ const Chats = () => {
                             Operatör: {regularMenu.chat.operator_name || 'Bilinmiyor'}
                         </p>
                     </div>
+                    {canSeeTopBuyers && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const c = regularMenu.chat;
+                                setComposeInitialUser({
+                                    id: c.user_id,
+                                    display_name: c.user_name,
+                                    email: c.user_email,
+                                    avatar_url: c.user_avatar,
+                                    balance: c.user_balance,
+                                    city: c.user_city,
+                                });
+                                setComposeOpen(true);
+                                setRegularMenu(null);
+                            }}
+                            className="w-full text-left px-3 py-2.5 rounded-xl font-bold text-fuchsia-300 hover:bg-fuchsia-500/15 transition flex items-center justify-between mb-1"
+                        >
+                            <span>Başka Profilden Yaz</span>
+                            <span>→</span>
+                        </button>
+                    )}
                     {regularChatIdSet.has(String(regularMenu.chat.id)) || regularMenu.chat.is_regular_customer ? (
                         <button
                             type="button"
@@ -2619,6 +2657,24 @@ const Chats = () => {
                     )}
                 </div>
             )}
+            <ComposeChatModal
+                isOpen={composeOpen}
+                onClose={() => {
+                    setComposeOpen(false);
+                    setComposeInitialUser(null);
+                }}
+                token={token}
+                initialUser={composeInitialUser}
+                onSent={(chat) => {
+                    if (!chat) return;
+                    setChats((prev) => {
+                        const filtered = prev.filter((c) => String(c.id) !== String(chat.id));
+                        return [chat, ...filtered];
+                    });
+                    setSidebarTab('chats');
+                    fetchMessages(chat);
+                }}
+            />
         </div>
     );
 };

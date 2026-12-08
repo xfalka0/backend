@@ -1,25 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
 
-const SPARK_COLORS = ['#3b82f6', '#6366f1', '#e2e8f0'];
-
 const SplashIntro = ({ onComplete }) => {
     const [isExiting, setIsExiting] = useState(false);
 
-    const sparks = useMemo(
+    // Subtle cinema lens dust motes drifting softly in depth (never busy)
+    const dustMotes = useMemo(
         () =>
-            Array.from({ length: 55 }, (_, i) => {
-                const color = SPARK_COLORS[i % SPARK_COLORS.length];
-                return {
-                    id: i,
-                    size: (i % 3) + 1,
-                    left: `${(i * 23.7 + (i % 7) * 4.3) % 100}%`,
-                    top: `${65 + ((i * 17.1) % 45)}%`,
-                    color,
-                    delay: `${-((i * 0.91) % 12)}s`,
-                    duration: `${7 + (i % 5) * 1.5}s`,
-                    opacity: 0.4 + (i % 4) * 0.12,
-                };
-            }),
+            Array.from({ length: 28 }, (_, i) => ({
+                id: i,
+                size: (i % 3) + 1.2,
+                left: `${(i * 29.3 + (i % 4) * 7.1) % 100}%`,
+                top: `${(i * 19.7 + (i % 5) * 8.3) % 100}%`,
+                blur: i % 4 === 0 ? '1.5px' : '0px',
+                delay: `${-((i * 1.1) % 8)}s`,
+                duration: `${8 + (i % 4) * 2.5}s`,
+                opacity: 0.14 + (i % 4) * 0.08,
+            })),
         []
     );
 
@@ -28,7 +24,7 @@ const SplashIntro = ({ onComplete }) => {
         const timer = setTimeout(() => {
             setIsExiting(true);
             fadeTimer = setTimeout(onComplete, 950);
-        }, 3300);
+        }, 3500);
         return () => {
             clearTimeout(timer);
             if (fadeTimer) clearTimeout(fadeTimer);
@@ -37,120 +33,193 @@ const SplashIntro = ({ onComplete }) => {
 
     return (
         <div
-            className={`fixed inset-0 z-[9999] flex items-center justify-center bg-[#020617] overflow-hidden select-none transition-opacity duration-1000 ${
-                isExiting ? 'opacity-0' : 'opacity-100'
+            className={`fixed inset-0 z-[9999] flex items-center justify-center bg-[#020617] overflow-hidden select-none transition-all duration-1000 ${
+                isExiting ? 'opacity-0 scale-[1.015]' : 'opacity-100 scale-100'
             }`}
         >
-            {/* Deep Navy Backdrop + Soft Organic Dim Radial Light Drifting Left to Right */}
-            <div className="absolute inset-0 pointer-events-none overflow-hidden">
-                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[1000px] h-[600px] bg-blue-600/[0.06] blur-[160px] rounded-full" />
-                <div className="dim-ambient-orb" />
-                <div className="absolute inset-0 shadow-[inset_0_0_180px_rgba(0,0,0,0.9)]" />
+            {/* Deep Cinema Backdrop & Soft Optical Vignette */}
+            <div className="absolute inset-0 pointer-events-none">
+                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[900px] h-[420px] rounded-full bg-blue-600/[0.06] blur-[150px] anamorphic-halo" />
+                <div className="absolute inset-0 shadow-[inset_0_0_200px_rgba(0,0,0,0.95)]" />
             </div>
 
-            {/* Subtle Floating Particles (Original Falka Palette) */}
-            <div className="absolute inset-0 overflow-hidden pointer-events-none z-10">
-                {sparks.map((p) => (
+            {/* Subtle Depth Dust Motes */}
+            <div className="absolute inset-0 pointer-events-none overflow-hidden z-10">
+                {dustMotes.map((m) => (
                     <div
-                        key={p.id}
-                        className="absolute rounded-full spark-dot"
+                        key={m.id}
+                        className="absolute rounded-full bg-blue-200 dust-mote"
                         style={{
-                            width: `${p.size}px`,
-                            height: `${p.size}px`,
-                            left: p.left,
-                            top: p.top,
-                            background: p.color,
-                            boxShadow: `0 0 10px ${p.color}`,
-                            animationDelay: p.delay,
-                            animationDuration: p.duration,
-                            opacity: p.opacity,
+                            width: `${m.size}px`,
+                            height: `${m.size}px`,
+                            left: m.left,
+                            top: m.top,
+                            filter: m.blur !== '0px' ? `blur(${m.blur})` : undefined,
+                            animationDelay: m.delay,
+                            animationDuration: m.duration,
+                            opacity: m.opacity,
                         }}
                     />
                 ))}
             </div>
 
-            {/* Center Brand Stage */}
-            <div className="relative z-20 px-6 text-center animate-stage-in">
-                <h1 className="text-5xl sm:text-6xl md:text-8xl font-sans font-black tracking-[0.1em] text-transparent bg-clip-text falka-title-sheen drop-shadow-[0_20px_50px_rgba(0,0,0,0.85)]">
+            {/* Anamorphic Optical Stage */}
+            <div className="relative z-20 px-6 text-center flex flex-col items-center">
+                {/* Razor-thin horizontal optical flare streak & hotspot */}
+                <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[92vw] max-w-[1050px] flex items-center justify-center">
+                    <div className="anamorphic-streak" />
+                    <div className="anamorphic-core" />
+                </div>
+
+                {/* Focus-Pull Brand Typography */}
+                <h1 className="relative text-5xl sm:text-6xl md:text-8xl font-sans font-black tracking-[0.10em] text-transparent bg-clip-text bg-gradient-to-b from-white via-blue-100 to-blue-300/80 focus-pull-title">
                     Falka Software
                 </h1>
 
+                {/* Subtle Optical Hairline & Subtitle */}
                 <div className="mt-6 flex justify-center">
-                    <div className="h-[1.5px] w-24 bg-gradient-to-r from-transparent via-blue-500/80 to-transparent animate-line-grow" />
+                    <div className="relative h-[1px] w-28 md:w-36 overflow-hidden rounded-full bg-gradient-to-r from-transparent via-blue-400/75 to-transparent optical-divider">
+                        <div className="divider-glint" />
+                    </div>
                 </div>
 
-                <p className="mt-4 text-[10px] uppercase tracking-[0.42em] font-black text-slate-400/80 animate-tag-in">
+                <p className="mt-4 text-[10px] md:text-[11px] uppercase tracking-[0.44em] font-black text-slate-400/85 focus-pull-sub">
                     Falka, at the heart of the future.
                 </p>
             </div>
 
             <style dangerouslySetInnerHTML={{ __html: `
-                @keyframes ambient-orb-drift {
+                @keyframes halo-bloom {
+                    0% { opacity: 0; transform: translate(-50%, -50%) scale(0.75); }
+                    30% { opacity: 1; transform: translate(-50%, -50%) scale(1.04); }
+                    100% { opacity: 0.65; transform: translate(-50%, -50%) scale(1); }
+                }
+                @keyframes streak-ignite {
                     0% {
-                        transform: translate(-110%, -50%) scale(0.95);
+                        transform: scaleX(0);
                         opacity: 0;
                     }
-                    22% { opacity: 1; }
-                    78% { opacity: 1; }
+                    24% {
+                        transform: scaleX(1);
+                        opacity: 1;
+                    }
+                    58% {
+                        transform: scaleX(0.92);
+                        opacity: 0.55;
+                    }
                     100% {
-                        transform: translate(110%, -50%) scale(1.05);
+                        transform: scaleX(0.55);
                         opacity: 0;
                     }
                 }
-                @keyframes title-sheen {
-                    0% { background-position: 120% center; }
-                    100% { background-position: -20% center; }
+                @keyframes core-ignite {
+                    0% {
+                        transform: scale(0.3);
+                        opacity: 0;
+                    }
+                    20% {
+                        transform: scale(1.15);
+                        opacity: 0.95;
+                    }
+                    55% {
+                        transform: scale(0.9);
+                        opacity: 0.35;
+                    }
+                    100% {
+                        transform: scale(0.6);
+                        opacity: 0;
+                    }
                 }
-                @keyframes spark-rise {
-                    0% { transform: translateY(0) translateX(0); opacity: 0; }
-                    20% { opacity: 0.75; }
-                    80% { opacity: 0.65; }
-                    100% { transform: translateY(-105vh) translateX(26px); opacity: 0; }
+                @keyframes focus-pull {
+                    0% {
+                        opacity: 0;
+                        filter: blur(18px);
+                        transform: scale(1.07);
+                        letter-spacing: 0.20em;
+                    }
+                    42% {
+                        opacity: 0.88;
+                        filter: blur(2.5px);
+                    }
+                    100% {
+                        opacity: 1;
+                        filter: blur(0px);
+                        transform: scale(1);
+                        letter-spacing: 0.10em;
+                    }
                 }
-                @keyframes stage-in {
-                    0% { transform: scale(0.94); opacity: 0; filter: blur(12px); }
-                    100% { transform: scale(1); opacity: 1; filter: blur(0); }
+                @keyframes divider-reveal {
+                    0% { transform: scaleX(0); opacity: 0; }
+                    100% { transform: scaleX(1); opacity: 1; }
                 }
-                @keyframes line-grow {
-                    0% { width: 0; opacity: 0; }
-                    100% { width: 96px; opacity: 1; }
+                @keyframes divider-glint-move {
+                    0% { transform: translateX(-120%); opacity: 0; }
+                    40% { opacity: 1; }
+                    100% { transform: translateX(340%); opacity: 0; }
                 }
-                @keyframes tag-in {
-                    0% { transform: translateY(8px); opacity: 0; }
-                    100% { transform: translateY(0); opacity: 1; }
+                @keyframes sub-reveal {
+                    0% { opacity: 0; filter: blur(6px); transform: translateY(6px); }
+                    100% { opacity: 1; filter: blur(0); transform: translateY(0); }
                 }
-                .dim-ambient-orb {
+                @keyframes dust-drift {
+                    0% { transform: translateY(0) scale(0.9); opacity: 0; }
+                    25% { opacity: 0.35; }
+                    75% { opacity: 0.25; }
+                    100% { transform: translateY(-35px) scale(1.15); opacity: 0; }
+                }
+                .anamorphic-halo {
+                    animation: halo-bloom 3.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+                }
+                .anamorphic-streak {
+                    width: 100%;
+                    height: 1.5px;
+                    background: linear-gradient(
+                        90deg,
+                        transparent 0%,
+                        rgba(59, 130, 246, 0.25) 22%,
+                        rgba(147, 197, 253, 0.85) 45%,
+                        rgba(255, 255, 255, 0.98) 50%,
+                        rgba(147, 197, 253, 0.85) 55%,
+                        rgba(59, 130, 246, 0.25) 78%,
+                        transparent 100%
+                    );
+                    box-shadow: 0 0 18px rgba(96, 165, 250, 0.65);
+                    animation: streak-ignite 2.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+                }
+                .anamorphic-core {
                     position: absolute;
-                    top: 50%;
-                    left: 50%;
-                    width: 680px;
-                    height: 460px;
+                    width: 180px;
+                    height: 36px;
                     border-radius: 9999px;
                     background: radial-gradient(
-                        circle,
-                        rgba(147, 197, 253, 0.14) 0%,
-                        rgba(59, 130, 246, 0.08) 42%,
-                        transparent 72%
+                        ellipse at center,
+                        rgba(255, 255, 255, 0.72) 0%,
+                        rgba(96, 165, 250, 0.32) 45%,
+                        transparent 75%
                     );
-                    filter: blur(70px);
-                    animation: ambient-orb-drift 3.4s cubic-bezier(0.35, 0.15, 0.25, 1) forwards;
+                    filter: blur(12px);
+                    animation: core-ignite 2.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
                 }
-                .falka-title-sheen {
-                    background-image: linear-gradient(
-                        105deg,
-                        rgba(148, 163, 184, 0.72) 0%,
-                        rgba(191, 219, 254, 0.85) 36%,
-                        rgba(255, 255, 255, 1) 50%,
-                        rgba(191, 219, 254, 0.85) 64%,
-                        rgba(148, 163, 184, 0.72) 100%
-                    );
-                    background-size: 240% 100%;
-                    animation: title-sheen 2.9s cubic-bezier(0.25, 0.8, 0.25, 1) 0.25s forwards;
+                .focus-pull-title {
+                    filter: drop-shadow(0 20px 50px rgba(0, 0, 0, 0.9));
+                    animation: focus-pull 2.1s 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
                 }
-                .spark-dot { animation: spark-rise 10s linear infinite; }
-                .animate-stage-in { animation: stage-in 1.9s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-                .animate-line-grow { animation: line-grow 1.8s 0.6s ease-out forwards; opacity: 0; }
-                .animate-tag-in { animation: tag-in 1.6s 1.0s ease-out forwards; opacity: 0; }
+                .optical-divider {
+                    animation: divider-reveal 1.4s 1.15s cubic-bezier(0.16, 1, 0.3, 1) both;
+                }
+                .divider-glint {
+                    position: absolute;
+                    inset: 0 auto 0 0;
+                    width: 34%;
+                    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.95), transparent);
+                    animation: divider-glint-move 1.9s 1.35s ease-in-out both;
+                }
+                .focus-pull-sub {
+                    animation: sub-reveal 1.5s 1.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+                }
+                .dust-mote {
+                    animation: dust-drift 10s linear infinite;
+                }
             `}} />
         </div>
     );

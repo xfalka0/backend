@@ -11,6 +11,38 @@ const { getChatStreakForUser } = require('../services/chatStreakService');
 const { getChatIntimacyForUser, getPartnerIntimacyForUser } = require('../services/chatIntimacyService');
 const { isProfileOnline } = require('../utils/presenceManager');
 
+let regularCustomersSchemaPromise = null;
+async function ensureRegularCustomersSchema() {
+    if (!regularCustomersSchemaPromise) {
+        regularCustomersSchemaPromise = (async () => {
+            const typeRes = await db.query(`
+                SELECT
+                    (SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'users'::regclass AND attname = 'id' AND NOT attisdropped) AS uid_type,
+                    (SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'chats'::regclass AND attname = 'id' AND NOT attisdropped) AS cid_type
+            `);
+            const uidType = typeRes.rows[0]?.uid_type || 'UUID';
+            const cidType = typeRes.rows[0]?.cid_type || 'UUID';
+
+            await db.query(`
+                CREATE TABLE IF NOT EXISTS regular_customer_chats (
+                    id BIGSERIAL PRIMARY KEY,
+                    chat_id ${cidType} NOT NULL UNIQUE REFERENCES chats(id) ON DELETE CASCADE,
+                    user_id ${uidType} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    operator_id ${uidType} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    added_by ${uidType} REFERENCES users(id) ON DELETE SET NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    CONSTRAINT uq_regular_customer_pair UNIQUE (user_id, operator_id)
+                )
+            `);
+            await db.query('CREATE INDEX IF NOT EXISTS idx_regular_customer_chats_created ON regular_customer_chats(created_at DESC)');
+        })().catch((err) => {
+            regularCustomersSchemaPromise = null;
+            throw err;
+        });
+    }
+    return regularCustomersSchemaPromise;
+}
+
 const ADMIN_CHAT_SELECT = `
     SELECT c.*, 
         COALESCE(c.user_notes, c.notes, '') as user_notes,
@@ -48,7 +80,8 @@ const ADMIN_CHAT_SELECT = `
         (SELECT content_type FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message_type,
         (SELECT sender_id FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message_sender_id,
         (SELECT created_at FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message_time,
-        (SELECT COUNT(*)::int FROM messages WHERE chat_id = c.id AND sender_id = c.user_id AND is_read = false) as unread_count
+        (SELECT COUNT(*)::int FROM messages WHERE chat_id = c.id AND sender_id = c.user_id AND is_read = false) as unread_count,
+        EXISTS (SELECT 1 FROM regular_customer_chats rc WHERE rc.chat_id = c.id) as is_regular_customer
     FROM chats c
     LEFT JOIN users u ON c.user_id = u.id
     LEFT JOIN users op ON c.operator_id = op.id
@@ -113,6 +146,7 @@ router.post('/top-buyers/:userId/nudge', authenticateToken, authorizeRole('admin
 // GET SINGLE CHAT (Admin)
 router.get('/admin/by-id/:chatId', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     try {
+        await ensureRegularCustomersSchema();
         const result = await db.query(
             `${ADMIN_CHAT_SELECT} WHERE c.id::text = $1::text LIMIT 1`,
             [String(req.params.chatId)]
@@ -126,12 +160,116 @@ router.get('/admin/by-id/:chatId', authenticateToken, authorizeRole('admin', 'su
     }
 });
 
+// REGULAR CUSTOMERS LIST (Admin / Moderator / Operator / Staff)
+router.get('/admin/regulars', authenticateToken, authorizeRole('admin', 'super_admin', 'operator', 'moderator', 'staff'), async (req, res) => {
+    try {
+        await ensureRegularCustomersSchema();
+        const result = await db.query(`
+            SELECT rc.created_at AS regular_added_at, c.*,
+                COALESCE(c.user_notes, c.notes, '') as user_notes,
+                COALESCE(c.notes, c.user_notes, '') as notes,
+                COALESCE(c.operator_notes, op.admin_notes, '') as operator_notes,
+                COALESCE(u.display_name, u.username, 'Bilinmeyen Kullanıcı') as user_name,
+                u.email as user_email,
+                u.avatar_url as user_avatar,
+                u.balance as user_balance,
+                u.is_premium as user_is_premium_flag,
+                u.premium_expire_date as user_premium_expire_date,
+                u.vip_expire_date as user_vip_expire_date,
+                u.role as user_role,
+                COALESCE(u.ai_messages_count, 0) as user_ai_messages_count,
+                COALESCE(u.ai_hook_sent, false) as user_ai_hook_sent,
+                EXISTS (
+                    SELECT 1 FROM payments p
+                    WHERE p.user_id::text = u.id::text
+                      AND COALESCE(p.status, 'completed') = 'completed'
+                ) as user_has_real_payment,
+                u.vip_level, u.age, u.gender, u.job,
+                u.interests as user_interests,
+                u.bio as user_bio,
+                u.city as user_city,
+                COALESCE(op.display_name, op.username, 'Bilinmeyen Operatör') as operator_name,
+                op.avatar_url as operator_avatar,
+                op.city as operator_city,
+                op.age as operator_age,
+                op.gender as operator_gender,
+                op.job as operator_job,
+                op.bio as operator_bio,
+                op.interests as operator_interests,
+                op.managed_by as managed_by_id,
+                (SELECT content FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message,
+                (SELECT content_type FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message_type,
+                (SELECT sender_id FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message_sender_id,
+                (SELECT created_at FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message_time,
+                (SELECT COUNT(*)::int FROM messages WHERE chat_id = c.id AND sender_id = c.user_id AND is_read = false) as unread_count,
+                TRUE as is_regular_customer
+            FROM regular_customer_chats rc
+            JOIN chats c ON c.id = rc.chat_id
+            LEFT JOIN users u ON c.user_id = u.id
+            LEFT JOIN users op ON c.operator_id = op.id
+            ORDER BY COALESCE(c.last_message_at, rc.created_at) DESC
+        `);
+        res.json(result.rows.map((row) => sanitizeAdminChatRow(row, req)));
+    } catch (err) {
+        console.error('GET /api/chats/admin/regulars ERROR:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// ADD CHAT (USER + OPERATOR PAIR) TO REGULAR CUSTOMERS
+router.post('/admin/:chatId/regular', authenticateToken, authorizeRole('admin', 'super_admin', 'operator', 'moderator', 'staff'), async (req, res) => {
+    try {
+        await ensureRegularCustomersSchema();
+        const chatRes = await db.query('SELECT id, user_id, operator_id FROM chats WHERE id::text = $1::text LIMIT 1', [String(req.params.chatId)]);
+        if (chatRes.rows.length === 0) {
+            return res.status(404).json({ error: 'Sohbet bulunamadı.' });
+        }
+        const { id: chatId, user_id: userId, operator_id: operatorId } = chatRes.rows[0];
+
+        await db.query(
+            `INSERT INTO regular_customer_chats (chat_id, user_id, operator_id, added_by)
+             VALUES ($1, $2, $3, $4)
+             ON CONFLICT (chat_id) DO NOTHING`,
+            [chatId, userId, operatorId, req.user.id]
+        );
+
+        const fullRes = await db.query(`${ADMIN_CHAT_SELECT} WHERE c.id = $1 LIMIT 1`, [chatId]);
+        const chat = fullRes.rows[0] ? sanitizeAdminChatRow(fullRes.rows[0], req) : null;
+
+        const io = req.app.get('io');
+        if (io) io.emit('regular_customers_updated', { chatId: String(chatId), action: 'added' });
+
+        res.json({ success: true, chat });
+    } catch (err) {
+        console.error('POST /api/chats/admin/:chatId/regular ERROR:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// REMOVE CHAT FROM REGULAR CUSTOMERS
+router.delete('/admin/:chatId/regular', authenticateToken, authorizeRole('admin', 'super_admin', 'operator', 'moderator', 'staff'), async (req, res) => {
+    try {
+        await ensureRegularCustomersSchema();
+        const chatIdStr = String(req.params.chatId);
+        await db.query('DELETE FROM regular_customer_chats WHERE chat_id::text = $1::text', [chatIdStr]);
+
+        const io = req.app.get('io');
+        if (io) io.emit('regular_customers_updated', { chatId: chatIdStr, action: 'removed' });
+
+        res.json({ success: true });
+    } catch (err) {
+        console.error('DELETE /api/chats/admin/:chatId/regular ERROR:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
 // GET ALL CHATS (Admin)
 router.get('/admin', authenticateToken, authorizeRole('admin', 'super_admin', 'operator', 'moderator', 'staff'), async (req, res) => {
     const limit = parseInt(req.query.limit) || 100;
     const offset = parseInt(req.query.offset) || 0;
 
     try {
+        await ensureRegularCustomersSchema();
         let query = ADMIN_CHAT_SELECT;
         const params = [];
         // All staff, operators, moderators and admins see all chats that have messages

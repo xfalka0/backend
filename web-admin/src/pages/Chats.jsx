@@ -151,6 +151,11 @@ const Chats = () => {
     const canSeeTopBuyers = ['admin', 'super_admin', 'moderator'].includes(user?.role);
     const [sidebarTab, setSidebarTab] = useState('chats');
     const [chats, setChats] = useState([]);
+    const [regularChats, setRegularChats] = useState([]);
+    const [regularsLoading, setRegularsLoading] = useState(false);
+    const [regularSearch, setRegularSearch] = useState('');
+    const [regularMenu, setRegularMenu] = useState(null);
+    const [regularActionLoading, setRegularActionLoading] = useState(false);
     const [selectedChat, setSelectedChat] = useState(null);
     const [showMobileDetails, setShowMobileDetails] = useState(false);
     const [messages, setMessages] = useState([]);
@@ -333,6 +338,7 @@ const Chats = () => {
         if (!token) return;
 
         fetchChats();
+        fetchRegularChats();
         fetchQuickReplies();
         fetchVoiceMessages();
 
@@ -427,6 +433,12 @@ const Chats = () => {
                 return;
             }
             fetchChats();
+            fetchRegularChats();
+        });
+
+        socketRef.current.on('regular_customers_updated', () => {
+            fetchRegularChats();
+            fetchChats();
         });
 
         socketRef.current.on('message_unlocked', (data) => {
@@ -512,6 +524,85 @@ const Chats = () => {
             setQuickReplies(res.data);
         } catch (err) {
             console.error('Error fetching quick replies:', err);
+        }
+    };
+
+    const fetchRegularChats = async () => {
+        if (!token) return;
+        setRegularsLoading(true);
+        try {
+            const res = await axios.get(`${API_URL}/api/chats/admin/regulars`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            setRegularChats(Array.isArray(res.data) ? res.data : []);
+        } catch (err) {
+            console.error('Error fetching regular customers:', err);
+        } finally {
+            setRegularsLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        if (!regularMenu) return;
+        const closeMenu = () => setRegularMenu(null);
+        const handleKey = (e) => {
+            if (e.key === 'Escape') setRegularMenu(null);
+        };
+        window.addEventListener('click', closeMenu);
+        window.addEventListener('keydown', handleKey);
+        window.addEventListener('scroll', closeMenu, true);
+        return () => {
+            window.removeEventListener('click', closeMenu);
+            window.removeEventListener('keydown', handleKey);
+            window.removeEventListener('scroll', closeMenu, true);
+        };
+    }, [regularMenu]);
+
+    const regularChatIdSet = React.useMemo(
+        () => new Set(regularChats.map((c) => String(c.id))),
+        [regularChats]
+    );
+
+    const handleChatContextMenu = React.useCallback((e, chat) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const menuW = 240;
+        const menuH = 120;
+        const x = Math.min(e.clientX, Math.max(8, window.innerWidth - menuW - 12));
+        const y = Math.min(e.clientY, Math.max(8, window.innerHeight - menuH - 12));
+        setRegularMenu({ x, y, chat });
+    }, []);
+
+    const handleToggleRegularCustomer = async (targetChat, forceRemove = null) => {
+        if (!targetChat || regularActionLoading) return;
+        const chatIdStr = String(targetChat.id);
+        const currentlyRegular = regularChatIdSet.has(chatIdStr) || Boolean(targetChat.is_regular_customer);
+        const shouldRemove = forceRemove !== null ? forceRemove : currentlyRegular;
+
+        setRegularActionLoading(true);
+        try {
+            if (shouldRemove) {
+                await axios.delete(`${API_URL}/api/chats/admin/${chatIdStr}/regular`, {
+                    headers: { Authorization: `Bearer ${token}` }
+                });
+                setRegularChats((prev) => prev.filter((c) => String(c.id) !== chatIdStr));
+                setChats((prev) => prev.map((c) => (String(c.id) === chatIdStr ? { ...c, is_regular_customer: false } : c)));
+            } else {
+                const res = await axios.post(`${API_URL}/api/chats/admin/${chatIdStr}/regular`, {}, {
+                    headers: { Authorization: `Bearer ${token}` }
+                });
+                const addedChat = res.data?.chat || { ...targetChat, is_regular_customer: true };
+                setRegularChats((prev) => {
+                    const filtered = prev.filter((c) => String(c.id) !== chatIdStr);
+                    return [addedChat, ...filtered];
+                });
+                setChats((prev) => prev.map((c) => (String(c.id) === chatIdStr ? { ...c, is_regular_customer: true } : c)));
+            }
+        } catch (err) {
+            alert(err.response?.data?.error || 'İşlem gerçekleştirilemedi.');
+        } finally {
+            setRegularActionLoading(false);
+            setRegularMenu(null);
         }
     };
 
@@ -1003,10 +1094,13 @@ const Chats = () => {
 
     // Performance Optimization: Memoize the chat list to prevent re-rendering on every keystroke
     const memoizedChatList = React.useMemo(() => {
-        return chats.map((chat) => (
+        return chats.map((chat) => {
+            const isRegular = regularChatIdSet.has(String(chat.id)) || Boolean(chat.is_regular_customer);
+            return (
             <button
                 key={chat.id}
                 onClick={() => fetchMessages(chat)}
+                onContextMenu={(e) => handleChatContextMenu(e, chat)}
                 className={`w-full px-4 py-4 md:p-5 flex items-center gap-4 hover:bg-white/5 active:bg-white/10 transition-all text-left border-b border-white/5 relative group ${selectedChat?.id === chat.id ? 'bg-fuchsia-600/10 border-r-4 border-r-fuchsia-600' : ''} ${chat.unread_count > 0 ? 'bg-fuchsia-500/20 shadow-[inset_0_0_30px_rgba(217,70,239,0.4)] border-l-4 border-l-fuchsia-500' : ''}`}
             >
                 <div className="relative shrink-0">
@@ -1044,6 +1138,11 @@ const Chats = () => {
                                 {chat.user_is_premium && (
                                     <span className="px-1.5 py-0.5 rounded-full bg-gradient-to-r from-pink-600/40 to-purple-600/40 border border-pink-400/50 text-pink-200 text-[9px] font-black tracking-wide shrink-0">
                                         👑 PREMIUM
+                                    </span>
+                                )}
+                                {isRegular && (
+                                    <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[9px] font-black tracking-wide shrink-0">
+                                        DAİMİ
                                     </span>
                                 )}
                             </div>
@@ -1092,8 +1191,20 @@ const Chats = () => {
                     </div>
                 </div>
             </button>
-        ));
-    }, [chats, selectedChat]);
+            );
+        });
+    }, [chats, selectedChat, regularChatIdSet, handleChatContextMenu]);
+
+    const filteredRegularChats = React.useMemo(() => {
+        const q = regularSearch.trim().toLowerCase();
+        if (!q) return regularChats;
+        return regularChats.filter((c) =>
+            String(c.user_name || '').toLowerCase().includes(q) ||
+            String(c.user_email || '').toLowerCase().includes(q) ||
+            String(c.operator_name || '').toLowerCase().includes(q) ||
+            String(c.last_message || '').toLowerCase().includes(q)
+        );
+    }, [regularChats, regularSearch]);
 
     // Performance Optimization: Memoize message elements to prevent re-rendering when typing
     const memoizedMessageList = React.useMemo(() => {
@@ -1378,21 +1489,36 @@ const Chats = () => {
         <div className={`${isPhone ? 'fixed inset-0 z-20 flex flex-col h-[100dvh]' : 'flex flex-col md:flex-row h-[100dvh] md:h-screen'} w-full bg-slate-950/50 overflow-hidden`}>
             <div className={`${isPhone ? (selectedChat ? 'hidden' : 'flex w-full') : `${selectedChat ? 'hidden md:flex' : 'flex'} w-full md:w-96`} h-full border-r border-white/5 flex-col bg-slate-900/50`}>
                 <div className="px-4 py-4 md:px-5 md:py-5 border-b border-white/10 md:border-white/5 bg-slate-950/80 md:bg-transparent backdrop-blur-xl flex items-center justify-between gap-2 shrink-0">
-                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                    <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                         <button
                             type="button"
                             onClick={() => setSidebarTab('chats')}
-                            className={`text-left transition cursor-pointer ${
-                                canSeeTopBuyers
-                                    ? `px-3 py-1.5 rounded-xl border text-base md:text-lg font-black tracking-tight ${
-                                        sidebarTab === 'chats'
-                                            ? 'bg-white/10 border-white/20 text-white shadow'
-                                            : 'bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-white/5'
-                                    }`
-                                    : 'text-3xl md:text-2xl font-black tracking-tight text-white border-0 bg-transparent p-0'
+                            className={`px-3 py-1.5 rounded-xl border text-xs md:text-sm font-black tracking-tight transition cursor-pointer ${
+                                sidebarTab === 'chats'
+                                    ? 'bg-white/10 border-white/20 text-white shadow'
+                                    : 'bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-white/5'
                             }`}
                         >
                             Sohbetler
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setSidebarTab('regulars');
+                                fetchRegularChats();
+                            }}
+                            className={`px-3 py-1.5 rounded-xl border text-xs font-black tracking-tight flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
+                                sidebarTab === 'regulars'
+                                    ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300 shadow-lg shadow-emerald-500/10'
+                                    : 'bg-white/5 border-white/10 text-slate-300 hover:text-emerald-300 hover:border-emerald-500/30'
+                            }`}
+                        >
+                            <span>Daimi Müşteriler</span>
+                            {regularChats.length > 0 && (
+                                <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/25 text-emerald-200 text-[10px] font-black">
+                                    {regularChats.length}
+                                </span>
+                            )}
                         </button>
                         {canSeeTopBuyers && (
                             <button
@@ -1404,7 +1530,6 @@ const Chats = () => {
                                         : 'bg-white/5 border-white/10 text-slate-300 hover:text-amber-300 hover:border-amber-500/30'
                                 }`}
                             >
-                                <span>👑</span>
                                 <span>En Çok Alım Yapanlar</span>
                             </button>
                         )}
@@ -1428,6 +1553,120 @@ const Chats = () => {
                         isActive={sidebarTab === 'top_buyers'}
                         onOpenChat={handleOpenChatById}
                     />
+                ) : sidebarTab === 'regulars' ? (
+                    <div className="flex-1 flex flex-col min-h-0">
+                        <div className="px-4 py-3 border-b border-white/5 flex items-center gap-2 shrink-0">
+                            <input
+                                type="text"
+                                value={regularSearch}
+                                onChange={(e) => setRegularSearch(e.target.value)}
+                                placeholder="Kullanıcı veya operatör ara..."
+                                className="flex-1 bg-slate-950/80 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500/50"
+                            />
+                            <button
+                                type="button"
+                                onClick={fetchRegularChats}
+                                className="px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-xs font-bold shrink-0"
+                                title="Yenile"
+                            >
+                                ↻
+                            </button>
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto pb-4 md:pb-0">
+                            {regularsLoading && regularChats.length === 0 ? (
+                                <div className="p-8 text-center text-xs text-slate-500">Yükleniyor...</div>
+                            ) : filteredRegularChats.length === 0 ? (
+                                <div className="p-8 text-center text-xs text-slate-400 leading-relaxed">
+                                    Henüz daimi müşteri eklenmemiş.<br />
+                                    <span className="text-slate-500">
+                                        Sohbetler listesinde kullanıcıya sağ tıklayıp &ldquo;Daimi Müşterilere Ekle&rdquo; diyebilirsiniz.
+                                    </span>
+                                </div>
+                            ) : (
+                                filteredRegularChats.map((chat) => (
+                                    <div
+                                        key={`reg-${chat.id}`}
+                                        onClick={() => fetchMessages(chat)}
+                                        onContextMenu={(e) => handleChatContextMenu(e, chat)}
+                                        className={`w-full px-4 py-3.5 flex items-center gap-3.5 hover:bg-white/5 active:bg-white/10 transition-all text-left border-b border-white/5 cursor-pointer relative group ${selectedChat?.id === chat.id ? 'bg-emerald-500/10 border-r-4 border-r-emerald-500' : ''} ${chat.unread_count > 0 ? 'bg-fuchsia-500/15 border-l-4 border-l-fuchsia-500' : ''}`}
+                                    >
+                                        <div className="relative shrink-0">
+                                            <div className="w-14 h-14 rounded-2xl overflow-hidden border-2 border-emerald-500/35 shadow-lg">
+                                                {chat.user_avatar ? (
+                                                    <img
+                                                        src={chat.user_avatar}
+                                                        alt={chat.user_name}
+                                                        className="w-full h-full object-cover"
+                                                        onError={(e) => {
+                                                            e.target.style.display = 'none';
+                                                            if (e.target.nextSibling) e.target.nextSibling.style.display = 'flex';
+                                                        }}
+                                                    />
+                                                ) : null}
+                                                <div
+                                                    className="w-full h-full bg-gradient-to-br from-emerald-600 to-teal-700 flex items-center justify-center"
+                                                    style={{ display: chat.user_avatar ? 'none' : 'flex' }}
+                                                >
+                                                    <span className="text-white font-black text-lg">
+                                                        {chat.user_name?.charAt(0)?.toUpperCase() || '?'}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex-1 min-w-0">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <h3 className="font-black text-sm text-white truncate uppercase tracking-tight">
+                                                    {chat.user_name}
+                                                </h3>
+                                                <div className="flex items-center gap-1.5 shrink-0">
+                                                    <span className="text-[10px] text-slate-500 font-bold">
+                                                        {formatTime(chat.last_message_at)}
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleToggleRegularCustomer(chat, true);
+                                                        }}
+                                                        title="Daimi Müşterilerden Çıkar"
+                                                        className="w-5 h-5 rounded-md bg-white/5 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 flex items-center justify-center text-[11px] font-bold transition"
+                                                    >
+                                                        ✕
+                                                    </button>
+                                                </div>
+                                            </div>
+
+                                            <div className="flex items-center gap-1.5 mt-1">
+                                                {chat.operator_avatar && (
+                                                    <img
+                                                        src={chat.operator_avatar}
+                                                        alt={chat.operator_name}
+                                                        className="w-4 h-4 rounded-full object-cover border border-amber-400/40 shrink-0"
+                                                    />
+                                                )}
+                                                <span className="text-[11px] font-bold text-amber-300 truncate">
+                                                    Operatör: {chat.operator_name || 'Bilinmiyor'}
+                                                </span>
+                                            </div>
+
+                                            <div className="flex items-center justify-between gap-2 mt-1">
+                                                <p className="text-xs text-slate-400 truncate">
+                                                    {formatMessagePreview(chat.last_message)}
+                                                </p>
+                                                {chat.unread_count > 0 && (
+                                                    <span className="bg-fuchsia-600 text-white text-[10px] font-black min-w-[18px] h-4 px-1 flex items-center justify-center rounded-full shrink-0">
+                                                        {chat.unread_count}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))
+                            )}
+                        </div>
+                    </div>
                 ) : (
                     <div
                         ref={chatListRef}
@@ -2343,6 +2582,41 @@ const Chats = () => {
                             )}
                         </div>
                     </div>
+                </div>
+            )}
+            {regularMenu && (
+                <div
+                    onClick={(e) => e.stopPropagation()}
+                    style={{ left: regularMenu.x, top: regularMenu.y }}
+                    className="fixed z-[120] w-60 rounded-2xl bg-slate-900/95 border border-white/15 shadow-2xl backdrop-blur-xl p-1.5 text-xs"
+                >
+                    <div className="px-3 py-2 border-b border-white/10 mb-1">
+                        <p className="font-black text-white truncate">{regularMenu.chat.user_name}</p>
+                        <p className="text-[11px] text-amber-300 truncate mt-0.5">
+                            Operatör: {regularMenu.chat.operator_name || 'Bilinmiyor'}
+                        </p>
+                    </div>
+                    {regularChatIdSet.has(String(regularMenu.chat.id)) || regularMenu.chat.is_regular_customer ? (
+                        <button
+                            type="button"
+                            disabled={regularActionLoading}
+                            onClick={() => handleToggleRegularCustomer(regularMenu.chat, true)}
+                            className="w-full text-left px-3 py-2.5 rounded-xl font-bold text-rose-300 hover:bg-rose-500/15 transition flex items-center justify-between"
+                        >
+                            <span>Daimi Müşterilerden Çıkar</span>
+                            <span>✕</span>
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            disabled={regularActionLoading}
+                            onClick={() => handleToggleRegularCustomer(regularMenu.chat, false)}
+                            className="w-full text-left px-3 py-2.5 rounded-xl font-bold text-emerald-300 hover:bg-emerald-500/15 transition flex items-center justify-between"
+                        >
+                            <span>Daimi Müşterilere Ekle</span>
+                            <span>+</span>
+                        </button>
+                    )}
                 </div>
             )}
         </div>

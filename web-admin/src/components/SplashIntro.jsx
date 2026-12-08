@@ -1,95 +1,220 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+
+const EMBER_COLORS = ['#fb7185', '#e11d48', '#c084fc', '#fda4af', '#f59e0b'];
 
 const SplashIntro = ({ onComplete }) => {
     const [isExiting, setIsExiting] = useState(false);
 
+    const embers = useMemo(
+        () =>
+            Array.from({ length: 56 }, (_, i) => {
+                const color = EMBER_COLORS[i % EMBER_COLORS.length];
+                return {
+                    id: i,
+                    size: (i % 3) + 1.2,
+                    left: `${(i * 19.7 + (i % 5) * 3.1) % 100}%`,
+                    top: `${65 + ((i * 13.3) % 45)}%`,
+                    color,
+                    delay: `${-((i * 0.73) % 10)}s`,
+                    duration: `${6 + (i % 5) * 1.4}s`,
+                    opacity: 0.35 + (i % 4) * 0.14,
+                };
+            }),
+        []
+    );
+
     useEffect(() => {
+        let fadeTimer;
         const timer = setTimeout(() => {
             setIsExiting(true);
-            setTimeout(onComplete, 1000); // Wait for fade out
-        }, 3500);
-        return () => clearTimeout(timer);
+            fadeTimer = setTimeout(onComplete, 950);
+        }, 3400);
+        return () => {
+            clearTimeout(timer);
+            if (fadeTimer) clearTimeout(fadeTimer);
+        };
     }, [onComplete]);
 
     return (
-        <div className={`fixed inset-0 z-[9999] flex items-center justify-center bg-[#020617] transition-opacity duration-1000 ${isExiting ? 'opacity-0' : 'opacity-100'}`}>
-            {/* Background Atmosphere - Moved to back */}
-            <div className="absolute inset-0 pointer-events-none overflow-hidden">
-                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[1200px] h-[1200px] bg-blue-600/5 blur-[180px] rounded-full animate-glow-pulse" />
+        <div
+            className={`fixed inset-0 z-[9999] flex items-center justify-center bg-[#06030b] overflow-hidden select-none transition-all duration-1000 ${
+                isExiting ? 'opacity-0 scale-[1.02]' : 'opacity-100 scale-100'
+            }`}
+        >
+            {/* Deep Passionate Velvet Backdrop */}
+            <div className="absolute inset-0 pointer-events-none">
+                <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(190,24,93,0.14)_0%,rgba(88,28,135,0.10)_38%,rgba(6,3,11,0.98)_78%)]" />
+                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[900px] h-[520px] bg-rose-600/10 blur-[150px] rounded-full animate-ember-breathe" />
+                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[620px] h-[320px] bg-fuchsia-700/10 blur-[120px] rounded-full animate-ember-breathe-slow" />
+                {/* Subtle Cinema Vignette */}
+                <div className="absolute inset-0 shadow-[inset_0_0_160px_rgba(0,0,0,0.92)]" />
             </div>
 
-            {/* Particles Container - Elevated z-index and fixed position to prevent mouse disappearance */}
+            {/* Volumetric Left-to-Right Dim Cinematic Light Beam */}
+            <div className="absolute inset-0 pointer-events-none overflow-hidden z-10">
+                <div className="cinematic-dim-beam" />
+                <div className="cinematic-dim-beam-soft" />
+            </div>
+
+            {/* Rising Warm Embers */}
             <div className="absolute inset-0 overflow-hidden pointer-events-none z-10">
-                {[...Array(80)].map((_, i) => (
+                {embers.map((p) => (
                     <div
-                        key={i}
-                        className="absolute rounded-full spark-particle"
+                        key={p.id}
+                        className="absolute rounded-full ember-particle"
                         style={{
-                            width: (Math.random() * 3 + 1) + 'px',
-                            height: (Math.random() * 3 + 1) + 'px',
-                            left: Math.random() * 100 + '%',
-                            top: (Math.random() * 100 + 10) + '%',
-                            background: ['#3b82f6', '#6366f1', '#ffffff'][Math.floor(Math.random() * 3)],
-                            boxShadow: `0 0 15px ${['#3b82f6', '#6366f1', '#ffffff'][Math.floor(Math.random() * 3)]}`,
-                            animationDelay: (Math.random() * -15) + 's',
-                            animationDuration: (Math.random() * 6 + 4) + 's',
-                            opacity: 0.8
+                            width: `${p.size}px`,
+                            height: `${p.size}px`,
+                            left: p.left,
+                            top: p.top,
+                            background: p.color,
+                            boxShadow: `0 0 12px ${p.color}`,
+                            animationDelay: p.delay,
+                            animationDuration: p.duration,
+                            opacity: p.opacity,
                         }}
                     />
                 ))}
             </div>
 
-            <div className="relative z-20 text-center animate-zoom-in">
-                <h1 className="text-6xl md:text-8xl font-sans font-black tracking-[0.1em] text-transparent bg-clip-text bg-gradient-to-r from-white via-blue-200 to-white bg-[length:200%_auto] animate-gradient-text drop-shadow-[0_20px_50px_rgba(0,0,0,0.8)]">
-                    Falka Software
-                </h1>
-                <div className="mt-6 flex justify-center gap-2">
-                    <div className="h-[2px] w-24 bg-gradient-to-r from-transparent via-blue-500 to-transparent animate-width-expand" />
+            {/* Center Typography Stage */}
+            <div className="relative z-20 px-6 text-center animate-cinema-reveal">
+                <div className="relative inline-block">
+                    {/* Base velvet-dark sculpted title */}
+                    <h1 className="text-5xl sm:text-6xl md:text-8xl font-sans font-black tracking-[0.12em] text-transparent bg-clip-text bg-gradient-to-b from-rose-100/80 via-slate-300/65 to-rose-950/70 drop-shadow-[0_18px_45px_rgba(0,0,0,0.95)]">
+                        Falka Software
+                    </h1>
+
+                    {/* Specular dim-warm light sweep passing left -> right over the lettering */}
+                    <h1
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 text-5xl sm:text-6xl md:text-8xl font-sans font-black tracking-[0.12em] text-transparent bg-clip-text text-light-sweep"
+                    >
+                        Falka Software
+                    </h1>
                 </div>
-                <p className="mt-4 text-[10px] uppercase tracking-[0.4em] font-black text-slate-500 animate-fade-in-up">
+
+                {/* Horizon line + gliding warm glint */}
+                <div className="mt-6 flex justify-center">
+                    <div className="relative h-[1.5px] w-44 md:w-64 overflow-hidden rounded-full bg-gradient-to-r from-transparent via-rose-500/45 to-transparent animate-line-reveal">
+                        <div className="horizon-glint" />
+                    </div>
+                </div>
+
+                <p className="mt-5 text-[10px] md:text-[11px] uppercase tracking-[0.48em] font-black text-rose-200/55 animate-subtitle-rise">
                     Falka, at the heart of the future.
                 </p>
             </div>
 
             <style dangerouslySetInnerHTML={{ __html: `
-                @keyframes spark-float-anim {
-                    0% { transform: translateY(0) translateX(0) scale(1); opacity: 0; }
-                    20% { opacity: 1; }
+                @keyframes ember-rise {
+                    0% { transform: translateY(0) translateX(0) scale(0.8); opacity: 0; }
+                    18% { opacity: 0.85; }
+                    82% { opacity: 0.65; }
+                    100% { transform: translateY(-95vh) translateX(28px) scale(0.4); opacity: 0; }
+                }
+                @keyframes ember-breathe {
+                    0%, 100% { opacity: 0.42; transform: translate(-50%, -50%) scale(1); }
+                    50% { opacity: 0.72; transform: translate(-50%, -50%) scale(1.09); }
+                }
+                @keyframes beam-pass {
+                    0% {
+                        transform: translateX(-140%) skewX(-22deg);
+                        opacity: 0;
+                    }
+                    18% { opacity: 0.9; }
+                    55% { opacity: 1; }
+                    85% { opacity: 0.55; }
+                    100% {
+                        transform: translateX(220%) skewX(-22deg);
+                        opacity: 0;
+                    }
+                }
+                @keyframes text-sheen-pass {
+                    0% { background-position: 140% center; opacity: 0; }
+                    14% { opacity: 1; }
                     80% { opacity: 1; }
-                    100% { transform: translateY(-120vh) translateX(40px) scale(0.5); opacity: 0; }
+                    100% { background-position: -60% center; opacity: 0.35; }
                 }
-                @keyframes spark-flicker-anim {
-                    0%, 100% { opacity: 1; filter: brightness(1.2); }
-                    50% { opacity: 0.6; filter: brightness(1.8); }
+                @keyframes glint-pass {
+                    0% { transform: translateX(-120%); opacity: 0; }
+                    25% { opacity: 1; }
+                    100% { transform: translateX(360%); opacity: 0; }
                 }
-                @keyframes gradient-text-anim {
-                    0% { background-position: 0% center; }
-                    50% { background-position: 100% center; }
-                    100% { background-position: 0% center; }
-                }
-                @keyframes zoom-in-anim {
-                    0% { transform: scale(0.9); opacity: 0; filter: blur(20px); }
+                @keyframes cinema-reveal {
+                    0% { transform: scale(0.93); opacity: 0; filter: blur(14px); }
                     100% { transform: scale(1); opacity: 1; filter: blur(0); }
                 }
-                @keyframes width-expand {
-                    0% { width: 0; opacity: 0; }
-                    100% { width: 96px; opacity: 1; }
+                @keyframes line-reveal {
+                    0% { transform: scaleX(0); opacity: 0; }
+                    100% { transform: scaleX(1); opacity: 1; }
                 }
-                @keyframes fade-in-up {
-                    0% { transform: translateY(10px); opacity: 0; }
-                    100% { transform: translateY(0); opacity: 1; }
+                @keyframes subtitle-rise {
+                    0% { transform: translateY(10px); opacity: 0; letter-spacing: 0.62em; }
+                    100% { transform: translateY(0); opacity: 1; letter-spacing: 0.48em; }
                 }
-                @keyframes glow-pulse-anim {
-                    0% { opacity: 0.3; transform: translate(-50%, -50%) scale(1); }
-                    50% { opacity: 0.5; transform: translate(-50%, -50%) scale(1.1); }
-                    100% { opacity: 0.3; transform: translate(-50%, -50%) scale(1); }
+                .cinematic-dim-beam {
+                    position: absolute;
+                    top: -20%;
+                    bottom: -20%;
+                    left: 0;
+                    width: 42%;
+                    background: linear-gradient(
+                        90deg,
+                        transparent 0%,
+                        rgba(225, 29, 72, 0.05) 28%,
+                        rgba(253, 164, 175, 0.16) 50%,
+                        rgba(192, 132, 252, 0.08) 72%,
+                        transparent 100%
+                    );
+                    filter: blur(42px);
+                    animation: beam-pass 3.1s cubic-bezier(0.25, 0.8, 0.25, 1) 0.25s forwards;
                 }
-                .animate-glow-pulse { animation: glow-pulse-anim 8s ease-in-out infinite; }
-                .spark-particle { animation: spark-float-anim 12s linear infinite, spark-flicker-anim 0.2s infinite; }
-                .animate-gradient-text { animation: gradient-text-anim 5s ease infinite; }
-                .animate-zoom-in { animation: zoom-in-anim 3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-                .animate-width-expand { animation: width-expand 2.5s 1s ease-out forwards; opacity: 0; }
-                .animate-fade-in-up { animation: fade-in-up 2s 1.5s ease-out forwards; opacity: 0; }
+                .cinematic-dim-beam-soft {
+                    position: absolute;
+                    top: -15%;
+                    bottom: -15%;
+                    left: 0;
+                    width: 18%;
+                    background: linear-gradient(
+                        90deg,
+                        transparent 0%,
+                        rgba(255, 228, 230, 0.14) 50%,
+                        transparent 100%
+                    );
+                    filter: blur(22px);
+                    animation: beam-pass 2.85s cubic-bezier(0.22, 1, 0.36, 1) 0.4s forwards;
+                }
+                .text-light-sweep {
+                    background-image: linear-gradient(
+                        110deg,
+                        transparent 0%,
+                        transparent 34%,
+                        rgba(225, 29, 72, 0.55) 43%,
+                        rgba(255, 241, 242, 0.96) 50%,
+                        rgba(251, 191, 36, 0.55) 57%,
+                        transparent 66%,
+                        transparent 100%
+                    );
+                    background-size: 260% 100%;
+                    filter: drop-shadow(0 0 18px rgba(244, 63, 94, 0.35));
+                    animation: text-sheen-pass 2.9s cubic-bezier(0.22, 1, 0.36, 1) 0.35s forwards;
+                }
+                .horizon-glint {
+                    position: absolute;
+                    top: 0;
+                    bottom: 0;
+                    left: 0;
+                    width: 35%;
+                    background: linear-gradient(90deg, transparent, rgba(255, 228, 230, 0.95), transparent);
+                    animation: glint-pass 2.4s ease-in-out 0.65s forwards;
+                }
+                .animate-ember-breathe { animation: ember-breathe 6s ease-in-out infinite; }
+                .animate-ember-breathe-slow { animation: ember-breathe 9s ease-in-out infinite reverse; }
+                .ember-particle { animation: ember-rise 9s linear infinite; }
+                .animate-cinema-reveal { animation: cinema-reveal 1.8s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+                .animate-line-reveal { animation: line-reveal 1.6s 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards; opacity: 0; }
+                .animate-subtitle-rise { animation: subtitle-rise 1.6s 0.95s ease-out forwards; opacity: 0; }
             `}} />
         </div>
     );

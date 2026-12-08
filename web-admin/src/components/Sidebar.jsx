@@ -142,7 +142,7 @@ export default function Sidebar() {
                             <span className="text-transparent bg-clip-text bg-gradient-to-r from-fuchsia-300 via-pink-200 to-purple-300">Soft</span>
                         </h1>
                         <p className="text-[9px] font-bold text-fuchsia-300/60 tracking-[0.22em] uppercase mt-1">
-                            ADMIN PANEL
+                            FIVA PANEL
                         </p>
                     </div>
                 </div>

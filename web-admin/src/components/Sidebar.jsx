@@ -32,6 +32,8 @@ import {
     Sparkles
 } from 'lucide-react';
 
+import falkaLogo from '../assets/falkasoft-logo.jpg';
+
 export default function Sidebar() {
     const location = useLocation();
     const { user, token, logout } = useAuth();
@@ -125,14 +127,23 @@ export default function Sidebar() {
     return (
         <div className="hidden md:flex w-64 bg-slate-950 border-r border-white/5 h-screen fixed top-0 left-0 flex-col z-50">
             {/* Logo */}
-            <div className="px-8 py-8 mb-2">
-                <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 bg-blue-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-600/20">
-                        <Shield size={20} className="text-white" />
+            <div className="px-6 py-7 mb-2">
+                <div className="flex items-center gap-3.5">
+                    <div className="w-10 h-10 rounded-xl overflow-hidden ring-1 ring-fuchsia-400/30 shadow-lg shadow-fuchsia-950/60 shrink-0 bg-[#230618]">
+                        <img
+                            src={falkaLogo}
+                            alt="FalkaSoft"
+                            className="w-full h-full object-cover scale-110"
+                        />
                     </div>
-                    <div>
-                        <h1 className="text-xl font-black tracking-tighter text-white leading-none">FALKA</h1>
-                        <p className="text-[10px] font-black text-blue-500 tracking-[0.2em] mt-1">SOFTWARE</p>
+                    <div className="min-w-0">
+                        <h1 className="text-[21px] font-black tracking-tight leading-none">
+                            <span className="text-white">Falka</span>
+                            <span className="text-transparent bg-clip-text bg-gradient-to-r from-fuchsia-300 via-pink-200 to-purple-300">Soft</span>
+                        </h1>
+                        <p className="text-[9px] font-bold text-fuchsia-300/60 tracking-[0.22em] uppercase mt-1">
+                            ADMIN PANEL
+                        </p>
                     </div>
                 </div>
             </div>

@@ -2115,381 +2115,278 @@ const Chats = () => {
                         </span>
                     </div>
 
-                    {/* Scrollable Content Container (Both User and Operator visible directly) */}
-                    <div className="flex-1 overflow-y-auto p-4 space-y-6 scrollbar-thin scrollbar-thumb-slate-700 scrollbar-track-transparent">
+                    {/* Scrollable Content Container (Compact info, prominent notes) */}
+                    <div className="flex-1 overflow-y-auto p-3.5 space-y-3 scrollbar-thin scrollbar-thumb-slate-700 scrollbar-track-transparent">
 
-                        {/* ================= SECTION 1: KARŞI TARAF (MÜŞTERİ) ================= */}
-                        <div className="space-y-4">
-                            <div className="flex items-center justify-between border-b border-white/10 pb-2 gap-2">
-                                <h5 className="text-xs font-black uppercase tracking-wider text-purple-400 flex items-center gap-2">
-                                    <span>👤</span>
-                                    <span>Karşı Taraf </span>
-                                </h5>
-                                <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                                    {selectedChat.user_is_premium ? (
-                                        <span className="text-[10px] font-black text-pink-200 bg-gradient-to-r from-pink-600/40 to-purple-600/40 border border-pink-400/50 px-2 py-0.5 rounded-full shrink-0">
-                                            👑 PREMIUM
-                                        </span>
-                                    ) : (
-                                        <span className="text-[10px] font-bold text-slate-400 bg-slate-800/80 border border-white/10 px-2 py-0.5 rounded-full shrink-0">
-                                            Premium Yok
-                                        </span>
-                                    )}
-                                    {selectedChat.vip_level > 0 && (
-                                        <span className="text-[10px] font-black text-amber-300 bg-amber-500/20 border border-amber-500/40 px-2 py-0.5 rounded-full shrink-0">
-                                            💎 VIP Lv.{selectedChat.vip_level}
-                                        </span>
-                                    )}
-                                    {!selectedChat.user_has_real_payment && (
-                                        Number(selectedChat.user_ai_messages_count || 0) < 5 ? (
-                                            <span className="text-[10px] font-black text-cyan-300 bg-cyan-500/15 border border-cyan-500/35 px-2 py-0.5 rounded-full shrink-0">
-                                                🤖 AI Cevaplıyor ({Number(selectedChat.user_ai_messages_count || 0)}/5)
+                        {/* Compact User Card */}
+                        <div className="p-3 bg-slate-950/75 border border-white/10 rounded-2xl space-y-2.5">
+                            <div className="flex items-center gap-3">
+                                <div className="relative shrink-0">
+                                    <div className="w-11 h-11 rounded-xl overflow-hidden border border-purple-500/40 bg-slate-800">
+                                        {selectedChat.user_avatar ? (
+                                            <img
+                                                src={selectedChat.user_avatar}
+                                                alt={selectedChat.user_name}
+                                                className="w-full h-full object-cover"
+                                                onError={(e) => {
+                                                    e.target.style.display = 'none';
+                                                    e.target.nextSibling.style.display = 'flex';
+                                                }}
+                                            />
+                                        ) : null}
+                                        <div
+                                            className="w-full h-full bg-gradient-to-br from-purple-600 to-indigo-600 flex items-center justify-center"
+                                            style={{ display: selectedChat.user_avatar ? 'none' : 'flex' }}
+                                        >
+                                            <span className="text-white font-black text-base">
+                                                {selectedChat.user_name?.charAt(0)?.toUpperCase() || '?'}
                                             </span>
-                                        ) : (
-                                            <span className="text-[10px] font-black text-amber-300 bg-amber-500/15 border border-amber-500/35 px-2 py-0.5 rounded-full shrink-0">
-                                                🤖 AI Bitti (5/5)
-                                            </span>
-                                        )
-                                    )}
-                                </div>
-                            </div>
-
-                            {/* User Hero Card */}
-                            <div className="relative p-4 bg-gradient-to-br from-slate-950 via-slate-900 to-purple-950/40 border border-purple-500/20 rounded-2xl shadow-xl overflow-hidden group">
-                                <div className="absolute top-0 right-0 w-28 h-28 bg-purple-500/10 rounded-full blur-2xl pointer-events-none"></div>
-
-                                <div className="flex items-center gap-3.5 relative z-10">
-                                    <div className="relative shrink-0">
-                                        <div className="w-14 h-14 rounded-2xl overflow-hidden border-2 border-purple-500/40 shadow-xl bg-slate-800">
-                                            {selectedChat.user_avatar ? (
-                                                <img
-                                                    src={selectedChat.user_avatar}
-                                                    alt={selectedChat.user_name}
-                                                    className="w-full h-full object-cover"
-                                                    onError={(e) => {
-                                                        e.target.style.display = 'none';
-                                                        e.target.nextSibling.style.display = 'flex';
-                                                    }}
-                                                />
-                                            ) : null}
-                                            <div
-                                                className="w-full h-full bg-gradient-to-br from-purple-600 to-indigo-600 flex items-center justify-center"
-                                                style={{ display: selectedChat.user_avatar ? 'none' : 'flex' }}
-                                            >
-                                                <span className="text-white font-black text-xl">
-                                                    {selectedChat.user_name?.charAt(0)?.toUpperCase() || '?'}
-                                                </span>
-                                            </div>
                                         </div>
-                                        <div className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-green-500 rounded-full border-2 border-slate-900 shadow"></div>
                                     </div>
+                                    <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-green-500 rounded-full border-2 border-slate-900"></div>
+                                </div>
 
-                                    <div className="min-w-0 flex-1 space-y-1">
-                                        <div className="flex items-center gap-1.5 min-w-0">
-                                            <h3 className="text-base font-black text-white truncate uppercase tracking-tight">
-                                                {selectedChat.user_name}
-                                            </h3>
+                                <div className="min-w-0 flex-1">
+                                    <div className="flex items-center justify-between gap-1.5">
+                                        <h3 className="text-sm font-black text-white truncate uppercase tracking-tight">
+                                            {selectedChat.user_name}
+                                        </h3>
+                                        <div className="flex items-center gap-1 shrink-0">
                                             {selectedChat.user_is_premium && (
-                                                <span className="px-1.5 py-0.5 rounded-full bg-gradient-to-r from-pink-600/40 to-purple-600/40 border border-pink-400/50 text-pink-200 text-[9px] font-black tracking-wide shrink-0">
-                                                    👑 PREMIUM
+                                                <span className="text-[9px] font-black text-pink-200 bg-pink-500/20 border border-pink-400/40 px-1.5 py-0.5 rounded-full">
+                                                    VIP
+                                                </span>
+                                            )}
+                                            {selectedChat.vip_level > 0 && (
+                                                <span className="text-[9px] font-black text-amber-300 bg-amber-500/15 border border-amber-500/35 px-1.5 py-0.5 rounded-full">
+                                                    Lv.{selectedChat.vip_level}
+                                                </span>
+                                            )}
+                                            {!selectedChat.user_has_real_payment && (
+                                                <span className="text-[9px] font-black text-cyan-300 bg-cyan-500/15 border border-cyan-500/30 px-1.5 py-0.5 rounded-full">
+                                                    AI {Number(selectedChat.user_ai_messages_count || 0)}/5
                                                 </span>
                                             )}
                                         </div>
-                                        {selectedChat.user_email && (
-                                            <p className="text-xs font-medium text-purple-300/80 truncate normal-case tracking-normal">
-                                                {selectedChat.user_email}
-                                            </p>
-                                        )}
-
-                                        {/* Coin Balance Pill + Quick +/- */}
-                                        <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-amber-500/10 border border-amber-500/25 rounded-full">
-                                                <span className="text-xs">🪙</span>
-                                                <span className="text-amber-400 font-black text-xs">
-                                                    {selectedChat.user_balance !== undefined && selectedChat.user_balance !== null
-                                                        ? Number(selectedChat.user_balance).toLocaleString()
-                                                        : '0'}
-                                                </span>
-                                                <span className="text-amber-500/80 text-[9px] font-bold uppercase">Coin</span>
-                                            </div>
-                                            {['admin', 'super_admin'].includes(user?.role) && (
-                                                <div className="inline-flex items-center gap-1 bg-slate-950/70 border border-white/10 rounded-full px-1.5 py-0.5">
-                                                    <button
-                                                        type="button"
-                                                        disabled={coinAdjustLoading}
-                                                        onClick={() => handleAdjustUserCoins(-(Math.abs(parseInt(coinAdjustInput || '10', 10)) || 10))}
-                                                        className="w-5 h-5 rounded-full bg-rose-500/20 hover:bg-rose-500/40 text-rose-300 text-xs font-black flex items-center justify-center transition disabled:opacity-40"
-                                                        title="Coin Eksilt"
-                                                    >
-                                                        −
-                                                    </button>
-                                                    <input
-                                                        type="number"
-                                                        min="1"
-                                                        value={coinAdjustInput}
-                                                        onChange={(e) => setCoinAdjustInput(e.target.value)}
-                                                        placeholder="10"
-                                                        aria-label="Coin miktarı"
-                                                        className="w-12 bg-transparent text-center text-[11px] font-bold text-white outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                                                    />
-                                                    <button
-                                                        type="button"
-                                                        disabled={coinAdjustLoading}
-                                                        onClick={() => handleAdjustUserCoins(Math.abs(parseInt(coinAdjustInput || '10', 10)) || 10)}
-                                                        className="w-5 h-5 rounded-full bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-300 text-xs font-black flex items-center justify-center transition disabled:opacity-40"
-                                                        title="Coin Artır"
-                                                    >
-                                                        +
-                                                    </button>
-                                                </div>
-                                            )}
-                                        </div>
                                     </div>
-                                </div>
-
-                                {/* Grid Details */}
-                                <div className="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-white/10">
-                                    <div className="bg-slate-900/80 border border-white/5 p-2 rounded-xl">
-                                        <p className="text-[9px] font-bold text-slate-400 uppercase">📍 Şehir</p>
-                                        <p className="text-xs font-black text-white mt-0.5 truncate">
-                                            {selectedChat.user_city || selectedChat.city || 'Belirtilmedi'}
+                                    {selectedChat.user_email && (
+                                        <p className="text-[11px] text-slate-400 truncate">
+                                            {selectedChat.user_email}
                                         </p>
-                                    </div>
-                                    <div className="bg-slate-900/80 border border-white/5 p-2 rounded-xl">
-                                        <p className="text-[9px] font-bold text-slate-400 uppercase">🎂 Yaş</p>
-                                        <p className="text-xs font-black text-white mt-0.5 truncate">
-                                            {selectedChat.age ? `${selectedChat.age} Yaş` : 'Belirtilmedi'}
-                                        </p>
-                                    </div>
-                                    <div className="bg-slate-900/80 border border-white/5 p-2 rounded-xl">
-                                        <p className="text-[9px] font-bold text-slate-400 uppercase">💼 Meslek</p>
-                                        <p className="text-xs font-black text-white mt-0.5 truncate">
-                                            {selectedChat.job || 'Belirtilmedi'}
-                                        </p>
-                                    </div>
-                                    <div className="bg-slate-900/80 border border-white/5 p-2 rounded-xl">
-                                        <p className="text-[9px] font-bold text-slate-400 uppercase">👤 Cinsiyet</p>
-                                        <p className="text-xs font-black text-white mt-0.5 truncate">
-                                            {formatGender(selectedChat.gender)}
-                                        </p>
-                                    </div>
-                                </div>
-
-                                {/* Bio */}
-                                {selectedChat.user_bio && (
-                                    <div className="mt-2.5 bg-purple-950/30 border border-purple-500/20 p-2.5 rounded-xl text-xs text-purple-200 italic leading-relaxed">
-                                        "{selectedChat.user_bio}"
-                                    </div>
-                                )}
-
-                                {/* Interests */}
-                                {(selectedChat.user_interests || selectedChat.interests) && (
-                                    <div className="mt-2.5">
-                                        <p className="text-[9px] font-bold text-slate-400 uppercase mb-1">🎯 İlgi Alanları</p>
-                                        <div className="flex flex-wrap gap-1">
-                                            {(selectedChat.user_interests || selectedChat.interests).toString().split(',').map((interest, idx) => (
-                                                <span key={idx} className="bg-purple-500/15 border border-purple-500/30 text-purple-300 text-[10px] font-bold px-2 py-0.5 rounded-md">
-                                                    {interest.trim()}
-                                                </span>
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-
-                            {/* User Notes Area */}
-                            <div className="bg-slate-950/60 border border-white/10 p-3.5 rounded-2xl space-y-2.5">
-                                <div className="flex items-center justify-between">
-                                    <label className="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                                        <span>📝</span>
-                                        <span>Kullanıcıya Özel Notlar</span>
-                                    </label>
-                                    {notesSavedStatus ? (
-                                        <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded animate-pulse">
-                                            {notesSavedStatus}
-                                        </span>
-                                    ) : (
-                                        <span className="text-[10px] text-slate-500 font-bold">Enter: Kaydet • Shift+Enter: Alt Satır</span>
                                     )}
                                 </div>
-                                <textarea
-                                    value={userNotes}
-                                    onChange={(e) => {
-                                        const val = e.target.value;
-                                        setUserNotes(val);
-                                        if (selectedChat) {
-                                            localStorage.setItem(`draft_user_notes_${selectedChat.id}`, val);
-                                            setSelectedChat(prev => prev ? { ...prev, user_notes: val, notes: val } : prev);
-                                            setChats(prev => prev.map(c => c.id === selectedChat.id ? { ...c, user_notes: val, notes: val } : c));
-                                            if (saveUserNotesTimeoutRef.current) clearTimeout(saveUserNotesTimeoutRef.current);
-                                            saveUserNotesTimeoutRef.current = setTimeout(() => {
-                                                handleSaveNotes(selectedChat.id, val, 'user');
-                                            }, 800);
-                                        }
-                                    }}
-                                    onBlur={() => {
-                                        if (selectedChat?.id) {
-                                            if (saveUserNotesTimeoutRef.current) clearTimeout(saveUserNotesTimeoutRef.current);
-                                            handleSaveNotes(selectedChat.id, userNotes, 'user');
-                                        }
-                                    }}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter' && !e.shiftKey) {
-                                            e.preventDefault();
-                                            if (saveUserNotesTimeoutRef.current) clearTimeout(saveUserNotesTimeoutRef.current);
-                                            handleSaveNotes(selectedChat.id, userNotes, 'user');
-                                        }
-                                    }}
-                                    placeholder="Örn: Bu kişi Ankara'da yaşıyor, yazılım mühendisi..."
-                                    className="w-full h-56 min-h-[200px] bg-slate-900 border border-white/15 rounded-xl p-3 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500/20 transition-all resize-y font-medium leading-relaxed"
-                                />
-                                <button
-                                    onClick={() => {
-                                        if (saveUserNotesTimeoutRef.current) clearTimeout(saveUserNotesTimeoutRef.current);
-                                        handleSaveNotes(selectedChat.id, userNotes, 'user');
-                                    }}
-                                    disabled={savingNotes}
-                                    className="w-full py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 active:scale-95 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-purple-600/30 transition-all disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
-                                >
-                                    {savingNotes ? 'Kaydediliyor...' : '💾 Notu Kaydet (Enter)'}
-                                </button>
+                            </div>
+
+                            {/* Compact Meta + Coin Controls */}
+                            <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/5 flex-wrap">
+                                <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-300 flex-wrap">
+                                    <span>📍 {selectedChat.user_city || selectedChat.city || 'Şehir yok'}</span>
+                                    {selectedChat.age && <span className="text-slate-500">•</span>}
+                                    {selectedChat.age && <span>{selectedChat.age} Yaş</span>}
+                                    <span className="text-slate-500">•</span>
+                                    <span>{formatGender(selectedChat.gender)}</span>
+                                    {selectedChat.job && (
+                                        <>
+                                            <span className="text-slate-500">•</span>
+                                            <span className="text-slate-400 truncate max-w-[110px]">{selectedChat.job}</span>
+                                        </>
+                                    )}
+                                </div>
+
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-500/15 border border-amber-500/30 rounded-full text-amber-300 font-black text-[11px]">
+                                        🪙 {selectedChat.user_balance !== undefined && selectedChat.user_balance !== null ? Number(selectedChat.user_balance).toLocaleString() : '0'}
+                                    </span>
+                                    {['admin', 'super_admin'].includes(user?.role) && (
+                                        <div className="inline-flex items-center gap-0.5 bg-slate-900 border border-white/10 rounded-full px-1 py-0.5">
+                                            <button
+                                                type="button"
+                                                disabled={coinAdjustLoading}
+                                                onClick={() => handleAdjustUserCoins(-(Math.abs(parseInt(coinAdjustInput || '10', 10)) || 10))}
+                                                className="w-4 h-4 rounded-full bg-rose-500/20 hover:bg-rose-500/40 text-rose-300 text-[11px] font-black flex items-center justify-center transition disabled:opacity-40"
+                                                title="Coin Eksilt"
+                                            >
+                                                −
+                                            </button>
+                                            <input
+                                                type="number"
+                                                min="1"
+                                                value={coinAdjustInput}
+                                                onChange={(e) => setCoinAdjustInput(e.target.value)}
+                                                placeholder="10"
+                                                aria-label="Coin miktarı"
+                                                className="w-9 bg-transparent text-center text-[10px] font-bold text-white outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                            />
+                                            <button
+                                                type="button"
+                                                disabled={coinAdjustLoading}
+                                                onClick={() => handleAdjustUserCoins(Math.abs(parseInt(coinAdjustInput || '10', 10)) || 10)}
+                                                className="w-4 h-4 rounded-full bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-300 text-[11px] font-black flex items-center justify-center transition disabled:opacity-40"
+                                                title="Coin Artır"
+                                            >
+                                                +
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
                             </div>
                         </div>
 
-                        {/* ================= SECTION 2: OPERATÖR PROFİLİ (KADIN/SAHTE) ================= */}
-                        <div className="space-y-4 pt-2">
-                            <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                                <h5 className="text-xs font-black uppercase tracking-wider text-fuchsia-400 flex items-center gap-2">
-                                    <span>🎭</span>
-                                    <span>Operatör Profili</span>
-                                </h5>
-                            </div>
-
-                            {/* Operator Hero Card */}
-                            <div className="relative p-4 bg-gradient-to-br from-slate-950 via-slate-900 to-fuchsia-950/40 border border-fuchsia-500/25 rounded-2xl shadow-xl overflow-hidden">
-                                <div className="absolute top-0 right-0 w-28 h-28 bg-fuchsia-500/10 rounded-full blur-2xl pointer-events-none"></div>
-
-                                <div className="flex items-center gap-3.5 relative z-10">
-                                    <div className="relative shrink-0">
-                                        <div className="w-14 h-14 rounded-2xl overflow-hidden border-2 border-fuchsia-500/50 shadow-xl shadow-fuchsia-500/20 bg-slate-800">
-                                            {selectedChat.operator_avatar ? (
-                                                <img
-                                                    src={selectedChat.operator_avatar}
-                                                    alt={selectedChat.operator_name}
-                                                    className="w-full h-full object-cover"
-                                                    onError={(e) => {
-                                                        e.target.style.display = 'none';
-                                                        e.target.nextSibling.style.display = 'flex';
-                                                    }}
-                                                />
-                                            ) : null}
-                                            <div
-                                                className="w-full h-full bg-gradient-to-br from-fuchsia-600 to-pink-600 flex items-center justify-center"
-                                                style={{ display: selectedChat.operator_avatar ? 'none' : 'flex' }}
-                                            >
-                                                <span className="text-white font-black text-xl">
-                                                    {selectedChat.operator_name?.charAt(0)?.toUpperCase() || 'O'}
-                                                </span>
-                                            </div>
-                                        </div>
-                                        <div className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-fuchsia-500 rounded-full border-2 border-slate-900 shadow"></div>
-                                    </div>
-
-                                    <div className="min-w-0 flex-1 space-y-1">
-                                        <h3 className="text-base font-black text-white truncate uppercase tracking-tight">
-                                            {selectedChat.operator_name}
-                                        </h3>
-
-                                    </div>
-                                </div>
-
-                                {/* Grid Details */}
-                                <div className="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-white/10">
-                                    <div className="bg-slate-900/80 border border-white/5 p-2 rounded-xl">
-                                        <p className="text-[9px] font-bold text-slate-400 uppercase">📍 Şehir</p>
-                                        <p className="text-xs font-black text-fuchsia-300 mt-0.5 truncate">
-                                            {selectedChat.operator_city || 'İstanbul'}
-                                        </p>
-                                    </div>
-                                    <div className="bg-slate-900/80 border border-white/5 p-2 rounded-xl">
-                                        <p className="text-[9px] font-bold text-slate-400 uppercase">🎂 Yaş</p>
-                                        <p className="text-xs font-black text-fuchsia-300 mt-0.5 truncate">
-                                            {selectedChat.operator_age ? `${selectedChat.operator_age} Yaş` : '24 Yaş'}
-                                        </p>
-                                    </div>
-                                    <div className="bg-slate-900/80 border border-white/5 p-2 rounded-xl">
-                                        <p className="text-[9px] font-bold text-slate-400 uppercase">💼 Meslek / Rol</p>
-                                        <p className="text-xs font-black text-fuchsia-300 mt-0.5 truncate">
-                                            {selectedChat.operator_job || 'Mimar / Tasarımcı'}
-                                        </p>
-                                    </div>
-                                    <div className="bg-slate-900/80 border border-white/5 p-2 rounded-xl">
-                                        <p className="text-[9px] font-bold text-slate-400 uppercase">👤 Cinsiyet</p>
-                                        <p className="text-xs font-black text-fuchsia-300 mt-0.5 truncate">
-                                            {formatGender(selectedChat.operator_gender || 'kadin')}
-                                        </p>
-                                    </div>
+                        {/* PROMINENT USER NOTES */}
+                        <div className="bg-amber-500/[0.08] border-2 border-amber-400/50 p-3.5 rounded-2xl space-y-2 shadow-lg shadow-amber-500/10">
+                            <div className="flex items-center justify-between gap-2">
+                                <label className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                                    <span>📝</span>
+                                    <span>Kullanıcı Notu</span>
+                                </label>
+                                <div className="flex items-center gap-2">
+                                    {notesSavedStatus && (
+                                        <span className="text-[10px] font-bold text-emerald-300 bg-emerald-500/20 border border-emerald-500/35 px-2 py-0.5 rounded-full">
+                                            {notesSavedStatus}
+                                        </span>
+                                    )}
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            if (saveUserNotesTimeoutRef.current) clearTimeout(saveUserNotesTimeoutRef.current);
+                                            handleSaveNotes(selectedChat.id, userNotes, 'user');
+                                        }}
+                                        disabled={savingNotes}
+                                        className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[10px] uppercase tracking-wide transition disabled:opacity-50 cursor-pointer"
+                                    >
+                                        {savingNotes ? '...' : 'Kaydet'}
+                                    </button>
                                 </div>
                             </div>
+                            <textarea
+                                value={userNotes}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setUserNotes(val);
+                                    if (selectedChat) {
+                                        localStorage.setItem(`draft_user_notes_${selectedChat.id}`, val);
+                                        setSelectedChat(prev => prev ? { ...prev, user_notes: val, notes: val } : prev);
+                                        setChats(prev => prev.map(c => c.id === selectedChat.id ? { ...c, user_notes: val, notes: val } : c));
+                                        if (saveUserNotesTimeoutRef.current) clearTimeout(saveUserNotesTimeoutRef.current);
+                                        saveUserNotesTimeoutRef.current = setTimeout(() => {
+                                            handleSaveNotes(selectedChat.id, val, 'user');
+                                        }, 800);
+                                    }
+                                }}
+                                onBlur={() => {
+                                    if (selectedChat?.id) {
+                                        if (saveUserNotesTimeoutRef.current) clearTimeout(saveUserNotesTimeoutRef.current);
+                                        handleSaveNotes(selectedChat.id, userNotes, 'user');
+                                    }
+                                }}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && !e.shiftKey) {
+                                        e.preventDefault();
+                                        if (saveUserNotesTimeoutRef.current) clearTimeout(saveUserNotesTimeoutRef.current);
+                                        handleSaveNotes(selectedChat.id, userNotes, 'user');
+                                    }
+                                }}
+                                placeholder="Kullanıcı hakkında not ekle..."
+                                className="w-full h-44 min-h-[160px] bg-slate-950/90 border border-amber-400/30 rounded-xl p-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 transition-all resize-y font-semibold leading-relaxed"
+                            />
+                        </div>
 
-                            {/* Operator Notes Area */}
-                            <div className="bg-slate-950/60 border border-fuchsia-500/25 p-3.5 rounded-2xl space-y-2.5">
-                                <div className="flex items-center justify-between">
-                                    <label className="text-xs font-black uppercase tracking-wider text-fuchsia-300 flex items-center gap-1.5">
-                                        <span>📝</span>
-                                        <span>Operatöre Özel Notlar</span>
-                                    </label>
-                                    {operatorNotesSavedStatus ? (
-                                        <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded animate-pulse">
+                        {/* Compact Operator Strip */}
+                        <div className="p-2.5 bg-slate-950/75 border border-fuchsia-500/25 rounded-2xl flex items-center gap-3">
+                            <div className="relative shrink-0">
+                                <div className="w-9 h-9 rounded-xl overflow-hidden border border-fuchsia-500/50 bg-slate-800">
+                                    {selectedChat.operator_avatar ? (
+                                        <img
+                                            src={selectedChat.operator_avatar}
+                                            alt={selectedChat.operator_name}
+                                            className="w-full h-full object-cover"
+                                            onError={(e) => {
+                                                e.target.style.display = 'none';
+                                                e.target.nextSibling.style.display = 'flex';
+                                            }}
+                                        />
+                                    ) : null}
+                                    <div
+                                        className="w-full h-full bg-gradient-to-br from-fuchsia-600 to-pink-600 flex items-center justify-center"
+                                        style={{ display: selectedChat.operator_avatar ? 'none' : 'flex' }}
+                                    >
+                                        <span className="text-white font-black text-sm">
+                                            {selectedChat.operator_name?.charAt(0)?.toUpperCase() || 'O'}
+                                        </span>
+                                    </div>
+                                </div>
+                                <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-fuchsia-500 rounded-full border-2 border-slate-900"></div>
+                            </div>
+                            <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                    <span className="text-[10px] font-black uppercase text-fuchsia-400">Operatör:</span>
+                                    <h3 className="text-xs font-black text-white truncate uppercase">
+                                        {selectedChat.operator_name}
+                                    </h3>
+                                </div>
+                                <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                                    {selectedChat.operator_city || 'İstanbul'} • {selectedChat.operator_age ? `${selectedChat.operator_age} Yaş` : '24 Yaş'} • {selectedChat.operator_job || 'Mimar / Tasarımcı'}
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* PROMINENT OPERATOR NOTES */}
+                        <div className="bg-fuchsia-500/[0.08] border-2 border-fuchsia-400/50 p-3.5 rounded-2xl space-y-2 shadow-lg shadow-fuchsia-500/10">
+                            <div className="flex items-center justify-between gap-2">
+                                <label className="text-xs font-black uppercase tracking-wider text-fuchsia-300 flex items-center gap-1.5">
+                                    <span>📝</span>
+                                    <span>Operatör Notu</span>
+                                </label>
+                                <div className="flex items-center gap-2">
+                                    {operatorNotesSavedStatus && (
+                                        <span className="text-[10px] font-bold text-emerald-300 bg-emerald-500/20 border border-emerald-500/35 px-2 py-0.5 rounded-full">
                                             {operatorNotesSavedStatus}
                                         </span>
-                                    ) : (
-                                        <span className="text-[10px] text-slate-500 font-bold">Enter: Kaydet • Shift+Enter: Alt Satır</span>
                                     )}
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            if (saveOpNotesTimeoutRef.current) clearTimeout(saveOpNotesTimeoutRef.current);
+                                            handleSaveNotes(selectedChat.id, operatorNotes, 'operator');
+                                        }}
+                                        disabled={savingOperatorNotes}
+                                        className="px-2.5 py-1 rounded-lg bg-fuchsia-500 hover:bg-fuchsia-400 text-white font-black text-[10px] uppercase tracking-wide transition disabled:opacity-50 cursor-pointer"
+                                    >
+                                        {savingOperatorNotes ? '...' : 'Kaydet'}
+                                    </button>
                                 </div>
-                                <textarea
-                                    value={operatorNotes}
-                                    onChange={(e) => {
-                                        const val = e.target.value;
-                                        setOperatorNotes(val);
-                                        if (selectedChat) {
-                                            localStorage.setItem(`draft_op_notes_${selectedChat.id}`, val);
-                                            setSelectedChat(prev => prev ? { ...prev, operator_notes: val } : prev);
-                                            setChats(prev => prev.map(c => c.id === selectedChat.id ? { ...c, operator_notes: val } : c));
-                                            if (saveOpNotesTimeoutRef.current) clearTimeout(saveOpNotesTimeoutRef.current);
-                                            saveOpNotesTimeoutRef.current = setTimeout(() => {
-                                                handleSaveNotes(selectedChat.id, val, 'operator');
-                                            }, 800);
-                                        }
-                                    }}
-                                    onBlur={() => {
-                                        if (selectedChat?.id) {
-                                            if (saveOpNotesTimeoutRef.current) clearTimeout(saveOpNotesTimeoutRef.current);
-                                            handleSaveNotes(selectedChat.id, operatorNotes, 'operator');
-                                        }
-                                    }}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter' && !e.shiftKey) {
-                                            e.preventDefault();
-                                            if (saveOpNotesTimeoutRef.current) clearTimeout(saveOpNotesTimeoutRef.current);
-                                            handleSaveNotes(selectedChat.id, operatorNotes, 'operator');
-                                        }
-                                    }}
-                                    placeholder="Örn: Bu operatör/kadın profili hakkında özel notlar, hikayesi, konuşma tarzı..."
-                                    className="w-full h-56 min-h-[200px] bg-slate-900 border border-white/15 rounded-xl p-3 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-fuchsia-500 focus:ring-1 focus:ring-fuchsia-500/20 transition-all resize-y font-medium leading-relaxed"
-                                />
-                                <button
-                                    onClick={() => {
+                            </div>
+                            <textarea
+                                value={operatorNotes}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setOperatorNotes(val);
+                                    if (selectedChat) {
+                                        localStorage.setItem(`draft_op_notes_${selectedChat.id}`, val);
+                                        setSelectedChat(prev => prev ? { ...prev, operator_notes: val } : prev);
+                                        setChats(prev => prev.map(c => c.id === selectedChat.id ? { ...c, operator_notes: val } : c));
+                                        if (saveOpNotesTimeoutRef.current) clearTimeout(saveOpNotesTimeoutRef.current);
+                                        saveOpNotesTimeoutRef.current = setTimeout(() => {
+                                            handleSaveNotes(selectedChat.id, val, 'operator');
+                                        }, 800);
+                                    }
+                                }}
+                                onBlur={() => {
+                                    if (selectedChat?.id) {
                                         if (saveOpNotesTimeoutRef.current) clearTimeout(saveOpNotesTimeoutRef.current);
                                         handleSaveNotes(selectedChat.id, operatorNotes, 'operator');
-                                    }}
-                                    disabled={savingOperatorNotes}
-                                    className="w-full py-2.5 bg-gradient-to-r from-fuchsia-600 to-pink-600 hover:from-fuchsia-500 hover:to-pink-500 active:scale-95 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-fuchsia-600/30 transition-all disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
-                                >
-                                    {savingOperatorNotes ? 'Kaydediliyor...' : '💾 Operatör Notunu Kaydet (Enter)'}
-                                </button>
-                            </div>
-
+                                    }
+                                }}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && !e.shiftKey) {
+                                        e.preventDefault();
+                                        if (saveOpNotesTimeoutRef.current) clearTimeout(saveOpNotesTimeoutRef.current);
+                                        handleSaveNotes(selectedChat.id, operatorNotes, 'operator');
+                                    }
+                                }}
+                                placeholder="Operatör hakkında not ekle..."
+                                className="w-full h-44 min-h-[160px] bg-slate-950/90 border border-fuchsia-400/30 rounded-xl p-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-fuchsia-400 focus:ring-2 focus:ring-fuchsia-400/20 transition-all resize-y font-semibold leading-relaxed"
+                            />
                         </div>
 
                     </div>

@@ -1126,10 +1126,10 @@ const Chats = () => {
                 key={chat.id}
                 onClick={() => fetchMessages(chat)}
                 onContextMenu={(e) => handleChatContextMenu(e, chat)}
-                className={`w-full px-3.5 py-2.5 md:px-4 md:py-2 md:flex-1 md:min-h-[68px] md:max-h-[125px] flex items-center gap-3 hover:bg-white/[0.03] active:bg-white/[0.06] transition-all text-left border-b border-white/[0.05] relative group ${selectedChat?.id === chat.id ? 'bg-gradient-to-r from-rose-500/[0.14] via-fuchsia-500/[0.06] to-transparent border-r-[3px] border-r-rose-400' : ''} ${chat.unread_count > 0 ? 'bg-rose-500/[0.09] shadow-[inset_0_0_24px_rgba(244,63,94,0.16)] border-l-[3px] border-l-rose-500' : ''}`}
+                className={`w-full px-3.5 py-2.5 md:px-4 md:py-2.5 md:flex-1 md:min-h-[78px] md:max-h-[120px] flex items-center gap-3.5 hover:bg-white/[0.03] active:bg-white/[0.06] transition-all text-left border-b border-white/[0.05] relative group ${selectedChat?.id === chat.id ? 'bg-gradient-to-r from-rose-500/[0.14] via-fuchsia-500/[0.06] to-transparent border-r-[3px] border-r-rose-400' : ''} ${chat.unread_count > 0 ? 'bg-rose-500/[0.09] shadow-[inset_0_0_24px_rgba(244,63,94,0.16)] border-l-[3px] border-l-rose-500' : ''}`}
             >
                 <div className="relative shrink-0">
-                    <div className={`w-12 h-12 md:w-12 md:h-12 rounded-xl overflow-hidden border-2 shadow-lg transition-all ${chat.unread_count > 0 ? 'border-fuchsia-500 shadow-fuchsia-500/20' : 'border-white/5'}`}>
+                    <div className={`w-14 h-14 md:w-[58px] md:h-[58px] rounded-2xl overflow-hidden border-2 shadow-lg transition-all ${chat.unread_count > 0 ? 'border-fuchsia-500 shadow-fuchsia-500/20' : 'border-white/5'}`}>
                         {chat.user_avatar ? (
                             <img
                                 src={chat.user_avatar}
@@ -1145,61 +1145,61 @@ const Chats = () => {
                             className="w-full h-full bg-gradient-to-br from-rose-500 to-fuchsia-600 flex items-center justify-center"
                             style={{ display: chat.user_avatar ? 'none' : 'flex' }}
                         >
-                            <span className="text-white font-black text-base">
+                            <span className="text-white font-black text-lg">
                                 {chat.user_name?.charAt(0)?.toUpperCase() || '?'}
                             </span>
                         </div>
                     </div>
-                    <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-green-500 rounded-full border-2 border-[#060813] shadow"></div>
+                    <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-green-500 rounded-full border-2 border-[#060813] shadow"></div>
                 </div>
 
                 <div className="flex-1 overflow-hidden">
                     <div className="flex justify-between items-start">
                         <div className="flex flex-col flex-1 min-w-0">
                             <div className="flex items-center gap-1.5 min-w-0">
-                                <h3 className={`font-black text-sm leading-tight truncate transition-colors uppercase tracking-tight ${chat.unread_count > 0 ? 'text-rose-300' : 'text-white group-hover:text-rose-300'}`}>
+                                <h3 className={`font-black text-[15px] md:text-base leading-tight truncate transition-colors uppercase tracking-tight ${chat.unread_count > 0 ? 'text-rose-300' : 'text-white group-hover:text-rose-300'}`}>
                                     {chat.user_name}
                                 </h3>
                                 {chat.operator_name && (
-                                    <span className="text-[9px] font-bold text-rose-300/90 bg-rose-500/10 border border-rose-400/20 px-1.5 py-[1px] rounded shrink-0 truncate max-w-[96px]">
+                                    <span className="text-[10px] font-bold text-rose-300/90 bg-rose-500/10 border border-rose-400/20 px-1.5 py-[1px] rounded shrink-0 truncate max-w-[100px]">
                                         → {chat.operator_name}
                                     </span>
                                 )}
                                 {chat.user_is_premium && (
-                                    <span className="px-1.5 py-[1px] rounded-full bg-gradient-to-r from-pink-600/40 to-purple-600/40 border border-pink-400/50 text-pink-200 text-[8px] font-black tracking-wide shrink-0">
+                                    <span className="px-1.5 py-[1px] rounded-full bg-gradient-to-r from-pink-600/40 to-purple-600/40 border border-pink-400/50 text-pink-200 text-[9px] font-black tracking-wide shrink-0">
                                         PREMIUM
                                     </span>
                                 )}
                                 {isRegular && (
-                                    <span className="px-1.5 py-[1px] rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[8px] font-black tracking-wide shrink-0">
+                                    <span className="px-1.5 py-[1px] rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[9px] font-black tracking-wide shrink-0">
                                         DAİMİ
                                     </span>
                                 )}
                             </div>
                             {chat.user_email && (
-                                <p className="text-[10px] text-slate-400 font-medium truncate opacity-70 normal-case tracking-tight leading-tight mt-0.5">
+                                <p className="text-[11px] text-slate-400 font-medium truncate opacity-75 normal-case tracking-tight leading-tight mt-0.5">
                                     {chat.user_email}
                                 </p>
                             )}
-                            <p className={`text-xs truncate font-medium mt-0.5 leading-snug ${chat.unread_count > 0 ? 'text-white opacity-90' : 'text-slate-400 opacity-65'}`}>
+                            <p className={`text-[13px] truncate font-medium mt-1 leading-snug ${chat.unread_count > 0 ? 'text-white opacity-95' : 'text-slate-300 opacity-75'}`}>
                                 {formatMessagePreview(chat.last_message)}
                             </p>
                             {getWaitingTime(chat) && (
-                                <span className="text-[9px] font-bold text-amber-300 bg-amber-500/15 px-1.5 py-[1px] rounded border border-amber-500/30 mt-1 inline-block truncate w-fit max-w-full">
+                                <span className="text-[10px] font-bold text-amber-300 bg-amber-500/15 px-2 py-[1px] rounded border border-amber-500/30 mt-1 inline-block truncate w-fit max-w-full">
                                     {getWaitingTime(chat)}
                                 </span>
                             )}
                             {!chat.user_has_real_payment && (
                                 Number(chat.user_ai_messages_count || 0) < 5 ? (
                                     <span
-                                        className="text-[9px] font-bold text-cyan-300 bg-cyan-500/15 px-1.5 py-[1px] rounded border border-cyan-500/35 mt-1 inline-block truncate w-fit max-w-full"
+                                        className="text-[10px] font-bold text-cyan-300 bg-cyan-500/15 px-2 py-[1px] rounded border border-cyan-500/35 mt-1 inline-block truncate w-fit max-w-full"
                                         title={`Yeni üye — AI otomatik cevaplıyor (${Number(chat.user_ai_messages_count || 0)}/5)`}
                                     >
                                         AI Cevaplıyor ({Number(chat.user_ai_messages_count || 0)}/5)
                                     </span>
                                 ) : (
                                     <span
-                                        className="text-[9px] font-bold text-amber-300 bg-amber-500/15 px-1.5 py-[1px] rounded border border-amber-500/35 mt-1 inline-block truncate w-fit max-w-full"
+                                        className="text-[10px] font-bold text-amber-300 bg-amber-500/15 px-2 py-[1px] rounded border border-amber-500/35 mt-1 inline-block truncate w-fit max-w-full"
                                         title="AI 5/5 mesaj kotasını doldurdu — artık personel yazabilir"
                                     >
                                         AI Bitti (5/5)
@@ -1209,11 +1209,11 @@ const Chats = () => {
                         </div>
 
                         <div className="flex flex-col items-end gap-1.5 ml-2 shrink-0">
-                            <span className="text-[9px] text-slate-500 font-black shrink-0">
+                            <span className="text-[10px] text-slate-500 font-black shrink-0">
                                 {formatTime(chat.last_message_at)}
                             </span>
                             {chat.unread_count > 0 && (
-                                <div className="bg-rose-500 text-white text-[9px] font-black min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full shadow-lg shadow-rose-500/35">
+                                <div className="bg-rose-500 text-white text-[10px] font-black min-w-[20px] h-5 px-1.5 flex items-center justify-center rounded-full shadow-lg shadow-rose-500/35">
                                     {chat.unread_count}
                                 </div>
                             )}

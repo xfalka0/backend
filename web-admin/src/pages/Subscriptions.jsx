@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Crown, Clock, RefreshCw, XCircle, AlertTriangle, Eye, DollarSign, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { normalizeRole } from '../utils/mobile';
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -14,7 +15,8 @@ const maskName = (u) => {
 };
 
 export default function SubscriptionsPage() {
-    const { token } = useAuth();
+    const { token, user } = useAuth();
+    const canViewUserDetail = ['admin', 'super_admin'].includes(normalizeRole(user?.role));
     const navigate = useNavigate();
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -189,13 +191,15 @@ export default function SubscriptionsPage() {
                                                     {u.last_payment_at ? ` • ${new Date(u.last_payment_at).toLocaleDateString('tr-TR')}` : ''}
                                                 </p>
                                             </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => navigate(`/users/${u.id}`)}
-                                                className="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 text-xs font-black flex items-center gap-1.5 shrink-0"
-                                            >
-                                                <Eye size={13} /> Kullanıcıya Git
-                                            </button>
+                                            {canViewUserDetail && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => navigate(`/users/${u.id}`)}
+                                                    className="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 text-xs font-black flex items-center gap-1.5 shrink-0"
+                                                >
+                                                    <Eye size={13} /> Kullanıcıya Git
+                                                </button>
+                                            )}
                                         </div>
                                     ))}
                                 </div>

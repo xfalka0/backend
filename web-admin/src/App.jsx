@@ -30,6 +30,7 @@ import AutomationsPage from './pages/Automations';
 import AdminManagement from './pages/AdminManagement';
 import MaintenancePage from './pages/Maintenance';
 import AgencyPayoutsPage from './pages/AgencyPayouts';
+import ModeratorDashboard from './pages/ModeratorDashboard';
 import StaffDashboard from './pages/StaffDashboard';
 import StaffActivity from './pages/StaffActivity';
 import ReferralsPage from './pages/Referrals';
@@ -58,7 +59,7 @@ const Home = () => {
         return <Navigate to="/chats" replace />;
     }
     if (role === 'moderator') {
-        return <Navigate to="/chats" replace />;
+        return <ModeratorDashboard />;
     }
     if (role === 'admin' || role === 'super_admin') {
         return <Dashboard />;
@@ -161,8 +162,8 @@ function App() {
                         <Route element={<Layout />}>
                             <Route path="/" element={<Home />} />
 
-                            {/* General Dashboard - Restricted to Admin/Operator/Staff/Affiliater */}
-                            <Route element={<ProtectedRoute allowedRoles={['admin', 'super_admin', 'operator', 'staff', 'affiliater']} />}>
+                            {/* General Reports - Restricted to Admin/Moderator/Operator/Staff/Affiliater */}
+                            <Route element={<ProtectedRoute allowedRoles={['admin', 'super_admin', 'moderator', 'operator', 'staff', 'affiliater']} />}>
                                 <Route path="/reports" element={<ReportsPage />} />
                             </Route>
 
@@ -178,7 +179,6 @@ function App() {
                                 <Route path="/users" element={<UsersPage />} />
                                 <Route path="/users/:userId" element={<UserDetailPage />} />
                                 <Route path="/crm" element={<CRMPage />} />
-                                <Route path="/subscriptions" element={<SubscriptionsPage />} />
                                 <Route path="/withdrawals" element={<WithdrawalsPage />} />
                                 <Route path="/analytics" element={<AnalyticsPage />} />
                                 <Route path="/notifications" element={<NotificationsPage />} />
@@ -199,6 +199,7 @@ function App() {
                             <Route element={<ProtectedRoute allowedRoles={['admin', 'super_admin', 'moderator']} />}>
                                 <Route path="/profiles" element={<ProfilesPage />} />
                                 <Route path="/payments" element={<PaymentsPage />} />
+                                <Route path="/subscriptions" element={<SubscriptionsPage />} />
                                 <Route path="/social" element={<SocialPage />} />
                                 <Route path="/gifts" element={<GiftsPage />} />
                                 <Route path="/vip" element={<VipPage />} />

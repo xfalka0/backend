@@ -3063,7 +3063,7 @@ app.delete('/api/admin/gifts/:id', authenticateToken, authorizeRole('admin', 'su
 });
 
 // REPORTS API
-app.get('/api/admin/reports', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.get('/api/admin/reports', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     try {
         const result = await db.query(`
             SELECT r.*, u1.username as reporter_name, u2.username as reported_name
@@ -3078,7 +3078,7 @@ app.get('/api/admin/reports', authenticateToken, authorizeRole('admin', 'super_a
     }
 });
 
-app.put('/api/admin/reports/:id', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+app.put('/api/admin/reports/:id', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     const { id } = req.params;
     const { status } = req.body;
     try {

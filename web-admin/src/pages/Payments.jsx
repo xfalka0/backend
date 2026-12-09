@@ -273,9 +273,9 @@ export default function PaymentsPage() {
                                             <tr key={payment.id} className="group/row hover:bg-white/[0.02] transition-colors">
                                                 <td className="px-6 py-5">
                                                     <div
-                                                        onClick={() => payment.user_id && navigate(`/crm?userId=${payment.user_id}`)}
-                                                        className="flex items-center gap-3 cursor-pointer"
-                                                        title="Müşteri CRM Detayını Aç"
+                                                        onClick={() => canManagePackages && payment.user_id && navigate(`/crm?userId=${payment.user_id}`)}
+                                                        className={`flex items-center gap-3 ${canManagePackages ? 'cursor-pointer' : ''}`}
+                                                        title={canManagePackages ? 'Müşteri CRM Detayını Aç' : undefined}
                                                     >
                                                         <div className="w-8 h-8 rounded-lg bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-400 group-hover/row:bg-emerald-600 transition-all shrink-0">
                                                             {(payment.user_name || '?')[0].toUpperCase()}

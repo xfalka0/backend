@@ -7,6 +7,7 @@ import { isPhoneDevice, useIsPhone } from '../utils/mobile';
 import TopBuyersPanel from '../components/TopBuyersPanel';
 import ComposeChatModal from '../components/ComposeChatModal';
 import CustomerCrmDrawer from '../components/CustomerCrmDrawer';
+import HeartLoader from '../components/HeartLoader';
 
 const API_URL = '';
 const SOCKET_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
@@ -180,6 +181,7 @@ const Chats = () => {
     const CHATS_PER_PAGE = 10;
     const [chatPage, setChatPage] = useState(0);
     const [hasMoreServerChats, setHasMoreServerChats] = useState(true);
+    const [initialChatsLoading, setInitialChatsLoading] = useState(true);
     const [loadingMoreChats, setLoadingMoreChats] = useState(false);
     const [userNotes, setUserNotes] = useState('');
     const [savingNotes, setSavingNotes] = useState(false);
@@ -667,6 +669,7 @@ const Chats = () => {
         } finally {
             isFetchingChatsRef.current = false;
             setLoadingMoreChats(false);
+            if (!isLoadMore) setInitialChatsLoading(false);
         }
     };
 
@@ -1780,7 +1783,13 @@ const Chats = () => {
                             className="flex-1 overflow-y-auto md:flex md:flex-col md:overflow-y-auto pb-2 md:pb-0"
                             style={{ overflowAnchor: 'none' }}
                         >
-                            {memoizedChatList}
+                            {initialChatsLoading && chats.length === 0 ? (
+                                <div className="flex-1 min-h-[260px] flex flex-col items-center justify-center p-6">
+                                    <HeartLoader size={46} label="Sohbetler yükleniyor..." />
+                                </div>
+                            ) : (
+                                memoizedChatList
+                            )}
                             {loadingMoreChats && (
                                 <div className="p-3 text-center text-[11px] font-bold text-slate-500 animate-pulse uppercase tracking-widest">
                                     Daha fazla sohbet yükleniyor...
@@ -2335,10 +2344,14 @@ const Chats = () => {
                             </div>
                         </form>
                     </>
+                ) : initialChatsLoading && chats.length === 0 ? (
+                    <div className="flex-1 flex flex-col items-center justify-center bg-[#05060f]/60">
+                        <HeartLoader size={62} label="Sohbetler yükleniyor..." />
+                    </div>
                 ) : (
                     <div className="flex-1 flex flex-col items-center justify-center text-slate-500 gap-4">
-                        <div className="w-20 h-20 rounded-full bg-slate-900 flex items-center justify-center">
-                            <svg className="w-10 h-10 opacity-20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <div className="w-20 h-20 rounded-full bg-[#090b16] border border-white/[0.06] flex items-center justify-center">
+                            <svg className="w-10 h-10 opacity-25" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
                             </svg>
                         </div>

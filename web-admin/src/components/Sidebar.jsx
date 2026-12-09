@@ -87,7 +87,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
         {
             title: 'ANA MENÜ',
             items: [
-                { path: '/', icon: <LayoutDashboard size={17} />, label: 'Genel Bakış', roles: ['admin', 'super_admin', 'staff', 'operator', 'affiliater'] },
+                { path: '/', icon: <LayoutDashboard size={17} />, label: 'Genel Bakış', roles: ['admin', 'super_admin', 'moderator', 'staff', 'operator', 'affiliater'] },
                 { path: '/chats', matchPaths: ['/chats', '/formatted-chats'], icon: <MessageSquare size={17} />, label: 'Sohbetler', roles: ['admin', 'super_admin', 'moderator', 'operator', 'staff'] },
                 { path: '/users', icon: <Users size={17} />, label: 'Kullanıcılar', roles: ['admin', 'super_admin'] },
                 { path: '/profiles', icon: <UserSquare2 size={17} />, label: 'Profiller', roles: ['admin', 'super_admin', 'moderator'] },
@@ -115,7 +115,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
             items: [
                 { path: '/crm', icon: <Briefcase size={17} />, label: 'Müşteri CRM', roles: ['admin', 'super_admin'] },
                 { path: '/payments', icon: <CreditCard size={17} />, label: 'Ödemeler', roles: ['admin', 'super_admin', 'moderator'] },
-                { path: '/subscriptions', icon: <Crown size={17} />, label: 'Premium / Abonelikler', roles: ['admin', 'super_admin'] },
+                { path: '/subscriptions', icon: <Crown size={17} />, label: 'Premium / Abonelikler', roles: ['admin', 'super_admin', 'moderator'] },
                 { path: '/withdrawals', icon: <Wallet size={17} />, label: 'Para Çekme', roles: ['admin', 'super_admin'] },
                 { path: '/gifts', icon: <Gift size={17} />, label: 'Hediyeler', roles: ['admin', 'super_admin', 'moderator'] },
                 { path: '/vip', icon: <Crown size={17} />, label: 'Coin Fiyatları', roles: ['admin', 'super_admin', 'moderator'] },
@@ -127,7 +127,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
             title: 'SİSTEM & YÖNETİM',
             items: [
                 { path: '/automations', matchPaths: ['/automations', '/locked-photos'], icon: <Sparkles size={17} />, label: 'Otomasyonlar', roles: ['admin', 'super_admin', 'moderator'] },
-                { path: '/reports', icon: <ShieldCheck size={17} />, label: 'Destek / Raporlar', roles: ['admin', 'super_admin', 'staff'] },
+                { path: '/reports', icon: <ShieldCheck size={17} />, label: 'Destek / Raporlar', roles: ['admin', 'super_admin', 'moderator', 'staff'] },
                 { path: '/social', icon: <Video size={17} />, label: 'Keşfet Yönetimi', roles: ['admin', 'super_admin', 'moderator'] },
                 { path: '/notifications', icon: <BellRing size={17} />, label: 'Bildirimler', roles: ['admin', 'super_admin'] },
                 { path: '/campaigns', icon: <Tag size={17} />, label: 'Kampanyalar', roles: ['admin', 'super_admin'] },

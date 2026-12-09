@@ -86,7 +86,7 @@ router.delete('/analytics/ad-spends/:id', ...adminOnly, async (req, res) => {
 });
 
 // 3) Premium / Abonelik Yönetimi
-router.get('/subscriptions/overview', ...adminOnly, async (req, res) => {
+router.get('/subscriptions/overview', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     try {
         const excludeTest = req.query.excludeTest !== '0' && req.query.excludeTest !== 'false';
         const data = await getSubscriptionsOverview(db, { excludeTest });

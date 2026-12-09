@@ -63,13 +63,13 @@ const getWaitingTime = (chat) => {
     const diffMs = Date.now() - new Date(msgTime).getTime();
     if (isNaN(diffMs) || diffMs < 0) return null;
     const minutes = Math.floor(diffMs / 60000);
-    if (minutes < 1) return 'Az önce mesaj attı ⚡';
-    if (minutes < 60) return `${minutes} dk'dır yanıt bekliyor ⏳`;
+    if (minutes < 1) return 'Az önce mesaj attı';
+    if (minutes < 60) return `${minutes} dk'dır yanıt bekliyor`;
     const hours = Math.floor(minutes / 60);
     const remMinutes = minutes % 60;
-    if (hours < 24) return `${hours}sa ${remMinutes}dk'dır bekliyor ⏳`;
+    if (hours < 24) return `${hours}sa ${remMinutes}dk'dır bekliyor`;
     const days = Math.floor(hours / 24);
-    return `${days} gündür bekliyor ⏳`;
+    return `${days} gündür bekliyor`;
 };
 
 const getSmartHints = (chat) => {
@@ -161,6 +161,8 @@ const Chats = () => {
     const [composeInitialUser, setComposeInitialUser] = useState(null);
     const [selectedChat, setSelectedChat] = useState(null);
     const [showMobileDetails, setShowMobileDetails] = useState(false);
+    const [messageSearchOpen, setMessageSearchOpen] = useState(false);
+    const [messageSearchQuery, setMessageSearchQuery] = useState('');
     const [messages, setMessages] = useState([]);
     const [isTyping, setIsTyping] = useState(false);
     const [input, setInput] = useState('');
@@ -494,6 +496,11 @@ const Chats = () => {
             if (socketRef.current) socketRef.current.disconnect();
         };
     }, []);
+
+    useEffect(() => {
+        setMessageSearchQuery('');
+        setMessageSearchOpen(false);
+    }, [selectedChat?.id]);
 
     useEffect(() => {
         if (skipNextAutoScrollRef.current) {
@@ -1106,10 +1113,10 @@ const Chats = () => {
                 key={chat.id}
                 onClick={() => fetchMessages(chat)}
                 onContextMenu={(e) => handleChatContextMenu(e, chat)}
-                className={`w-full px-4 py-4 md:p-5 flex items-center gap-4 hover:bg-white/[0.03] active:bg-white/[0.06] transition-all text-left border-b border-white/[0.05] relative group ${selectedChat?.id === chat.id ? 'bg-gradient-to-r from-rose-500/[0.14] via-fuchsia-500/[0.06] to-transparent border-r-[3px] border-r-rose-400' : ''} ${chat.unread_count > 0 ? 'bg-rose-500/[0.09] shadow-[inset_0_0_24px_rgba(244,63,94,0.16)] border-l-[3px] border-l-rose-500' : ''}`}
+                className={`w-full px-3.5 py-2.5 md:px-4 md:py-3 flex items-center gap-3 hover:bg-white/[0.03] active:bg-white/[0.06] transition-all text-left border-b border-white/[0.05] relative group ${selectedChat?.id === chat.id ? 'bg-gradient-to-r from-rose-500/[0.14] via-fuchsia-500/[0.06] to-transparent border-r-[3px] border-r-rose-400' : ''} ${chat.unread_count > 0 ? 'bg-rose-500/[0.09] shadow-[inset_0_0_24px_rgba(244,63,94,0.16)] border-l-[3px] border-l-rose-500' : ''}`}
             >
                 <div className="relative shrink-0">
-                    <div className={`w-[68px] h-[68px] md:w-16 md:h-16 rounded-2xl overflow-hidden border-2 shadow-2xl transition-all ${chat.unread_count > 0 ? 'border-fuchsia-500 shadow-fuchsia-500/20' : 'border-white/5'}`}>
+                    <div className={`w-12 h-12 md:w-12 md:h-12 rounded-xl overflow-hidden border-2 shadow-lg transition-all ${chat.unread_count > 0 ? 'border-fuchsia-500 shadow-fuchsia-500/20' : 'border-white/5'}`}>
                         {chat.user_avatar ? (
                             <img
                                 src={chat.user_avatar}
@@ -1125,70 +1132,79 @@ const Chats = () => {
                             className="w-full h-full bg-gradient-to-br from-rose-500 to-fuchsia-600 flex items-center justify-center"
                             style={{ display: chat.user_avatar ? 'none' : 'flex' }}
                         >
-                            <span className="text-white font-black text-xl">
+                            <span className="text-white font-black text-base">
                                 {chat.user_name?.charAt(0)?.toUpperCase() || '?'}
                             </span>
                         </div>
                     </div>
-                    <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-green-500 rounded-full border-2 border-slate-900 shadow-lg"></div>
+                    <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-green-500 rounded-full border-2 border-[#060813] shadow"></div>
                 </div>
 
                 <div className="flex-1 overflow-hidden">
                     <div className="flex justify-between items-start">
                         <div className="flex flex-col flex-1 min-w-0">
                             <div className="flex items-center gap-1.5 min-w-0">
-                                <h3 className={`font-black text-lg truncate transition-colors uppercase tracking-tight ${chat.unread_count > 0 ? 'text-rose-300' : 'text-white group-hover:text-rose-300'}`}>
+                                <h3 className={`font-black text-sm leading-tight truncate transition-colors uppercase tracking-tight ${chat.unread_count > 0 ? 'text-rose-300' : 'text-white group-hover:text-rose-300'}`}>
                                     {chat.user_name}
                                 </h3>
                                 {chat.user_is_premium && (
-                                    <span className="px-1.5 py-0.5 rounded-full bg-gradient-to-r from-pink-600/40 to-purple-600/40 border border-pink-400/50 text-pink-200 text-[9px] font-black tracking-wide shrink-0">
-                                        👑 PREMIUM
+                                    <span className="px-1.5 py-[1px] rounded-full bg-gradient-to-r from-pink-600/40 to-purple-600/40 border border-pink-400/50 text-pink-200 text-[8px] font-black tracking-wide shrink-0">
+                                        PREMIUM
                                     </span>
                                 )}
                                 {isRegular && (
-                                    <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[9px] font-black tracking-wide shrink-0">
+                                    <span className="px-1.5 py-[1px] rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[8px] font-black tracking-wide shrink-0">
                                         DAİMİ
                                     </span>
                                 )}
                             </div>
-                            {chat.user_email && (
-                                <p className="text-[11px] text-slate-400 font-medium truncate opacity-70 normal-case tracking-tight">
-                                    {chat.user_email}
-                                </p>
+                            {(chat.user_email || chat.operator_name) && (
+                                <div className="flex items-center gap-1.5 min-w-0 mt-0.5">
+                                    {chat.user_email && (
+                                        <p className="text-[10px] text-slate-400 font-medium truncate opacity-70 normal-case tracking-tight leading-tight min-w-0">
+                                            {chat.user_email}
+                                        </p>
+                                    )}
+                                    {chat.operator_name && (
+                                        <span className="text-[9px] font-bold text-rose-300/90 bg-rose-500/10 border border-rose-400/20 px-1.5 py-[1px] rounded shrink-0 truncate max-w-[96px]">
+                                            → {chat.operator_name}
+                                        </span>
+                                    )}
+                                </div>
                             )}
-                            <p className={`text-sm truncate font-medium mt-1 ${chat.unread_count > 0 ? 'text-white opacity-90' : 'text-slate-400 opacity-60'}`}>
+                            <p className={`text-xs truncate font-medium mt-0.5 leading-snug ${chat.unread_count > 0 ? 'text-white opacity-90' : 'text-slate-400 opacity-65'}`}>
                                 {formatMessagePreview(chat.last_message)}
                             </p>
                             {getWaitingTime(chat) && (
-                                <span className="text-[10px] font-bold text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded border border-amber-500/30 mt-1 inline-block truncate">
+                                <span className="text-[9px] font-bold text-amber-300 bg-amber-500/15 px-1.5 py-[1px] rounded border border-amber-500/30 mt-1 inline-block truncate w-fit max-w-full">
                                     {getWaitingTime(chat)}
                                 </span>
                             )}
                             {!chat.user_has_real_payment && (
                                 Number(chat.user_ai_messages_count || 0) < 5 ? (
                                     <span
-                                        className="text-[10px] font-bold text-cyan-300 bg-cyan-500/15 px-2 py-0.5 rounded border border-cyan-500/35 mt-1 inline-block truncate"
+                                        className="text-[9px] font-bold text-cyan-300 bg-cyan-500/15 px-1.5 py-[1px] rounded border border-cyan-500/35 mt-1 inline-block truncate w-fit max-w-full"
                                         title={`Yeni üye — AI otomatik cevaplıyor (${Number(chat.user_ai_messages_count || 0)}/5)`}
                                     >
-                                        🤖 AI Cevaplıyor ({Number(chat.user_ai_messages_count || 0)}/5)
+                                        AI Cevaplıyor ({Number(chat.user_ai_messages_count || 0)}/5)
                                     </span>
                                 ) : (
                                     <span
-                                        className="text-[10px] font-bold text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded border border-amber-500/35 mt-1 inline-block truncate"
+                                        className="text-[9px] font-bold text-amber-300 bg-amber-500/15 px-1.5 py-[1px] rounded border border-amber-500/35 mt-1 inline-block truncate w-fit max-w-full"
                                         title="AI 5/5 mesaj kotasını doldurdu — artık personel yazabilir"
                                     >
-                                        🤖 AI Bitti (5/5)
+                                        AI Bitti (5/5)
                                     </span>
                                 )
                             )}
                         </div>
 
-                        <div className="flex flex-col items-end gap-2 ml-2">
-                            <span className="text-[10px] text-slate-500 font-black shrink-0">
+                        <div className="flex flex-col items-end gap-1.5 ml-2 shrink-0">
+                            <span className="text-[9px] text-slate-500 font-black shrink-0">
                                 {formatTime(chat.last_message_at)}
                             </span>
                             {chat.unread_count > 0 && (
-                                <div className="bg-rose-500 text-white text-[10px] font-black min-w-[20px] h-5 px-1.5 flex items-center justify-center rounded-full shadow-lg shadow-rose-500/35">
+                                <div className="bg-rose-500 text-white text-[9px] font-black min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full shadow-lg shadow-rose-500/35">
                                     {chat.unread_count}
                                 </div>
                             )}
@@ -1211,20 +1227,36 @@ const Chats = () => {
         );
     }, [regularChats, regularSearch]);
 
+    const filteredMessages = React.useMemo(() => {
+        const q = messageSearchQuery.trim().toLowerCase();
+        if (!q) return messages;
+        return messages.filter((m) =>
+            String(m.content || '').toLowerCase().includes(q) ||
+            String(m.gift_name || '').toLowerCase().includes(q)
+        );
+    }, [messages, messageSearchQuery]);
+
     // Performance Optimization: Memoize message elements to prevent re-rendering when typing
     const memoizedMessageList = React.useMemo(() => {
         if (!selectedChat) return null;
-        return messages.map((msg, idx) => {
+        if (filteredMessages.length === 0 && messageSearchQuery.trim()) {
+            return (
+                <div className="py-12 text-center text-xs font-semibold text-slate-500">
+                    &ldquo;{messageSearchQuery.trim()}&rdquo; için mesaj bulunamadı.
+                </div>
+            );
+        }
+        return filteredMessages.map((msg, idx) => {
             const isOutgoing = msg.sender_id == selectedChat.operator_id || msg.sender_id == user?.id;
             const isGift = Boolean(msg.content_type === 'gift' || msg.type === 'gift' || msg.gift_id);
             const senderLabel = msg.sender_id == selectedChat.operator_id && msg.sender_source === 'ai'
                 ? 'AI'
                 : msg.sender_id == selectedChat.operator_id && msg.sender_source === 'auto_message'
-                ? '⚡ Oto'
+                ? 'Oto'
                 : msg.sender_id == selectedChat.operator_id && msg.sender_source === 'locked_promo'
-                ? '🔒 Promo'
+                ? 'Promo'
                 : msg.sender_id == selectedChat.operator_id && msg.sender_source === 'numara_hook'
-                ? '📞 Hook'
+                ? 'Hook'
                 : (msg.sender_source === 'staff' || msg.staff_email || msg.staff_username || msg.staff_name)
                 ? (msg.staff_email || msg.staff_username || msg.staff_name || 'Personel')
                 : null;
@@ -1307,22 +1339,22 @@ const Chats = () => {
                             ) : msg.content_type === 'image' || msg.content_type === 'locked_image' || msg.type === 'image' || msg.type === 'locked_image' ? (
                                 <div className="relative">
                                     <div
-                                        className="relative group/img overflow-hidden rounded-lg cursor-zoom-in border border-white/10 shadow-2xl bg-black"
+                                        className="relative group/img overflow-hidden rounded-xl cursor-zoom-in border border-white/10 shadow-2xl bg-[#070a15]"
                                         onClick={() => window.open(msg.content, '_blank')}
                                     >
                                         <img
                                             src={msg.content}
-                                            className="max-w-full rounded-lg opacity-0 blur-3xl scale-105 group-hover/img:opacity-100 group-hover/img:blur-none group-hover/img:scale-100 transition-all duration-150"
+                                            className="max-w-full rounded-xl opacity-35 blur-2xl scale-105 group-hover/img:opacity-100 group-hover/img:blur-none group-hover/img:scale-100 transition-all duration-200"
                                             alt="Resim"
                                         />
-                                        <div className="absolute inset-0 bg-black flex items-center justify-center pointer-events-none transition-opacity duration-150 group-hover/img:opacity-0">
-                                            <span className="px-3 py-1.5 rounded-full bg-slate-900 border border-white/15 text-[10px] font-bold text-slate-200 shadow-lg">
-                                                👁️ Açmak için üstüne gel
+                                        <div className="absolute inset-0 bg-[#070a15]/55 backdrop-blur-md flex items-center justify-center pointer-events-none transition-opacity duration-200 group-hover/img:opacity-0">
+                                            <span className="px-3.5 py-1.5 rounded-full bg-[#090b16]/85 border border-white/15 text-[10px] font-bold text-slate-200 shadow-lg backdrop-blur-md">
+                                                Açmak için üstüne gel
                                             </span>
                                         </div>
                                         {(msg.content_type === 'locked_image' || msg.type === 'locked_image') && (
-                                            <div className={`absolute top-2 right-2 text-white text-[10px] px-2.5 py-1 rounded-full flex items-center gap-1 font-bold shadow-lg backdrop-blur-md border pointer-events-none ${msg.is_unlocked ? 'bg-emerald-600/90 border-emerald-400/50' : 'bg-rose-600/90 border-rose-400/50'}`}>
-                                                <span>{msg.is_unlocked ? '🔓' : '🔒'}</span> {msg.is_unlocked ? 'Açıldı' : 'Açılmadı'} ({msg.unlock_cost || 200} Coin)
+                                            <div className={`absolute top-2 right-2 text-white text-[10px] px-2.5 py-1 rounded-full flex items-center gap-1 font-bold shadow-lg backdrop-blur-md border pointer-events-none ${msg.is_unlocked ? 'bg-emerald-600/85 border-emerald-400/50' : 'bg-rose-600/85 border-rose-400/50'}`}>
+                                                <span>{msg.is_unlocked ? 'Açıldı' : 'Kilitli'}</span> ({msg.unlock_cost || 200} Coin)
                                             </div>
                                         )}
                                     </div>
@@ -1411,7 +1443,7 @@ const Chats = () => {
             </div>
             );
         });
-    }, [messages, selectedChat, user?.id]);
+    }, [filteredMessages, messageSearchQuery, selectedChat, user?.id]);
 
     const openPresetMediaModal = async () => {
         if (!selectedChat?.user_id) return;
@@ -1753,7 +1785,7 @@ const Chats = () => {
                 {selectedChat ? (
                     <>
                         {/* Mobile Chat Header */}
-                        <div className={`${isPhone ? 'flex' : 'flex md:hidden'} sticky top-0 z-30 items-center justify-between gap-2.5 px-3 py-3 bg-slate-900/95 backdrop-blur-xl border-b border-white/10 shrink-0`}>
+                        <div className={`${isPhone ? 'flex' : 'flex md:hidden'} sticky top-0 z-30 items-center justify-between gap-2.5 px-3 py-3 bg-[#060813]/95 backdrop-blur-xl border-b border-white/[0.06] shrink-0`}>
                             <div className="flex items-center gap-2 min-w-0 flex-1">
                                 <button
                                     type="button"
@@ -1777,22 +1809,22 @@ const Chats = () => {
                                     <div className="flex items-center gap-1.5 min-w-0">
                                         <h3 className="text-base font-black text-white truncate uppercase tracking-tight">{selectedChat.user_name}</h3>
                                         {selectedChat.user_is_premium && (
-                                            <span className="px-1.5 py-0.5 rounded-full bg-gradient-to-r from-pink-600/40 to-purple-600/40 border border-pink-400/50 text-pink-200 text-[9px] font-black tracking-wide shrink-0">👑 PREMIUM</span>
+                                            <span className="px-1.5 py-0.5 rounded-full bg-gradient-to-r from-pink-600/40 to-purple-600/40 border border-pink-400/50 text-pink-200 text-[9px] font-black tracking-wide shrink-0">PREMIUM</span>
                                         )}
                                     </div>
                                     <div className="flex items-center gap-2 text-[11px] font-bold">
-                                        <span className="text-amber-400">🪙 {Number(selectedChat.user_balance || 0).toLocaleString()}</span>
+                                        <span className="text-amber-400">{Number(selectedChat.user_balance || 0).toLocaleString()} Coin</span>
                                         {selectedChat.operator_name && (
-                                            <span className="text-fuchsia-300/80 truncate">• 🎭 {selectedChat.operator_name}</span>
+                                            <span className="text-fuchsia-300/80 truncate">• {selectedChat.operator_name}</span>
                                         )}
                                         {!selectedChat.user_has_real_payment && (
                                             Number(selectedChat.user_ai_messages_count || 0) < 5 ? (
                                                 <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/35 text-cyan-300 text-[9px] font-black shrink-0">
-                                                    🤖 AI {Number(selectedChat.user_ai_messages_count || 0)}/5
+                                                    AI {Number(selectedChat.user_ai_messages_count || 0)}/5
                                                 </span>
                                             ) : (
                                                 <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[9px] font-black shrink-0">
-                                                    🤖 AI Bitti (5/5)
+                                                    AI Bitti (5/5)
                                                 </span>
                                             )
                                         )}
@@ -1806,6 +1838,98 @@ const Chats = () => {
                             >
                                 Profil & Notlar
                             </button>
+                        </div>
+
+                        {/* Desktop Single-Line Chat Header */}
+                        <div className={`${isPhone ? 'hidden' : 'hidden md:flex'} items-center justify-between gap-3 px-5 py-2.5 bg-[#060813]/90 backdrop-blur-xl border-b border-white/[0.06] shrink-0`}>
+                            <div className="flex items-center gap-2 min-w-0">
+                                <span className="text-xs font-black text-rose-300 uppercase tracking-tight truncate max-w-[140px]">
+                                    {selectedChat.operator_name || 'Operatör'}
+                                </span>
+                                <span className="text-slate-500 text-xs shrink-0">⇄</span>
+                                <span className="text-xs font-black text-white uppercase tracking-tight truncate max-w-[160px]">
+                                    {selectedChat.user_name}
+                                </span>
+                                <span className="text-slate-600 text-xs shrink-0">•</span>
+                                <span className="text-[11px] font-semibold text-slate-400 truncate max-w-[120px]">
+                                    {selectedChat.user_city || selectedChat.city || 'Şehir yok'}
+                                </span>
+                                <span className="text-slate-600 text-xs shrink-0">•</span>
+                                <span className="text-[11px] font-black text-amber-300 bg-amber-500/10 border border-amber-400/20 px-2 py-0.5 rounded-full shrink-0">
+                                    {Number(selectedChat.user_balance || 0).toLocaleString()} Coin
+                                </span>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                                {messageSearchOpen ? (
+                                    <div className="flex items-center gap-1.5 bg-[#0d1020] border border-rose-400/30 rounded-xl px-2.5 py-1">
+                                        <input
+                                            type="text"
+                                            value={messageSearchQuery}
+                                            onChange={(e) => setMessageSearchQuery(e.target.value)}
+                                            placeholder="Sohbette ara..."
+                                            autoFocus
+                                            className="w-36 bg-transparent text-xs text-white placeholder:text-slate-500 focus:outline-none"
+                                        />
+                                        {messageSearchQuery.trim() && (
+                                            <span className="text-[10px] font-bold text-rose-300 tabular-nums">
+                                                {filteredMessages.length}
+                                            </span>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setMessageSearchQuery('');
+                                                setMessageSearchOpen(false);
+                                            }}
+                                            className="text-slate-400 hover:text-white text-xs px-1 cursor-pointer"
+                                            title="Aramayı Kapat"
+                                        >
+                                            ×
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={() => setMessageSearchOpen(true)}
+                                        className="px-2.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-slate-300 hover:text-white text-[11px] font-bold flex items-center gap-1.5 transition cursor-pointer"
+                                        title="Sohbet İçi Mesaj Ara"
+                                    >
+                                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" />
+                                        </svg>
+                                        <span>Ara</span>
+                                    </button>
+                                )}
+
+                                {(() => {
+                                    const isCurrentRegular = regularChatIdSet.has(String(selectedChat.id)) || Boolean(selectedChat.is_regular_customer);
+                                    return (
+                                        <button
+                                            type="button"
+                                            disabled={regularActionLoading}
+                                            onClick={() => handleToggleRegularCustomer(selectedChat)}
+                                            className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-black transition cursor-pointer disabled:opacity-50 ${
+                                                isCurrentRegular
+                                                    ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300 hover:bg-emerald-500/25'
+                                                    : 'bg-white/[0.04] hover:bg-rose-500/15 border-white/[0.08] hover:border-rose-400/30 text-slate-200 hover:text-rose-200'
+                                            }`}
+                                            title={isCurrentRegular ? 'Daimi Müşterilerden Çıkar' : 'Daimi Müşterilere Ekle'}
+                                        >
+                                            {isCurrentRegular ? 'Daimi ✓' : 'Daimi Yap'}
+                                        </button>
+                                    );
+                                })()}
+
+                                {selectedChat.user_id && (
+                                    <Link
+                                        to={`/crm?userId=${selectedChat.user_id}`}
+                                        className="px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/25 text-rose-200 text-[11px] font-black transition"
+                                    >
+                                        CRM Aç
+                                    </Link>
+                                )}
+                            </div>
                         </div>
 
                         <div
@@ -1874,15 +1998,21 @@ const Chats = () => {
                                         onClick={() => setShowQuickMessages((open) => !open)}
                                         disabled={uploading}
                                         title="Hazır Mesajlar"
-                                        className="p-3 md:p-4 rounded-xl md:rounded-2xl border border-fuchsia-400/40 bg-fuchsia-500/15 text-fuchsia-300 hover:bg-fuchsia-500/30 active:scale-95 transition disabled:opacity-50 flex items-center justify-center shadow-lg shadow-fuchsia-500/10"
+                                        className={`p-3 md:p-3.5 rounded-xl md:rounded-2xl border transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center ${
+                                            showQuickMessages
+                                                ? 'bg-rose-500/20 border-rose-400/40 text-rose-200'
+                                                : 'bg-[#0d1020] border-white/[0.09] text-rose-300/90 hover:bg-rose-500/15 hover:border-rose-400/35 hover:text-rose-200'
+                                        }`}
                                     >
-                                        <span className="text-lg md:text-xl font-bold">⚡</span>
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                                        </svg>
                                     </button>
                                     {showQuickMessages && (
-                                        <div className="absolute bottom-[calc(100%+12px)] left-0 z-30 w-[calc(100vw-24px)] max-w-[336px] md:w-80 rounded-2xl border border-fuchsia-400/30 bg-slate-900 p-3 shadow-2xl shadow-fuchsia-950/50">
-                                            <p className="px-3 py-2 text-xs font-black uppercase tracking-widest text-fuchsia-300 border-b border-white/5 mb-1">Hazır mesajlar</p>
+                                        <div className="absolute bottom-[calc(100%+12px)] left-0 z-30 w-[calc(100vw-24px)] max-w-[336px] md:w-80 rounded-2xl border border-rose-400/25 bg-[#090b16] p-3 shadow-2xl shadow-black/70">
+                                            <p className="px-3 py-2 text-xs font-black uppercase tracking-widest text-rose-300 border-b border-white/[0.06] mb-1">Hazır mesajlar</p>
                                             {quickReplies.length > 0 ? quickReplies.map((qr) => (
-                                                <button key={qr.id} type="button" onClick={() => { setShowQuickMessages(false); sendQuickMessage(qr.content); }} className="block w-full rounded-xl px-4 py-3 text-left text-sm font-medium text-slate-200 transition hover:bg-fuchsia-500/20 hover:text-white">
+                                                <button key={qr.id} type="button" onClick={() => { setShowQuickMessages(false); sendQuickMessage(qr.content); }} className="block w-full rounded-xl px-4 py-3 text-left text-sm font-medium text-slate-200 transition hover:bg-rose-500/15 hover:text-white">
                                                     {qr.content}
                                                 </button>
                                             )) : (
@@ -1890,8 +2020,8 @@ const Chats = () => {
                                             )}
 
                                             {['admin', 'super_admin', 'moderator'].includes(user?.role) && (
-                                                <div className="border-t border-white/10 mt-1 pt-1">
-                                                    <Link to="/quick-replies" onClick={() => setShowQuickMessages(false)} className="block w-full rounded-xl px-4 py-3 text-center text-sm font-bold text-fuchsia-400 transition hover:bg-fuchsia-500/10">
+                                                <div className="border-t border-white/[0.06] mt-1 pt-1">
+                                                    <Link to="/quick-replies" onClick={() => setShowQuickMessages(false)} className="block w-full rounded-xl px-4 py-3 text-center text-sm font-bold text-rose-300 transition hover:bg-rose-500/10">
                                                         Mesajları Düzenle
                                                     </Link>
                                                 </div>
@@ -1912,17 +2042,21 @@ const Chats = () => {
                                         }}
                                         disabled={uploading}
                                         title="Sesli Mesajlar"
-                                        className="p-3 md:p-4 rounded-xl md:rounded-2xl border border-indigo-400/40 bg-indigo-500/15 text-indigo-300 hover:bg-indigo-500/30 active:scale-95 transition disabled:opacity-50 flex items-center justify-center shadow-lg shadow-indigo-500/10"
+                                        className={`p-3 md:p-3.5 rounded-xl md:rounded-2xl border transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center ${
+                                            showVoiceMessages
+                                                ? 'bg-rose-500/20 border-rose-400/40 text-rose-200'
+                                                : 'bg-[#0d1020] border-white/[0.09] text-rose-300/90 hover:bg-rose-500/15 hover:border-rose-400/35 hover:text-rose-200'
+                                        }`}
                                     >
-                                        <svg className="w-5 h-5 md:w-6 md:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
                                         </svg>
                                     </button>
                                     {showVoiceMessages && (
-                                        <div className="absolute bottom-[calc(100%+12px)] -left-10 md:left-0 z-30 w-[calc(100vw-24px)] max-w-[336px] md:w-80 rounded-2xl border border-indigo-400/30 bg-slate-900 p-3 shadow-2xl shadow-indigo-950/50">
-                                            <p className="px-3 py-2 text-xs font-black uppercase tracking-widest text-indigo-300 border-b border-white/5 mb-1">Sesli mesajlar</p>
+                                        <div className="absolute bottom-[calc(100%+12px)] -left-10 md:left-0 z-30 w-[calc(100vw-24px)] max-w-[336px] md:w-80 rounded-2xl border border-rose-400/25 bg-[#090b16] p-3 shadow-2xl shadow-black/70">
+                                            <p className="px-3 py-2 text-xs font-black uppercase tracking-widest text-rose-300 border-b border-white/[0.06] mb-1">Sesli mesajlar</p>
                                             {voiceMessages.length > 0 ? voiceMessages.map((vm) => (
-                                                <div key={vm.id} className="flex flex-col gap-2 rounded-xl p-3 border border-white/5 mb-2 hover:bg-indigo-500/10 transition">
+                                                <div key={vm.id} className="flex flex-col gap-2 rounded-xl p-3 border border-white/[0.06] mb-2 hover:bg-rose-500/10 transition">
                                                     <p className="text-sm font-medium text-slate-200">{vm.title}</p>
                                                     <div className="flex items-center gap-3">
                                                         <audio id={`voice-audio-${vm.id}`} src={vm.audio_url} controls className="h-8 max-w-[180px]" />
@@ -1932,7 +2066,7 @@ const Chats = () => {
                                                                 const sec = audioEl ? audioEl.duration : 0;
                                                                 sendVoiceMessage(vm.audio_url, sec);
                                                             }}
-                                                            className="flex-1 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-white py-1.5 text-xs font-bold transition"
+                                                            className="flex-1 rounded-lg bg-gradient-to-r from-rose-500 to-fuchsia-600 hover:from-rose-400 hover:to-fuchsia-500 text-white py-1.5 text-xs font-bold transition"
                                                         >
                                                             Gönder
                                                         </button>
@@ -1943,8 +2077,8 @@ const Chats = () => {
                                             )}
 
                                             {['admin', 'super_admin', 'moderator'].includes(user?.role) && (
-                                                <div className="border-t border-white/10 mt-1 pt-1">
-                                                    <Link to="/voice-messages" onClick={() => setShowVoiceMessages(false)} className="block w-full rounded-xl px-4 py-3 text-center text-sm font-bold text-indigo-400 transition hover:bg-indigo-500/10">
+                                                <div className="border-t border-white/[0.06] mt-1 pt-1">
+                                                    <Link to="/voice-messages" onClick={() => setShowVoiceMessages(false)} className="block w-full rounded-xl px-4 py-3 text-center text-sm font-bold text-rose-300 transition hover:bg-rose-500/10">
                                                         Sesleri Yönet
                                                     </Link>
                                                 </div>
@@ -1960,9 +2094,9 @@ const Chats = () => {
                                         onClick={() => setShowAttachmentMenu((open) => !open)}
                                         disabled={uploading}
                                         title="Eklentiler"
-                                        className={`p-3 md:p-4 rounded-xl md:rounded-2xl border transition-all active:scale-95 flex items-center justify-center shadow-md ${showAttachmentMenu ? 'bg-slate-700 text-white border-slate-600' : 'bg-slate-800/50 border-white/10 text-slate-300 hover:text-white hover:bg-white/10'} ${uploading ? 'animate-pulse opacity-50' : ''}`}
+                                        className={`p-3 md:p-3.5 rounded-xl md:rounded-2xl border transition-all active:scale-95 flex items-center justify-center ${showAttachmentMenu ? 'bg-rose-500/20 text-rose-200 border-rose-400/40' : 'bg-[#0d1020] border-white/[0.09] text-rose-300/90 hover:text-rose-200 hover:bg-rose-500/15 hover:border-rose-400/35'} ${uploading ? 'animate-pulse opacity-50' : ''}`}
                                     >
-                                        <svg className={`w-5 h-5 md:w-6 md:h-6 transition-transform ${showAttachmentMenu ? 'rotate-45' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <svg className={`w-5 h-5 transition-transform ${showAttachmentMenu ? 'rotate-45' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
                                         </svg>
                                     </button>
@@ -2229,7 +2363,7 @@ const Chats = () => {
                             {/* Compact Meta + Coin Controls */}
                             <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/5 flex-wrap">
                                 <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-300 flex-wrap">
-                                    <span>📍 {selectedChat.user_city || selectedChat.city || 'Şehir yok'}</span>
+                                    <span>{selectedChat.user_city || selectedChat.city || 'Şehir yok'}</span>
                                     {selectedChat.age && <span className="text-slate-500">•</span>}
                                     {selectedChat.age && <span>{selectedChat.age} Yaş</span>}
                                     <span className="text-slate-500">•</span>
@@ -2282,33 +2416,49 @@ const Chats = () => {
                             </div>
 
                             {selectedChat.user_bio && (
-                                <p className="text-[11px] text-purple-200/80 italic leading-snug line-clamp-2 pt-1 border-t border-white/5">
+                                <p className="text-[11px] text-rose-200/75 italic leading-snug line-clamp-2 pt-1 border-t border-white/5">
                                     &ldquo;{selectedChat.user_bio}&rdquo;
                                 </p>
+                            )}
+
+                            {(userNotes.trim() || operatorNotes.trim()) && (
+                                <button
+                                    type="button"
+                                    onClick={() => (userNotes.trim() ? userNotesInputRef : operatorNotesInputRef).current?.focus()}
+                                    className="w-full text-left px-2.5 py-1.5 rounded-xl bg-amber-500/[0.07] hover:bg-amber-500/[0.12] border border-amber-400/20 flex items-center gap-2 transition cursor-pointer"
+                                    title="Notu düzenlemek için tıkla"
+                                >
+                                    <span className="text-[9px] font-black uppercase tracking-wider text-amber-300 shrink-0">
+                                        {userNotes.trim() ? 'Sabit Not:' : 'Op. Notu:'}
+                                    </span>
+                                    <span className="text-[11px] text-slate-200 truncate font-medium">
+                                        {userNotes.trim() || operatorNotes.trim()}
+                                    </span>
+                                </button>
                             )}
                         </div>
 
                         {/* PROMINENT USER NOTES */}
-                        <div className={`rounded-2xl overflow-hidden border border-l-4 transition-all shadow-xl ${
+                        <div className={`rounded-2xl overflow-hidden border border-l-2 transition-all shadow-xl ${
                             !userNotes.trim()
-                                ? 'bg-gradient-to-br from-amber-500/[0.12] via-slate-900/90 to-slate-950 border-amber-400/35 border-l-amber-400 shadow-amber-500/10'
-                                : 'bg-gradient-to-br from-slate-900/95 via-slate-900/85 to-amber-950/25 border-white/10 border-l-amber-400 shadow-black/30'
+                                ? 'bg-[#090b16]/95 border-amber-400/20 border-l-amber-400/60 shadow-black/30'
+                                : 'bg-[#090b16]/90 border-white/[0.07] border-l-amber-400/55 shadow-black/30'
                         }`}>
-                            <div className="px-3.5 py-2.5 bg-white/[0.03] border-b border-white/5 flex items-center justify-between gap-2">
+                            <div className="px-3.5 py-2.5 bg-white/[0.02] border-b border-white/[0.05] flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-2 min-w-0">
-                                    <div className="w-6 h-6 rounded-lg bg-amber-400/15 border border-amber-400/30 flex items-center justify-center text-amber-300 shrink-0">
+                                    <div className="w-6 h-6 rounded-lg bg-amber-400/10 border border-amber-400/20 flex items-center justify-center text-amber-300 shrink-0">
                                         <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                                         </svg>
                                     </div>
-                                    <span className="text-xs font-black uppercase tracking-wider text-amber-300 truncate">
+                                    <span className="text-xs font-black uppercase tracking-wider text-amber-300/90 truncate">
                                         Kullanıcı Notu
                                     </span>
                                     {!userNotes.trim() ? (
                                         <button
                                             type="button"
                                             onClick={() => userNotesInputRef.current?.focus()}
-                                            className="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-200 text-[9px] font-black uppercase tracking-wide animate-pulse shrink-0 cursor-pointer"
+                                            className="px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/25 text-amber-200 text-[9px] font-black uppercase tracking-wide shrink-0 cursor-pointer"
                                         >
                                             Not Eksik! Yaz
                                         </button>
@@ -2327,7 +2477,7 @@ const Chats = () => {
                                             handleSaveNotes(selectedChat.id, userNotes, 'user');
                                         }}
                                         disabled={savingNotes}
-                                        className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[10px] uppercase tracking-wide transition disabled:opacity-50 cursor-pointer shadow-sm"
+                                        className="px-2.5 py-1 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/30 text-amber-200 font-black text-[10px] uppercase tracking-wide transition disabled:opacity-50 cursor-pointer"
                                     >
                                         {savingNotes ? '...' : 'Kaydet'}
                                     </button>
@@ -2367,14 +2517,14 @@ const Chats = () => {
                                 className="w-full h-36 min-h-[140px] bg-transparent border-0 px-3.5 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-0 resize-y font-semibold leading-relaxed"
                             />
 
-                            <div className="px-3 py-2 bg-slate-950/50 border-t border-white/5 flex items-center gap-1.5 flex-wrap">
+                            <div className="px-3 py-2 bg-[#060813]/70 border-t border-white/[0.05] flex items-center gap-1.5 flex-wrap">
                                 <span className="text-[9px] font-black uppercase tracking-wider text-slate-500 mr-0.5">Hızlı Ekle:</span>
                                 {['Şehir', 'Meslek', 'Medeni Durum', 'Vaat / Söz'].map((chip) => (
                                     <button
                                         key={chip}
                                         type="button"
                                         onClick={() => appendNoteChip('user', chip)}
-                                        className="px-2 py-0.5 rounded-md bg-amber-400/10 hover:bg-amber-400/20 border border-amber-400/25 text-amber-200 text-[10px] font-bold transition cursor-pointer"
+                                        className="px-2 py-0.5 rounded-md bg-amber-400/[0.08] hover:bg-amber-400/15 border border-amber-400/20 text-amber-200 text-[10px] font-bold transition cursor-pointer"
                                     >
                                         + {chip}
                                     </button>
@@ -2422,26 +2572,26 @@ const Chats = () => {
                         </div>
 
                         {/* PROMINENT OPERATOR NOTES */}
-                        <div className={`rounded-2xl overflow-hidden border border-l-4 transition-all shadow-xl ${
+                        <div className={`rounded-2xl overflow-hidden border border-l-2 transition-all shadow-xl ${
                             !operatorNotes.trim()
-                                ? 'bg-gradient-to-br from-fuchsia-500/[0.12] via-slate-900/90 to-slate-950 border-fuchsia-400/35 border-l-fuchsia-400 shadow-fuchsia-500/10'
-                                : 'bg-gradient-to-br from-slate-900/95 via-slate-900/85 to-fuchsia-950/25 border-white/10 border-l-fuchsia-400 shadow-black/30'
+                                ? 'bg-[#090b16]/95 border-rose-400/20 border-l-rose-400/60 shadow-black/30'
+                                : 'bg-[#090b16]/90 border-white/[0.07] border-l-rose-400/55 shadow-black/30'
                         }`}>
-                            <div className="px-3.5 py-2.5 bg-white/[0.03] border-b border-white/5 flex items-center justify-between gap-2">
+                            <div className="px-3.5 py-2.5 bg-white/[0.02] border-b border-white/[0.05] flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-2 min-w-0">
-                                    <div className="w-6 h-6 rounded-lg bg-fuchsia-400/15 border border-fuchsia-400/30 flex items-center justify-center text-fuchsia-300 shrink-0">
+                                    <div className="w-6 h-6 rounded-lg bg-rose-400/10 border border-rose-400/20 flex items-center justify-center text-rose-300 shrink-0">
                                         <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
                                         </svg>
                                     </div>
-                                    <span className="text-xs font-black uppercase tracking-wider text-fuchsia-300 truncate">
+                                    <span className="text-xs font-black uppercase tracking-wider text-rose-300/90 truncate">
                                         Operatör Notu
                                     </span>
                                     {!operatorNotes.trim() ? (
                                         <button
                                             type="button"
                                             onClick={() => operatorNotesInputRef.current?.focus()}
-                                            className="px-2 py-0.5 rounded-full bg-fuchsia-400/20 border border-fuchsia-400/40 text-fuchsia-200 text-[9px] font-black uppercase tracking-wide animate-pulse shrink-0 cursor-pointer"
+                                            className="px-2 py-0.5 rounded-full bg-rose-400/15 border border-rose-400/25 text-rose-200 text-[9px] font-black uppercase tracking-wide shrink-0 cursor-pointer"
                                         >
                                             Not Ekle
                                         </button>
@@ -2460,7 +2610,7 @@ const Chats = () => {
                                             handleSaveNotes(selectedChat.id, operatorNotes, 'operator');
                                         }}
                                         disabled={savingOperatorNotes}
-                                        className="px-2.5 py-1 rounded-lg bg-fuchsia-500 hover:bg-fuchsia-400 text-white font-black text-[10px] uppercase tracking-wide transition disabled:opacity-50 cursor-pointer shadow-sm"
+                                        className="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-rose-200 font-black text-[10px] uppercase tracking-wide transition disabled:opacity-50 cursor-pointer"
                                     >
                                         {savingOperatorNotes ? '...' : 'Kaydet'}
                                     </button>
@@ -2500,14 +2650,14 @@ const Chats = () => {
                                 className="w-full h-36 min-h-[140px] bg-transparent border-0 px-3.5 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-0 resize-y font-semibold leading-relaxed"
                             />
 
-                            <div className="px-3 py-2 bg-slate-950/50 border-t border-white/5 flex items-center gap-1.5 flex-wrap">
+                            <div className="px-3 py-2 bg-[#060813]/70 border-t border-white/[0.05] flex items-center gap-1.5 flex-wrap">
                                 <span className="text-[9px] font-black uppercase tracking-wider text-slate-500 mr-0.5">Hızlı Ekle:</span>
                                 {['Yaşadığı Yer', 'Verdiği Vaat', 'Hikaye', 'Üslup'].map((chip) => (
                                     <button
                                         key={chip}
                                         type="button"
                                         onClick={() => appendNoteChip('operator', chip)}
-                                        className="px-2 py-0.5 rounded-md bg-fuchsia-400/10 hover:bg-fuchsia-400/20 border border-fuchsia-400/25 text-fuchsia-200 text-[10px] font-bold transition cursor-pointer"
+                                        className="px-2 py-0.5 rounded-md bg-rose-400/[0.08] hover:bg-rose-400/15 border border-rose-400/20 text-rose-200 text-[10px] font-bold transition cursor-pointer"
                                     >
                                         + {chip}
                                     </button>

@@ -74,9 +74,9 @@ const SplashIntro = ({ onComplete }) => {
                     </h1>
 
                     {/* Leading Light Beam ("Işık Hüzmesi") Tracing the Writing Edge */}
-                    <div className="pointer-events-none absolute -top-6 -bottom-6 left-0 w-16 md:w-24 animate-beam-tracer">
+                    <div className="pointer-events-none absolute top-[14%] bottom-[14%] left-0 w-12 md:w-16 animate-beam-tracer">
                         <div className="w-full h-full bg-gradient-to-r from-transparent via-blue-400/35 to-transparent blur-md" />
-                        <div className="absolute inset-y-2 left-1/2 -translate-x-1/2 w-[2px] bg-gradient-to-b from-transparent via-white to-transparent shadow-[0_0_24px_rgba(147,197,253,0.95)]" />
+                        <div className="absolute inset-y-1 left-1/2 -translate-x-1/2 w-[2px] bg-gradient-to-b from-transparent via-white to-transparent shadow-[0_0_20px_rgba(147,197,253,0.95)]" />
                     </div>
                 </div>
 
@@ -107,8 +107,10 @@ const SplashIntro = ({ onComplete }) => {
                     100% { background-position: 0% center; }
                 }
                 @keyframes zoom-in-anim {
-                    0% { transform: scale(0.9); opacity: 0; filter: blur(20px); }
-                    100% { transform: scale(1); opacity: 1; filter: blur(0); }
+                    0% { transform: scale(0.84); opacity: 0; filter: blur(18px); }
+                    35% { opacity: 1; filter: blur(4px); }
+                    70% { filter: blur(0px); }
+                    100% { transform: scale(1.03); opacity: 1; filter: blur(0); }
                 }
                 @keyframes write-wipe-anim {
                     0% { clip-path: inset(0 100% 0 0); }
@@ -159,9 +161,9 @@ const SplashIntro = ({ onComplete }) => {
                 .animate-glow-pulse { animation: glow-pulse-anim 8s ease-in-out infinite; }
                 .spark-particle { animation: spark-float-anim 12s linear infinite, spark-flicker-anim 0.2s infinite; }
                 .animate-gradient-text { animation: gradient-text-anim 5s ease infinite; }
-                .animate-zoom-in { animation: zoom-in-anim 3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-                .animate-write-wipe { animation: write-wipe-anim 2.2s 0.25s cubic-bezier(0.25, 0.8, 0.25, 1) both; }
-                .animate-beam-tracer { animation: beam-tracer-anim 2.2s 0.25s cubic-bezier(0.25, 0.8, 0.25, 1) both; }
+                .animate-zoom-in { animation: zoom-in-anim 3.8s cubic-bezier(0.22, 0.61, 0.36, 1) forwards; }
+                .animate-write-wipe { animation: write-wipe-anim 1.9s 0.15s cubic-bezier(0.25, 0.8, 0.25, 1) both; }
+                .animate-beam-tracer { animation: beam-tracer-anim 1.9s 0.15s cubic-bezier(0.25, 0.8, 0.25, 1) both; }
                 .animate-width-expand { animation: width-expand 2.0s 1.1s ease-out forwards; opacity: 0; }
                 .subtitle-cinema-gradient {
                     background-image: linear-gradient(

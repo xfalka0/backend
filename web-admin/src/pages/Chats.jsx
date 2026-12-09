@@ -1246,9 +1246,9 @@ const Chats = () => {
                         </div>
                     ) : (
                         <div
-                            className={`p-3.5 md:p-5 rounded-2xl text-[15px] font-medium shadow-sm ${msg.sender_id == selectedChat.operator_id || msg.sender_id == user?.id
-                                ? 'bg-gradient-to-br from-rose-500 to-fuchsia-600 text-white rounded-br-none shadow-md shadow-rose-950/35'
-                                : 'bg-[#0d1020] text-slate-200 rounded-bl-none border border-white/[0.08]'
+                            className={`p-3.5 md:px-5 md:py-3.5 rounded-2xl text-[15px] font-medium backdrop-blur-md transition-colors ${msg.sender_id == selectedChat.operator_id || msg.sender_id == user?.id
+                                ? 'bg-gradient-to-br from-[#2d1223]/95 via-[#211022]/95 to-[#160c1b]/95 text-rose-50/95 rounded-br-sm border border-rose-400/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_8px_22px_-8px_rgba(244,63,94,0.22)]'
+                                : 'bg-gradient-to-br from-[#171c36]/95 via-[#101428]/95 to-[#0b0e1c]/95 text-slate-100 rounded-bl-sm border border-white/[0.09] border-t-white/[0.15] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_24px_-12px_rgba(0,0,0,0.85)]'
                                 }`}
                         >
                             {msg.content_type === 'location' || msg.type === 'location' ? (

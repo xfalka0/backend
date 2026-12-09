@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 
-const SPARK_COLORS = ['#3b82f6', '#6366f1', '#ffffff'];
+const SPARK_COLORS = ['#f43f5e', '#d946ef', '#fce7f3'];
 
 const SplashIntro = ({ onComplete }) => {
     const [isExiting, setIsExiting] = useState(false);
@@ -36,13 +36,13 @@ const SplashIntro = ({ onComplete }) => {
 
     return (
         <div
-            className={`fixed inset-0 z-[9999] flex items-center justify-center bg-[#020617] transition-opacity duration-1000 ${
+            className={`fixed inset-0 z-[9999] flex items-center justify-center bg-[#05060f] transition-opacity duration-1000 ${
                 isExiting ? 'opacity-0' : 'opacity-100'
             }`}
         >
-            {/* Background Atmosphere (Original Falka Glow) */}
+            {/* Background Atmosphere (FalkaSoft Obsidian & Rose Glow) */}
             <div className="absolute inset-0 pointer-events-none overflow-hidden">
-                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[1200px] h-[1200px] bg-blue-600/5 blur-[180px] rounded-full animate-glow-pulse" />
+                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[1200px] h-[1200px] bg-rose-600/[0.06] blur-[180px] rounded-full animate-glow-pulse" />
             </div>
 
             {/* Original 80 Spark Particles */}
@@ -69,19 +69,19 @@ const SplashIntro = ({ onComplete }) => {
             <div className="relative z-20 px-6 text-center animate-zoom-in">
                 {/* Main Title: Smoothly Written Left-to-Right Behind a Glowing Light Beam */}
                 <div className="relative inline-block">
-                    <h1 className="text-5xl sm:text-6xl md:text-8xl font-sans font-black tracking-[0.1em] text-transparent bg-clip-text bg-gradient-to-r from-white via-blue-200 to-white bg-[length:200%_auto] animate-gradient-text animate-write-wipe drop-shadow-[0_20px_50px_rgba(0,0,0,0.8)]">
+                    <h1 className="text-5xl sm:text-6xl md:text-8xl font-sans font-black tracking-[0.1em] text-transparent bg-clip-text bg-gradient-to-r from-white via-rose-200 to-fuchsia-200 bg-[length:200%_auto] animate-gradient-text animate-write-wipe drop-shadow-[0_20px_50px_rgba(0,0,0,0.8)]">
                         Falka Software
                     </h1>
 
                     {/* Leading Light Beam ("Işık Hüzmesi") Tracing the Writing Edge */}
                     <div className="pointer-events-none absolute top-[14%] bottom-[14%] left-0 w-12 md:w-16 animate-beam-tracer">
-                        <div className="w-full h-full bg-gradient-to-r from-transparent via-blue-400/35 to-transparent blur-md" />
-                        <div className="absolute inset-y-1 left-1/2 -translate-x-1/2 w-[2px] bg-gradient-to-b from-transparent via-white to-transparent shadow-[0_0_20px_rgba(147,197,253,0.95)]" />
+                        <div className="w-full h-full bg-gradient-to-r from-transparent via-rose-400/35 to-transparent blur-md" />
+                        <div className="absolute inset-y-1 left-1/2 -translate-x-1/2 w-[2px] bg-gradient-to-b from-transparent via-white to-transparent shadow-[0_0_20px_rgba(244,63,94,0.85)]" />
                     </div>
                 </div>
 
                 <div className="mt-6 flex justify-center gap-2">
-                    <div className="h-[2px] w-24 bg-gradient-to-r from-transparent via-blue-500 to-transparent animate-width-expand" />
+                    <div className="h-[2px] w-24 bg-gradient-to-r from-transparent via-rose-500 to-transparent animate-width-expand" />
                 </div>
 
                 {/* Distinct Cinematic Animation for Subtitle (Image 2 Text) */}
@@ -170,7 +170,7 @@ const SplashIntro = ({ onComplete }) => {
                         90deg,
                         #64748b 0%,
                         #64748b 38%,
-                        #bfdbfe 50%,
+                        #fbcfe8 50%,
                         #64748b 62%,
                         #64748b 100%
                     );

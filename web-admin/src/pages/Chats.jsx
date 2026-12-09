@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { isPhoneDevice, useIsPhone } from '../utils/mobile';
 import TopBuyersPanel from '../components/TopBuyersPanel';
 import ComposeChatModal from '../components/ComposeChatModal';
+import CustomerCrmDrawer from '../components/CustomerCrmDrawer';
 
 const API_URL = '';
 const SOCKET_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
@@ -150,6 +151,8 @@ const Chats = () => {
     const targetChatIdParam = searchParams.get('chatId');
     const isPhone = useIsPhone();
     const canSeeTopBuyers = ['admin', 'super_admin', 'moderator'].includes(String(user?.role || '').toLowerCase());
+    const canOpenCrm = ['admin', 'super_admin'].includes(String(user?.role || '').toLowerCase());
+    const [crmDrawerUserId, setCrmDrawerUserId] = useState(null);
     const [sidebarTab, setSidebarTab] = useState('chats');
     const [chats, setChats] = useState([]);
     const [regularChats, setRegularChats] = useState([]);
@@ -174,6 +177,9 @@ const Chats = () => {
     const [uploading, setUploading] = useState(false);
     const [isLockedImage, setIsLockedImage] = useState(false);
     const [lockedImageCost, setLockedImageCost] = useState(200);
+    const CHATS_PER_PAGE = 10;
+    const [chatPage, setChatPage] = useState(0);
+    const [hasMoreServerChats, setHasMoreServerChats] = useState(true);
     const [loadingMoreChats, setLoadingMoreChats] = useState(false);
     const [userNotes, setUserNotes] = useState('');
     const [savingNotes, setSavingNotes] = useState(false);
@@ -630,6 +636,7 @@ const Chats = () => {
             const res = await axios.get(`${API_URL}/api/chats/admin?limit=${limit}&offset=${offsetVal}`, {
                 headers: { Authorization: `Bearer ${token}` }
             });
+            setHasMoreServerChats(Array.isArray(res.data) && res.data.length >= limit);
 
             if (isLoadMore) {
                 if (list && currentScroll > 0) {
@@ -1104,9 +1111,15 @@ const Chats = () => {
         }
     };
 
+    const maxChatPage = Math.max(0, Math.ceil(chats.length / CHATS_PER_PAGE) - 1);
+    const safeChatPage = Math.min(chatPage, maxChatPage);
+    const paginatedChats = React.useMemo(() => {
+        return chats.slice(safeChatPage * CHATS_PER_PAGE, (safeChatPage + 1) * CHATS_PER_PAGE);
+    }, [chats, safeChatPage]);
+
     // Performance Optimization: Memoize the chat list to prevent re-rendering on every keystroke
     const memoizedChatList = React.useMemo(() => {
-        return chats.map((chat) => {
+        return paginatedChats.map((chat) => {
             const isRegular = regularChatIdSet.has(String(chat.id)) || Boolean(chat.is_regular_customer);
             return (
             <button
@@ -1147,6 +1160,11 @@ const Chats = () => {
                                 <h3 className={`font-black text-sm leading-tight truncate transition-colors uppercase tracking-tight ${chat.unread_count > 0 ? 'text-rose-300' : 'text-white group-hover:text-rose-300'}`}>
                                     {chat.user_name}
                                 </h3>
+                                {chat.operator_name && (
+                                    <span className="text-[9px] font-bold text-rose-300/90 bg-rose-500/10 border border-rose-400/20 px-1.5 py-[1px] rounded shrink-0 truncate max-w-[96px]">
+                                        → {chat.operator_name}
+                                    </span>
+                                )}
                                 {chat.user_is_premium && (
                                     <span className="px-1.5 py-[1px] rounded-full bg-gradient-to-r from-pink-600/40 to-purple-600/40 border border-pink-400/50 text-pink-200 text-[8px] font-black tracking-wide shrink-0">
                                         PREMIUM
@@ -1158,19 +1176,10 @@ const Chats = () => {
                                     </span>
                                 )}
                             </div>
-                            {(chat.user_email || chat.operator_name) && (
-                                <div className="flex items-center gap-1.5 min-w-0 mt-0.5">
-                                    {chat.user_email && (
-                                        <p className="text-[10px] text-slate-400 font-medium truncate opacity-70 normal-case tracking-tight leading-tight min-w-0">
-                                            {chat.user_email}
-                                        </p>
-                                    )}
-                                    {chat.operator_name && (
-                                        <span className="text-[9px] font-bold text-rose-300/90 bg-rose-500/10 border border-rose-400/20 px-1.5 py-[1px] rounded shrink-0 truncate max-w-[96px]">
-                                            → {chat.operator_name}
-                                        </span>
-                                    )}
-                                </div>
+                            {chat.user_email && (
+                                <p className="text-[10px] text-slate-400 font-medium truncate opacity-70 normal-case tracking-tight leading-tight mt-0.5">
+                                    {chat.user_email}
+                                </p>
                             )}
                             <p className={`text-xs truncate font-medium mt-0.5 leading-snug ${chat.unread_count > 0 ? 'text-white opacity-90' : 'text-slate-400 opacity-65'}`}>
                                 {formatMessagePreview(chat.last_message)}
@@ -1214,7 +1223,7 @@ const Chats = () => {
             </button>
             );
         });
-    }, [chats, selectedChat, regularChatIdSet, handleChatContextMenu]);
+    }, [paginatedChats, selectedChat, regularChatIdSet, handleChatContextMenu]);
 
     const filteredRegularChats = React.useMemo(() => {
         const q = regularSearch.trim().toLowerCase();
@@ -1765,19 +1774,56 @@ const Chats = () => {
                         </div>
                     </div>
                 ) : (
-                    <div
-                        ref={chatListRef}
-                        onScroll={handleChatListScroll}
-                        className="flex-1 overflow-y-auto pb-4 md:pb-0"
-                        style={{ overflowAnchor: 'none' }}
-                    >
-                        {memoizedChatList}
-                        {loadingMoreChats && (
-                            <div className="p-4 text-center text-xs font-bold text-slate-500 animate-pulse uppercase tracking-widest">
-                                Daha fazla sohbet yükleniyor...
+                    <>
+                        <div
+                            ref={chatListRef}
+                            className="flex-1 overflow-y-auto pb-2 md:pb-0"
+                            style={{ overflowAnchor: 'none' }}
+                        >
+                            {memoizedChatList}
+                            {loadingMoreChats && (
+                                <div className="p-3 text-center text-[11px] font-bold text-slate-500 animate-pulse uppercase tracking-widest">
+                                    Daha fazla sohbet yükleniyor...
+                                </div>
+                            )}
+                        </div>
+                        {chats.length > 0 && (
+                            <div className="px-3 py-2 border-t border-white/[0.06] bg-[#060813]/95 flex items-center justify-between gap-2 shrink-0">
+                                <button
+                                    type="button"
+                                    disabled={safeChatPage === 0}
+                                    onClick={() => {
+                                        setChatPage((p) => Math.max(0, p - 1));
+                                        if (chatListRef.current) chatListRef.current.scrollTop = 0;
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-rose-500/15 border border-white/[0.08] hover:border-rose-400/30 text-[11px] font-bold text-slate-300 hover:text-white disabled:opacity-35 disabled:pointer-events-none transition cursor-pointer"
+                                >
+                                    ‹ Önceki
+                                </button>
+                                <span className="text-[11px] font-bold text-slate-400 tabular-nums">
+                                    Sayfa {safeChatPage + 1} · {safeChatPage * CHATS_PER_PAGE + 1}–{Math.min((safeChatPage + 1) * CHATS_PER_PAGE, chats.length)}
+                                </span>
+                                <button
+                                    type="button"
+                                    disabled={safeChatPage >= maxChatPage && !(chats.length >= 50 && hasMoreServerChats)}
+                                    onClick={() => {
+                                        const nextPage = safeChatPage + 1;
+                                        const needMore = (nextPage + 1) * CHATS_PER_PAGE > chats.length && chats.length >= 50 && hasMoreServerChats;
+                                        if (needMore && !isFetchingChatsRef.current) {
+                                            fetchChats(chats.length, true);
+                                        }
+                                        if (nextPage <= maxChatPage || needMore) {
+                                            setChatPage(nextPage);
+                                            if (chatListRef.current) chatListRef.current.scrollTop = 0;
+                                        }
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-rose-500/15 border border-white/[0.08] hover:border-rose-400/30 text-[11px] font-bold text-slate-300 hover:text-white disabled:opacity-35 disabled:pointer-events-none transition cursor-pointer"
+                                >
+                                    Sonraki ›
+                                </button>
                             </div>
                         )}
-                    </div>
+                    </>
                 )}
             </div>
 
@@ -1921,13 +1967,14 @@ const Chats = () => {
                                     );
                                 })()}
 
-                                {selectedChat.user_id && (
-                                    <Link
-                                        to={`/crm?userId=${selectedChat.user_id}`}
-                                        className="px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/25 text-rose-200 text-[11px] font-black transition"
+                                {canOpenCrm && selectedChat.user_id && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setCrmDrawerUserId(selectedChat.user_id)}
+                                        className="px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/25 text-rose-200 text-[11px] font-black transition cursor-pointer"
                                     >
                                         CRM Aç
-                                    </Link>
+                                    </button>
                                 )}
                             </div>
                         </div>
@@ -2111,99 +2158,121 @@ const Chats = () => {
                                     />
 
                                     {showAttachmentMenu && (
-                                        <div className="absolute bottom-[calc(100%+12px)] -left-20 md:left-0 z-30 w-[calc(100vw-32px)] max-w-[300px] md:w-72 rounded-2xl border border-white/10 bg-slate-900 p-2 shadow-2xl flex flex-col gap-1">
+                                        <div className="absolute bottom-[calc(100%+12px)] -left-20 md:left-0 z-30 w-[calc(100vw-32px)] max-w-[300px] md:w-72 rounded-2xl border border-white/[0.08] bg-[#090b16] p-2 shadow-2xl shadow-black/80 flex flex-col gap-1">
                                             <button
                                                 type="button"
                                                 onClick={() => { setShowAttachmentMenu(false); sendLocationMessage(); }}
-                                                className="flex items-center gap-3 w-full rounded-xl px-4 py-3 text-left text-sm font-medium text-slate-200 transition hover:bg-slate-800"
+                                                className="flex items-center gap-3 w-full rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-slate-200 transition hover:bg-white/[0.05] cursor-pointer"
                                             >
-                                                <svg className="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                                                </svg>
-                                                Konum Gönder
+                                                <span className="w-8 h-8 rounded-xl bg-white/[0.05] text-slate-300 flex items-center justify-center shrink-0">
+                                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                    </svg>
+                                                </span>
+                                                <span>Konum Gönder</span>
                                             </button>
 
                                             <button
                                                 type="button"
                                                 onClick={() => { setShowAttachmentMenu(false); sendVoiceCallMessage(); }}
-                                                className="flex items-center gap-3 w-full rounded-xl px-4 py-3 text-left text-sm font-medium text-slate-200 transition hover:bg-emerald-500/10 hover:text-emerald-400"
+                                                className="flex items-center gap-3 w-full rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-slate-200 transition hover:bg-emerald-500/10 hover:text-emerald-300 cursor-pointer"
                                             >
-                                                <svg className="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-                                                </svg>
-                                                Sesli Arama
+                                                <span className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-300 flex items-center justify-center shrink-0">
+                                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+                                                    </svg>
+                                                </span>
+                                                <span>Sesli Arama</span>
                                             </button>
 
                                             <button
                                                 type="button"
                                                 onClick={() => { setShowAttachmentMenu(false); sendVideoCallMessage(); }}
-                                                className="flex items-center gap-3 w-full rounded-xl px-4 py-3 text-left text-sm font-medium text-slate-200 transition hover:bg-indigo-500/10 hover:text-indigo-400"
+                                                className="flex items-center gap-3 w-full rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-slate-200 transition hover:bg-rose-500/10 hover:text-rose-200 cursor-pointer"
                                             >
-                                                <svg className="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                                                </svg>
-                                                Görüntülü Arama
+                                                <span className="w-8 h-8 rounded-xl bg-rose-500/15 text-rose-300 flex items-center justify-center shrink-0">
+                                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                                    </svg>
+                                                </span>
+                                                <span>Görüntülü Arama</span>
                                             </button>
 
-                                            <div className="h-px bg-white/10 my-1"></div>
+                                            <div className="h-px bg-white/[0.06] my-1"></div>
 
                                             <button
                                                 type="button"
                                                 onClick={() => { setShowAttachmentMenu(false); fileInputRef.current?.click(); }}
-                                                className="flex items-center gap-3 w-full rounded-xl px-4 py-2.5 text-left text-sm font-medium text-slate-200 transition hover:bg-slate-800"
+                                                className="flex items-center gap-3 w-full rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-slate-200 transition hover:bg-white/[0.05] cursor-pointer"
                                             >
-                                                <svg className="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                                                </svg>
-                                                {isLockedImage ? '🔒 Kilitli Medya Seç & Gönder' : 'Medya Seç & Gönder'}
+                                                <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${isLockedImage ? 'bg-amber-500/15 text-amber-300' : 'bg-white/[0.05] text-slate-300'}`}>
+                                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                                    </svg>
+                                                </span>
+                                                <span>{isLockedImage ? 'Kilitli Medya Seç & Gönder' : 'Medya Seç & Gönder'}</span>
                                             </button>
 
                                             <button
                                                 type="button"
                                                 onClick={openPresetMediaModal}
-                                                className="flex items-center gap-3 w-full rounded-xl px-4 py-2.5 text-left text-sm font-bold text-pink-300 transition hover:bg-pink-500/15"
+                                                className="flex items-center gap-3 w-full rounded-xl px-2.5 py-2 text-left text-xs font-bold text-rose-200 bg-rose-500/[0.08] hover:bg-rose-500/[0.15] transition cursor-pointer"
                                             >
-                                                <span className="text-base leading-none">🖼️</span>
+                                                <span className="w-8 h-8 rounded-xl bg-rose-500/20 text-rose-300 flex items-center justify-center shrink-0">
+                                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                                                    </svg>
+                                                </span>
                                                 <span>Hazır Medya Seç (Havuz)</span>
                                             </button>
 
-                                            <div className="p-2.5 rounded-xl bg-slate-950/80 border border-white/5 space-y-2 mt-0.5">
-                                                <label className="flex items-center justify-between cursor-pointer select-none">
-                                                    <div className="flex items-center gap-2.5">
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={isLockedImage}
-                                                            onChange={(e) => setIsLockedImage(e.target.checked)}
-                                                            className="w-4 h-4 rounded bg-slate-900 border-white/30 text-amber-500 focus:ring-amber-500/50 cursor-pointer"
-                                                        />
-                                                        <span className={`text-xs font-bold ${isLockedImage ? 'text-amber-400' : 'text-slate-300'}`}>
-                                                            🔒 Medyayı Ücretli Yap
+                                            <div className="p-2.5 rounded-xl bg-[#060813] border border-white/[0.06] space-y-2 mt-0.5">
+                                                <div
+                                                    role="button"
+                                                    tabIndex={0}
+                                                    onClick={() => setIsLockedImage(!isLockedImage)}
+                                                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setIsLockedImage(!isLockedImage); } }}
+                                                    className="flex items-center justify-between gap-2 cursor-pointer select-none"
+                                                >
+                                                    <div className="flex items-center gap-2 min-w-0">
+                                                        <span className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${isLockedImage ? 'bg-amber-500/20 text-amber-300' : 'bg-white/[0.05] text-slate-400'}`}>
+                                                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                                                            </svg>
+                                                        </span>
+                                                        <span className={`text-xs font-bold truncate ${isLockedImage ? 'text-amber-300' : 'text-slate-300'}`}>
+                                                            Medyayı Ücretli Yap
                                                         </span>
                                                     </div>
-                                                    {isLockedImage && (
-                                                        <span className="text-[10px] font-black text-amber-400 bg-amber-500/15 px-2 py-0.5 rounded border border-amber-500/30">
-                                                            {lockedImageCost} Coin
+                                                    <div className="flex items-center gap-2 shrink-0">
+                                                        {isLockedImage && (
+                                                            <span className="text-[10px] font-black text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-md border border-amber-400/25">
+                                                                {lockedImageCost} Coin
+                                                            </span>
+                                                        )}
+                                                        <span className={`w-9 h-5 rounded-full transition-colors relative inline-flex items-center ${isLockedImage ? 'bg-amber-500' : 'bg-white/10'}`}>
+                                                            <span className={`w-3.5 h-3.5 rounded-full bg-white shadow transition-transform ${isLockedImage ? 'translate-x-[18px]' : 'translate-x-[3px]'}`} />
                                                         </span>
-                                                    )}
-                                                </label>
+                                                    </div>
+                                                </div>
 
                                                 {isLockedImage && (
-                                                    <div className="pt-2 border-t border-white/5 space-y-1.5">
-                                                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Coin Seçimi:</span>
+                                                    <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
+                                                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Coin Seçimi</span>
                                                         <div className="grid grid-cols-3 gap-1.5">
                                                             {[100, 200, 500, 1000, 2000, 5000].map((cost) => (
                                                                 <button
                                                                     key={cost}
                                                                     type="button"
                                                                     onClick={() => setLockedImageCost(cost)}
-                                                                    className={`py-1.5 px-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                                                                    className={`py-1.5 px-1 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
                                                                         lockedImageCost === cost
-                                                                            ? 'bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 shadow-md shadow-amber-500/30 font-black scale-105'
-                                                                            : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white border border-white/10'
+                                                                            ? 'bg-amber-500/25 border border-amber-400/50 text-amber-200 shadow-sm'
+                                                                            : 'bg-white/[0.04] text-slate-300 hover:bg-white/[0.08] hover:text-white border border-white/[0.07]'
                                                                     }`}
                                                                 >
-                                                                    {cost} 🪙
+                                                                    {cost} Coin
                                                                 </button>
                                                             ))}
                                                         </div>
@@ -2847,6 +2916,11 @@ const Chats = () => {
                     setSidebarTab('chats');
                     fetchMessages(chat);
                 }}
+            />
+            <CustomerCrmDrawer
+                userId={crmDrawerUserId}
+                token={token}
+                onClose={() => setCrmDrawerUserId(null)}
             />
         </div>
     );

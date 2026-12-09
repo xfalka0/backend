@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useIsPhone, normalizeRole } from '../utils/mobile';
@@ -30,10 +30,8 @@ import {
     PlusCircle,
     Mic,
     Sparkles,
-    Search,
     PanelLeftClose,
     PanelLeftOpen,
-    X,
 } from 'lucide-react';
 import falkaLogo from '../assets/falkasoft-logo.jpg';
 
@@ -51,8 +49,6 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
     const navigate = useNavigate();
     const isPhone = useIsPhone();
     const [aiStatus, setAiStatus] = useState(null);
-    const [menuSearch, setMenuSearch] = useState('');
-    const searchInputRef = useRef(null);
 
     const [openGroups, setOpenGroups] = useState(() => {
         try {
@@ -86,22 +82,6 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
             clearInterval(timer);
         };
     }, [user, token, isPhone, userRole]);
-
-    useEffect(() => {
-        const handleShortcut = (e) => {
-            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-                e.preventDefault();
-                if (collapsed && onToggleCollapse) {
-                    onToggleCollapse();
-                    setTimeout(() => searchInputRef.current?.focus(), 120);
-                } else {
-                    searchInputRef.current?.focus();
-                }
-            }
-        };
-        window.addEventListener('keydown', handleShortcut);
-        return () => window.removeEventListener('keydown', handleShortcut);
-    }, [collapsed, onToggleCollapse]);
 
     const categories = useMemo(() => [
         {
@@ -185,8 +165,6 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
 
     if (!user || isPhone) return null;
 
-    const searchQuery = menuSearch.trim().toLocaleLowerCase('tr-TR');
-
     return (
         <aside
             className={`hidden md:flex ${collapsed ? 'w-[74px]' : 'w-64'} bg-[#060813]/95 backdrop-blur-2xl border-r border-white/[0.06] h-screen fixed top-0 left-0 flex-col z-50 transition-[width] duration-200 select-none`}
@@ -239,53 +217,14 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
                 </div>
             )}
 
-            {/* Quick Search Bar */}
-            {!collapsed && (
-                <div className="px-3.5 pb-3 shrink-0">
-                    <div className="relative flex items-center">
-                        <Search size={13} className="absolute left-3 text-slate-500 pointer-events-none" />
-                        <input
-                            ref={searchInputRef}
-                            type="text"
-                            value={menuSearch}
-                            onChange={(e) => setMenuSearch(e.target.value)}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Escape') setMenuSearch('');
-                            }}
-                            placeholder="Menüde ara..."
-                            className="w-full bg-white/[0.035] hover:bg-white/[0.05] focus:bg-white/[0.06] border border-white/[0.07] focus:border-rose-400/40 rounded-xl pl-8 pr-11 py-1.5 text-[11.5px] text-white placeholder-slate-500 focus:outline-none transition"
-                        />
-                        {menuSearch ? (
-                            <button
-                                type="button"
-                                onClick={() => setMenuSearch('')}
-                                className="absolute right-2.5 text-slate-400 hover:text-white"
-                            >
-                                <X size={12} />
-                            </button>
-                        ) : (
-                            <span className="absolute right-2 px-1.5 py-0.5 rounded bg-white/[0.05] border border-white/[0.06] text-[9px] font-bold text-slate-500 pointer-events-none">
-                                ⌘K
-                            </span>
-                        )}
-                    </div>
-                </div>
-            )}
-
             {/* Navigation Groups */}
             <nav className={`flex-1 ${collapsed ? 'px-2.5' : 'px-3'} space-y-3 overflow-y-auto custom-scrollbar pb-4`}>
                 {categories.map((cat) => {
                     const roleItems = cat.items.filter((item) => item.roles.includes(userRole));
                     if (roleItems.length === 0) return null;
 
-                    const filteredItems = searchQuery
-                        ? roleItems.filter((item) => item.label.toLocaleLowerCase('tr-TR').includes(searchQuery))
-                        : roleItems;
-
-                    if (searchQuery && filteredItems.length === 0) return null;
-
                     const containsActive = roleItems.some((item) => isItemActive(item));
-                    const isOpen = collapsed || Boolean(searchQuery) || containsActive || openGroups[cat.title] !== false;
+                    const isOpen = collapsed || containsActive || openGroups[cat.title] !== false;
 
                     return (
                         <div key={cat.title} className="space-y-1">
@@ -302,7 +241,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
 
                             {isOpen && (
                                 <div className="space-y-0.5">
-                                    {filteredItems.map((item) => {
+                                    {roleItems.map((item) => {
                                         const active = isItemActive(item);
                                         return (
                                             <Link

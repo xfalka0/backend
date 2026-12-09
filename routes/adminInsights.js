@@ -224,6 +224,7 @@ router.get('/moderator/overview', authenticateToken, authorizeRole('admin', 'sup
 
             const [
                 modRevRes,
+                platformRevRes,
                 sales7dRes,
                 targetRes,
                 dauRes,
@@ -267,6 +268,23 @@ router.get('/moderator/overview', authenticateToken, authorizeRole('admin', 'sup
                       )`,
                     [moderatorId, ledger.accrual_start_at, staffEmail, Number(ledger.paid_amount || 0), ledger.updated_at || null]
                 ),
+                // Platform-wide today & yesterday total gross/net (matches Admin Dashboard bounds)
+                db.query(`
+                    WITH bounds AS (
+                        SELECT
+                            (date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul') AS today_start,
+                            ((date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') - INTERVAL '1 day') AT TIME ZONE 'Europe/Istanbul') AS yesterday_start
+                    )
+                    SELECT
+                        COALESCE(SUM(CASE WHEN p.created_at >= b.today_start THEN p.amount ELSE 0 END), 0)::numeric(12,2) AS site_gross_today,
+                        COUNT(*) FILTER (WHERE p.created_at >= b.today_start)::int AS site_orders_today,
+                        COALESCE(SUM(CASE WHEN p.created_at >= b.yesterday_start AND p.created_at < b.today_start THEN p.amount ELSE 0 END), 0)::numeric(12,2) AS site_gross_yesterday,
+                        COUNT(*) FILTER (WHERE p.created_at >= b.yesterday_start AND p.created_at < b.today_start)::int AS site_orders_yesterday
+                    FROM payments p
+                    CROSS JOIN bounds b
+                    WHERE COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')
+                      AND p.created_at >= b.yesterday_start
+                `),
                 // Lightweight 7-day sales chart (no 26-query executive stats)
                 db.query(`
                     WITH days AS (
@@ -348,6 +366,17 @@ router.get('/moderator/overview', authenticateToken, authorizeRole('admin', 'sup
             const paidAmount = Number(ledger.paid_amount || 0);
             const totalModeratorBalance = Math.max(0, Number((baseReceivable + earnedSinceCutoff - paidAmount).toFixed(2)));
 
+            const pr = platformRevRes.rows[0] || {};
+            const platformTodayGross = Number(Number(pr.site_gross_today || 0).toFixed(2));
+            const platformTodayNet = Number((platformTodayGross * 0.65).toFixed(2));
+            const platformTodayOrders = Number(pr.site_orders_today || 0);
+            const platformYesterdayGross = Number(Number(pr.site_gross_yesterday || 0).toFixed(2));
+            const platformYesterdayNet = Number((platformYesterdayGross * 0.65).toFixed(2));
+            const platformYesterdayOrders = Number(pr.site_orders_yesterday || 0);
+            const platformTodayDeltaPct = platformYesterdayNet > 0
+                ? Number((((platformTodayNet - platformYesterdayNet) / platformYesterdayNet) * 100).toFixed(1))
+                : (platformTodayNet > 0 ? 100 : 0);
+
             const sales7d = (sales7dRes.rows || []).map((row) => {
                 const gross = Number(row.total_revenue || 0);
                 return {
@@ -380,6 +409,13 @@ router.get('/moderator/overview', authenticateToken, authorizeRole('admin', 'sup
                 moderatorSharePct: sharePct,
                 todayModeratorShare,
                 yesterdayModeratorShare,
+                platformTodayNet,
+                platformTodayGross,
+                platformTodayOrders,
+                platformTodayDeltaPct,
+                platformYesterdayNet,
+                platformYesterdayGross,
+                platformYesterdayOrders,
                 baseReceivable,
                 earnedSinceCutoff,
                 paidAmount,

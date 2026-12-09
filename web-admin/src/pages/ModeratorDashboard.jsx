@@ -88,6 +88,13 @@ export default function ModeratorDashboard() {
         moderatorSharePct: 50,
         todayModeratorShare: 0,
         yesterdayModeratorShare: 0,
+        platformTodayNet: 0,
+        platformTodayGross: 0,
+        platformTodayOrders: 0,
+        platformTodayDeltaPct: 0,
+        platformYesterdayNet: 0,
+        platformYesterdayGross: 0,
+        platformYesterdayOrders: 0,
         baseReceivable: 6800,
         earnedSinceCutoff: 0,
         paidAmount: 0,
@@ -312,6 +319,21 @@ export default function ModeratorDashboard() {
     const grossToday = Number(overview.grossToday || 0);
     const todayModeratorShare = Number(overview.todayModeratorShare || 0);
     const yesterdayModeratorShare = Number(overview.yesterdayModeratorShare || 0);
+    const sales7dList = Array.isArray(overview.sales7d) ? overview.sales7d : [];
+    const fallbackToday = sales7dList.length > 0 ? sales7dList[sales7dList.length - 1] : null;
+    const fallbackYesterday = sales7dList.length > 1 ? sales7dList[sales7dList.length - 2] : null;
+    const platformTodayNet = Number(overview.platformTodayNet ?? fallbackToday?.net ?? 0);
+    const platformTodayGross = Number(overview.platformTodayGross ?? fallbackToday?.gross ?? 0);
+    const platformTodayOrders = Number(overview.platformTodayOrders ?? fallbackToday?.orders ?? 0);
+    const platformYesterdayNet = Number(overview.platformYesterdayNet ?? fallbackYesterday?.net ?? 0);
+    const platformYesterdayGross = Number(overview.platformYesterdayGross ?? fallbackYesterday?.gross ?? 0);
+    const platformYesterdayOrders = Number(overview.platformYesterdayOrders ?? fallbackYesterday?.orders ?? 0);
+    const platformTodayDeltaPct = Number(
+        overview.platformTodayDeltaPct
+        ?? (platformYesterdayNet > 0
+            ? Number((((platformTodayNet - platformYesterdayNet) / platformYesterdayNet) * 100).toFixed(1))
+            : (platformTodayNet > 0 ? 100 : 0))
+    );
     const baseReceivable = Number(overview.baseReceivable ?? 0);
     const earnedSinceCutoff = Number(overview.earnedSinceCutoff || 0);
     const paidAmount = Number(overview.paidAmount || 0);
@@ -377,6 +399,79 @@ export default function ModeratorDashboard() {
                         <Sparkles size={16} className="text-rose-400" />
                     </button>
                 </div>
+            </div>
+
+            {/* Bugünkü ve Dünkü Toplam Uygulama Geliri (Net & Brüt - Büyük Özet) */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <button
+                    type="button"
+                    onClick={() => navigate('/payments')}
+                    className="premium-card p-6 text-left group hover:border-emerald-400/35 hover:-translate-y-0.5 transition-all cursor-pointer bg-gradient-to-br from-emerald-500/[0.08] via-[#090b16] to-[#090b16]"
+                >
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-2.5">
+                            <div className="p-2.5 rounded-2xl bg-emerald-500/15 text-emerald-300 border border-emerald-400/25">
+                                <TrendingUp size={20} />
+                            </div>
+                            <div>
+                                <p className="text-[11px] font-black uppercase tracking-[0.2em] text-emerald-300">Bugünkü Toplam Gelir</p>
+                                <p className="text-[11px] text-slate-400 font-semibold">{platformTodayOrders} tamamlanan işlem • -%35 kesinti</p>
+                            </div>
+                        </div>
+                        <DeltaBadge pct={platformTodayDeltaPct} suffix="düne göre" />
+                    </div>
+
+                    <div className="mt-5 grid grid-cols-2 gap-4 pt-4 border-t border-white/[0.06]">
+                        <div>
+                            <span className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400 block">Bugünkü Net</span>
+                            <span className="text-3xl sm:text-4xl font-black text-emerald-300 tracking-tight mt-1 block">
+                                ₺{platformTodayNet.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                            </span>
+                        </div>
+                        <div className="border-l border-white/[0.06] pl-4">
+                            <span className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400 block">Bugünkü Brüt</span>
+                            <span className="text-3xl sm:text-4xl font-black text-white tracking-tight mt-1 block">
+                                ₺{platformTodayGross.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                            </span>
+                        </div>
+                    </div>
+                </button>
+
+                <button
+                    type="button"
+                    onClick={() => navigate('/payments')}
+                    className="premium-card p-6 text-left group hover:border-sky-400/35 hover:-translate-y-0.5 transition-all cursor-pointer bg-gradient-to-br from-sky-500/[0.07] via-[#090b16] to-[#090b16]"
+                >
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-2.5">
+                            <div className="p-2.5 rounded-2xl bg-sky-500/15 text-sky-300 border border-sky-400/25">
+                                <CreditCard size={20} />
+                            </div>
+                            <div>
+                                <p className="text-[11px] font-black uppercase tracking-[0.2em] text-sky-300">Dünkü Toplam Gelir</p>
+                                <p className="text-[11px] text-slate-400 font-semibold">{platformYesterdayOrders} tamamlanan işlem • -%35 kesinti</p>
+                            </div>
+                        </div>
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-white/[0.05] text-slate-300 border border-white/10">
+                            Dün Toplam
+                        </span>
+                    </div>
+
+                    <div className="mt-5 grid grid-cols-2 gap-4 pt-4 border-t border-white/[0.06]">
+                        <div>
+                            <span className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400 block">Dünkü Net</span>
+                            <span className="text-3xl sm:text-4xl font-black text-sky-300 tracking-tight mt-1 block">
+                                ₺{platformYesterdayNet.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                            </span>
+                        </div>
+                        <div className="border-l border-white/[0.06] pl-4">
+                            <span className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400 block">Dünkü Brüt</span>
+                            <span className="text-3xl sm:text-4xl font-black text-slate-100 tracking-tight mt-1 block">
+                                ₺{platformYesterdayGross.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                            </span>
+                        </div>
+                    </div>
+                </button>
             </div>
 
             {/* 4 Primary KPI Cards */}

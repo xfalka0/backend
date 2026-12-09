@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { Plus, Search, Filter, Camera, Trash2, Edit3, CheckCircle, XCircle, Briefcase, GraduationCap, Heart, Hash, Loader2, Crown, Users2, UserPlus, ArrowUpRight } from 'lucide-react';
+import HeartLoader from '../components/HeartLoader';
 
 const API_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
     ? ''
@@ -284,7 +285,7 @@ export default function ProfilesPage() {
                                         className="group/avatar relative w-40 h-40 rounded-3xl overflow-hidden border-2 border-dashed border-white/20 hover:border-purple-500/50 transition-all cursor-pointer bg-slate-800/50 flex flex-col items-center justify-center"
                                     >
                                         {uploading ? (
-                                            <Loader2 className="animate-spin text-purple-500" size={32} />
+                                            <HeartLoader size={42} />
                                         ) : formData.avatar_url ? (
                                             <img src={formData.avatar_url} className="w-full h-full object-cover" alt="Avatar Preview" />
                                         ) : (
@@ -564,7 +565,7 @@ export default function ProfilesPage() {
             {/* Profiles Grid */}
             {loading ? (
                 <div className="flex items-center justify-center p-20">
-                    <Loader2 className="animate-spin text-purple-500" size={40} />
+                    <HeartLoader size={56} label="Profiller Yükleniyor..." />
                 </div>
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">

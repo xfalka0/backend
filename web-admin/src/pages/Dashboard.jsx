@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import KpiDetailDrawer, { DeltaBadge } from '../components/dashboard/KpiDetailDrawer';
 import { formatAttributionMessage, getAttributionSenderMeta } from '../utils/paymentAttribution';
+import HeartLoader from '../components/HeartLoader';
 
 const API_URL = import.meta.env.VITE_API_URL || '';
 const SOCKET_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
@@ -256,7 +257,7 @@ export default function Dashboard() {
     // Operator legacy dashboard preserved cleanly
     if (isOperator) {
         if (loading) {
-            return <div className="p-20 flex justify-center"><Loader2 className="animate-spin text-purple-500" size={40} /></div>;
+            return <div className="p-20 flex justify-center"><HeartLoader size={56} label="Yükleniyor..." /></div>;
         }
         const operatorStatItems = [
             { title: 'Bugünkü Mesajlarım', value: personalStats.today.messages || 0, icon: <MessageCircle />, color: 'text-blue-400', bg: 'bg-blue-500/10' },
@@ -338,7 +339,7 @@ export default function Dashboard() {
             {welcomeOverlay}
 
             {loading ? (
-                !showIntro && <div className="p-20 flex justify-center"><Loader2 className="animate-spin text-purple-500" size={40} /></div>
+                !showIntro && <div className="p-20 flex justify-center"><HeartLoader size={60} label="Panel Hazırlanıyor..." /></div>
             ) : (
                 <>
             {/* Header */}

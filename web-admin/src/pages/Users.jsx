@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Search, Filter, MoreHorizontal, User, Heart, Crown, Ban, Eye, Mail, Coins, X, Check, Clock, ImageOff } from 'lucide-react';
 import axios from 'axios';
 import io from 'socket.io-client';
+import HeartLoader from '../components/HeartLoader';
 
 const API_URL = '';
 
@@ -221,10 +222,7 @@ export default function UsersPage() {
                         <tbody className="divide-y divide-white/5">
                             {loading ? (
                                 <tr><td colSpan="6" className="text-center py-20">
-                                    <div className="flex flex-col items-center gap-3">
-                                        <div className="w-8 h-8 border-4 border-purple-500/30 border-t-purple-500 rounded-full animate-spin"></div>
-                                        <p className="text-sm font-bold text-slate-500">Kullanıcılar yükleniyor...</p>
-                                    </div>
+                                    <HeartLoader size={54} label="Kullanıcılar yükleniyor..." />
                                 </td></tr>
                             ) : error ? (
                                 <tr><td colSpan="6" className="text-center py-20 px-10">

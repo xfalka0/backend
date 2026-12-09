@@ -6,6 +6,7 @@ import io from 'socket.io-client';
 import { formatAttributionMessage, getAttributionSenderMeta } from '../utils/paymentAttribution';
 import { useAuth } from '../context/AuthContext';
 import { normalizeRole } from '../utils/mobile';
+import HeartLoader from '../components/HeartLoader';
 
 const API_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
     ? ''
@@ -227,7 +228,7 @@ export default function PaymentsPage() {
 
                         {loading ? (
                             <div className="p-12 flex justify-center">
-                                <Loader2 className="animate-spin text-emerald-500" size={32} />
+                                <HeartLoader size={52} label="Ödemeler Yükleniyor..." />
                             </div>
                         ) : (
                             <table className="w-full text-left">
@@ -371,7 +372,7 @@ export default function PaymentsPage() {
 
                         {loading ? (
                             <div className="p-12 flex justify-center">
-                                <Loader2 className="animate-spin text-purple-500" size={32} />
+                                <HeartLoader size={52} label="Paketler Yükleniyor..." />
                             </div>
                         ) : (
                             <table className="w-full text-left">

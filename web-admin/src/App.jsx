@@ -35,6 +35,7 @@ import StaffActivity from './pages/StaffActivity';
 import ReferralsPage from './pages/Referrals';
 import AffiliateDashboard from './pages/AffiliateDashboard';
 import SplashIntro from './components/SplashIntro';
+import HeartLoader from './components/HeartLoader';
 import PaymentSoundListener from './components/PaymentSoundListener';
 import PanelPresenceListener from './components/PanelPresenceListener';
 import WithdrawalsPage from './pages/Withdrawals';
@@ -71,7 +72,7 @@ const Home = () => {
 const ProtectedRoute = ({ allowedRoles }) => {
     const { user, token, loading } = useAuth();
 
-    if (loading) return <div className="p-10 text-white">Yükleniyor...</div>;
+    if (loading) return <div className="min-h-screen bg-[#020617] flex items-center justify-center"><HeartLoader size={58} label="Yükleniyor..." /></div>;
 
     if (!token || !user) {
         return <Navigate to="/login" replace />;
@@ -93,6 +94,22 @@ const Layout = () => {
     const location = useLocation();
     const { user } = useAuth();
     const isPhone = useIsPhone();
+    const [sidebarCollapsed, setSidebarCollapsed] = React.useState(() => {
+        try {
+            return localStorage.getItem('falka_sidebar_collapsed') === '1';
+        } catch {
+            return false;
+        }
+    });
+    const toggleSidebarCollapsed = React.useCallback(() => {
+        setSidebarCollapsed((prev) => {
+            const next = !prev;
+            try {
+                localStorage.setItem('falka_sidebar_collapsed', next ? '1' : '0');
+            } catch {}
+            return next;
+        });
+    }, []);
     const isChatsPage = location.pathname === '/chats' || location.pathname === '/formatted-chats';
     const canViewChats = canAccessChatsRole(user?.role);
 
@@ -108,10 +125,10 @@ const Layout = () => {
                 <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-indigo-600/10 blur-[150px] rounded-full animate-aurora" style={{ animationDelay: '-5s' }} />
             </div>
 
-            <Sidebar />
+            <Sidebar collapsed={sidebarCollapsed} onToggleCollapse={toggleSidebarCollapsed} />
             <PanelPresenceListener />
             <PaymentSoundListener />
-            <main className={`flex-1 ${isPhone ? 'ml-0' : 'ml-0 md:ml-64'} min-h-screen flex flex-col relative z-10 w-full min-w-0`}>
+            <main className={`flex-1 ${isPhone ? 'ml-0' : sidebarCollapsed ? 'ml-0 md:ml-[74px]' : 'ml-0 md:ml-64'} transition-[margin] duration-200 min-h-screen flex flex-col relative z-10 w-full min-w-0`}>
                 {!isChatsPage && !isPhone && <Navbar />}
                 <div className="flex-1 overflow-x-hidden flex flex-col">
                     <Outlet />

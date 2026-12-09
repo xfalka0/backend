@@ -7,6 +7,7 @@ import {
     AlertTriangle, Repeat, UserCheck, ShieldAlert, ArrowUpRight, ArrowDownRight
 } from 'lucide-react';
 import axios from 'axios';
+import HeartLoader from '../components/HeartLoader';
 
 const API_URL = '';
 
@@ -437,7 +438,7 @@ export default function CRMPage() {
                 {/* Table */}
                 {loading ? (
                     <div className="p-16 flex justify-center">
-                        <Loader2 className="animate-spin text-blue-500" size={32} />
+                        <HeartLoader size={52} label="CRM Yükleniyor..." />
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
@@ -611,7 +612,7 @@ export default function CRMPage() {
                     >
                         {detailLoading || !detailData ? (
                             <div className="flex-1 flex items-center justify-center p-12">
-                                <Loader2 className="animate-spin text-blue-500" size={36} />
+                                <HeartLoader size={52} />
                             </div>
                         ) : (
                             <>

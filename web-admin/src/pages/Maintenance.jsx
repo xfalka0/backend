@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Database, Trash2, HardDrive, MessageSquare, Activity, AlertTriangle, RefreshCw, Loader2, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import axios from 'axios';
+import HeartLoader from '../components/HeartLoader';
 
 const API_URL = '';
 
@@ -54,7 +55,7 @@ export default function MaintenancePage() {
         }
     };
 
-    if (loading && !stats) return <div className="p-20 flex justify-center"><Loader2 className="animate-spin text-purple-500" size={40} /></div>;
+    if (loading && !stats) return <div className="p-20 flex justify-center"><HeartLoader size={56} label="Veriler Yükleniyor..." /></div>;
 
     return (
         <div className="p-8 space-y-8 animate-in fade-in duration-500">

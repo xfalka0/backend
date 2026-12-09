@@ -17,6 +17,7 @@ import {
     MessageCircleHeart,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import HeartLoader from './HeartLoader';
 
 const API_URL = '';
 
@@ -206,8 +207,8 @@ export default function FirstBuyerPromiseTab() {
 
     if (loading) {
         return (
-            <div className="flex items-center justify-center min-h-[50vh] text-slate-400">
-                <Loader2 className="animate-spin mr-3" size={22} /> İlk alım vaatleri yükleniyor...
+            <div className="flex items-center justify-center min-h-[50vh]">
+                <HeartLoader size={52} label="İlk alım vaatleri yükleniyor..." />
             </div>
         );
     }

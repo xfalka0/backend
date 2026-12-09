@@ -20,6 +20,7 @@ import {
     Loader2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import HeartLoader from '../components/HeartLoader';
 
 const API_URL = '';
 
@@ -702,7 +703,7 @@ export default function LockedPhotos() {
 
                 {loading ? (
                     <div className="py-12 flex justify-center">
-                        <Loader2 size={28} className="animate-spin text-blue-400" />
+                        <HeartLoader size={50} label="Havuz Yükleniyor..." />
                     </div>
                 ) : photos.length === 0 ? (
                     <div className="py-12 text-center text-slate-500 text-sm">

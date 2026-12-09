@@ -4,6 +4,7 @@ import {
     Plus, Camera, Trash2, Video, Image as ImageIcon,
     Send, User, Loader2, Calendar, Clock, Eye
 } from 'lucide-react';
+import HeartLoader from '../components/HeartLoader';
 
 const API_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
     ? ''
@@ -273,7 +274,7 @@ export default function SocialPage() {
 
                     {loading ? (
                         <div className="flex items-center justify-center p-20">
-                            <Loader2 className="animate-spin text-purple-500" size={40} />
+                            <HeartLoader size={56} label="Paylaşımlar Yükleniyor..." />
                         </div>
                     ) : (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -2078,6 +2078,7 @@ app.get('/api/admin/fix-genders', authenticateToken, authorizeRole('admin', 'sup
 app.get('/api/admin/payments', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     try {
         await ensureMessageAttributionColumns();
+        const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 200));
         const query = `
             SELECT 
                 p.*, 
@@ -2091,9 +2092,9 @@ app.get('/api/admin/payments', authenticateToken, authorizeRole('admin', 'super_
             LEFT JOIN coin_packages cp ON p.package_id = cp.id
             ${PAYMENT_ATTRIBUTION_LATERAL_SQL}
             ORDER BY p.created_at DESC
-            LIMIT 200
+            LIMIT $1
         `;
-        const result = await db.query(query);
+        const result = await db.query(query, [limit]);
         res.json(result.rows);
     } catch (err) {
         res.status(500).json({ error: err.message });

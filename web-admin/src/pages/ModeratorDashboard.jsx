@@ -11,7 +11,6 @@ import {
     Activity,
     UserSquare2,
     Video,
-    RefreshCw,
     ShieldAlert,
     Star,
     TrendingUp,
@@ -44,17 +43,42 @@ const formatRelTime = (d) => {
     return `${Math.floor(diffH / 24)} gün`;
 };
 
+const MOD_CACHE_KEY = 'fiora_mod_ov_v1';
+
+const readModCache = (uid) => {
+    if (!uid) return null;
+    try {
+        const raw = sessionStorage.getItem(MOD_CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (String(parsed?.userId || '') !== String(uid)) return null;
+        return parsed;
+    } catch {
+        return null;
+    }
+};
+
+const writeModCache = (uid, patch) => {
+    if (!uid) return;
+    try {
+        const prev = readModCache(uid) || { userId: String(uid) };
+        sessionStorage.setItem(MOD_CACHE_KEY, JSON.stringify({ ...prev, ...patch, userId: String(uid), ts: Date.now() }));
+    } catch {
+        // Ignore storage quota issues
+    }
+};
+
 export default function ModeratorDashboard() {
     const { user, token } = useAuth();
     const navigate = useNavigate();
+    const initialCache = readModCache(user?.id);
 
     const [showIntro, setShowIntro] = useState(true);
     const [introFading, setIntroFading] = useState(false);
 
-    const [loading, setLoading] = useState(true);
-    const [refreshing, setRefreshing] = useState(false);
+    const [loading, setLoading] = useState(() => !initialCache?.overview);
     const [chartMetric, setChartMetric] = useState('net'); // 'net' | 'gross'
-    const [overview, setOverview] = useState({
+    const [overview, setOverview] = useState(() => initialCache?.overview || {
         todayNet: 0,
         grossToday: 0,
         yesterdayNet: 0,
@@ -68,17 +92,17 @@ export default function ModeratorDashboard() {
         paidAmount: 0,
         totalModeratorBalance: 6800,
         dailyTarget: 0,
+        todayDau: 0,
         sales7d: [],
         contentReminder: { postsToday: 0, storiesToday: 0, profilesToday: 0, totalActiveProfiles: 0 },
     });
-    const [chats, setChats] = useState([]);
-    const [regularChats, setRegularChats] = useState([]);
-    const [topBuyers, setTopBuyers] = useState([]);
-    const [subsData, setSubsData] = useState(null);
-    const [payments, setPayments] = useState([]);
-    const [lockedData, setLockedData] = useState(null);
-    const [promiseData, setPromiseData] = useState(null);
-    const [retentionData, setRetentionData] = useState(null);
+    const [chats, setChats] = useState(() => initialCache?.chats || []);
+    const [regularChats, setRegularChats] = useState(() => initialCache?.regularChats || []);
+    const [topBuyers, setTopBuyers] = useState(() => initialCache?.topBuyers || []);
+    const [subsData, setSubsData] = useState(() => initialCache?.subsData || null);
+    const [payments, setPayments] = useState(() => initialCache?.payments || []);
+    const [lockedData, setLockedData] = useState(() => initialCache?.lockedData || null);
+    const [promiseData, setPromiseData] = useState(() => initialCache?.promiseData || null);
 
     const dismissIntro = () => {
         setIntroFading(true);
@@ -106,64 +130,97 @@ export default function ModeratorDashboard() {
         };
     }, [showIntro]);
 
-    const fetchOverview = async (silent = false) => {
+    const fetchSecondaryWidgets = (headers, uid) => {
+        axios.get(`${API_URL}/api/chats/admin?limit=30`, { headers })
+            .then((res) => {
+                if (Array.isArray(res.data)) {
+                    setChats(res.data);
+                    writeModCache(uid, { chats: res.data.slice(0, 30) });
+                }
+            })
+            .catch(() => {});
+
+        axios.get(`${API_URL}/api/chats/admin/regulars`, { headers })
+            .then((res) => {
+                if (Array.isArray(res.data)) {
+                    setRegularChats(res.data);
+                    writeModCache(uid, { regularChats: res.data.slice(0, 20) });
+                }
+            })
+            .catch(() => {});
+
+        axios.get(`${API_URL}/api/chats/top-buyers?limit=6&sort=spent&includeOperators=0`, { headers })
+            .then((res) => {
+                if (Array.isArray(res.data?.buyers)) {
+                    setTopBuyers(res.data.buyers);
+                    writeModCache(uid, { topBuyers: res.data.buyers });
+                }
+            })
+            .catch(() => {});
+
+        axios.get(`${API_URL}/api/admin/subscriptions/overview?excludeTest=1`, { headers })
+            .then((res) => {
+                if (res.data) {
+                    setSubsData(res.data);
+                    writeModCache(uid, { subsData: res.data });
+                }
+            })
+            .catch(() => {});
+
+        axios.get(`${API_URL}/api/admin/payments?limit=12`, { headers })
+            .then((res) => {
+                if (Array.isArray(res.data)) {
+                    setPayments(res.data);
+                    writeModCache(uid, { payments: res.data.slice(0, 12) });
+                }
+            })
+            .catch(() => {});
+
+        axios.get(`${API_URL}/api/admin/locked-photos`, { headers })
+            .then((res) => {
+                if (res.data) {
+                    setLockedData(res.data);
+                    writeModCache(uid, { lockedData: res.data });
+                }
+            })
+            .catch(() => {});
+
+        axios.get(`${API_URL}/api/admin/first-buyer-promise`, { headers })
+            .then((res) => {
+                if (res.data) {
+                    setPromiseData(res.data);
+                    writeModCache(uid, { promiseData: res.data });
+                }
+            })
+            .catch(() => {});
+    };
+
+    const fetchOverview = async (silent = false, forceRefresh = false) => {
         if (!token) return;
-        if (!silent) setLoading(true);
-        else setRefreshing(true);
+        const uid = user?.id;
+        const cached = readModCache(uid);
+        if (!silent && !cached?.overview) setLoading(true);
 
         const headers = { Authorization: `Bearer ${token}` };
-        const [
-            ovRes,
-            chatsRes,
-            regularsRes,
-            topBuyersRes,
-            subsRes,
-            paymentsRes,
-            lockedRes,
-            promiseRes,
-            retentionRes,
-        ] = await Promise.allSettled([
-            axios.get(`${API_URL}/api/admin/moderator/overview`, { headers }),
-            axios.get(`${API_URL}/api/chats/admin?limit=50`, { headers }),
-            axios.get(`${API_URL}/api/chats/admin/regulars`, { headers }),
-            axios.get(`${API_URL}/api/chats/top-buyers?limit=6&sort=spent&includeOperators=0`, { headers }),
-            axios.get(`${API_URL}/api/admin/subscriptions/overview?excludeTest=1`, { headers }),
-            axios.get(`${API_URL}/api/admin/payments`, { headers }),
-            axios.get(`${API_URL}/api/admin/locked-photos`, { headers }),
-            axios.get(`${API_URL}/api/admin/first-buyer-promise`, { headers }),
-            axios.get(`${API_URL}/api/admin/analytics/retention?days=7`, { headers }),
-        ]);
+        fetchSecondaryWidgets(headers, uid);
 
-        if (ovRes.status === 'fulfilled' && ovRes.value.data) {
-            setOverview((prev) => ({ ...prev, ...ovRes.value.data }));
+        try {
+            const ovRes = await axios.get(
+                `${API_URL}/api/admin/moderator/overview${forceRefresh ? '?refresh=1' : ''}`,
+                { headers }
+            );
+            if (ovRes?.data) {
+                setOverview((prev) => {
+                    const next = { ...prev, ...ovRes.data };
+                    writeModCache(uid, { overview: next });
+                    return next;
+                });
+            }
+        } catch {
+            // Keep cached/default metrics if overview endpoint transiently fails
+        } finally {
+            setLoading(false);
         }
-        if (chatsRes.status === 'fulfilled' && Array.isArray(chatsRes.value.data)) {
-            setChats(chatsRes.value.data);
-        }
-        if (regularsRes.status === 'fulfilled' && Array.isArray(regularsRes.value.data)) {
-            setRegularChats(regularsRes.value.data);
-        }
-        if (topBuyersRes.status === 'fulfilled' && Array.isArray(topBuyersRes.value.data?.buyers)) {
-            setTopBuyers(topBuyersRes.value.data.buyers);
-        }
-        if (subsRes.status === 'fulfilled' && subsRes.value.data) {
-            setSubsData(subsRes.value.data);
-        }
-        if (paymentsRes.status === 'fulfilled' && Array.isArray(paymentsRes.value.data)) {
-            setPayments(paymentsRes.value.data);
-        }
-        if (lockedRes.status === 'fulfilled' && lockedRes.value.data) {
-            setLockedData(lockedRes.value.data);
-        }
-        if (promiseRes.status === 'fulfilled' && promiseRes.value.data) {
-            setPromiseData(promiseRes.value.data);
-        }
-        if (retentionRes.status === 'fulfilled' && retentionRes.value.data) {
-            setRetentionData(retentionRes.value.data);
-        }
-
-        setLoading(false);
-        setRefreshing(false);
     };
 
     useEffect(() => {
@@ -174,11 +231,26 @@ export default function ModeratorDashboard() {
             transports: ['websocket', 'polling'],
         });
 
-        socket.on('new_payment', () => fetchOverview(true));
-        socket.on('admin_payment_update', () => fetchOverview(true));
-        socket.on('new_message', () => fetchOverview(true));
+        let msgTimer = null;
+        const refreshChatsOnly = () => {
+            if (!token) return;
+            clearTimeout(msgTimer);
+            msgTimer = setTimeout(() => {
+                const headers = { Authorization: `Bearer ${token}` };
+                axios.get(`${API_URL}/api/chats/admin?limit=30`, { headers })
+                    .then((r) => Array.isArray(r.data) && setChats(r.data))
+                    .catch(() => {});
+            }, 1500);
+        };
 
-        return () => socket.disconnect();
+        socket.on('new_payment', () => fetchOverview(true, true));
+        socket.on('admin_payment_update', () => fetchOverview(true, true));
+        socket.on('new_message', refreshChatsOnly);
+
+        return () => {
+            clearTimeout(msgTimer);
+            socket.disconnect();
+        };
     }, [token]);
 
     const modDisplayName = user?.display_name || user?.username || 'Moderatör';
@@ -235,13 +307,14 @@ export default function ModeratorDashboard() {
     const todayNet = Number(overview.todayNet || 0);
     const grossToday = Number(overview.grossToday || 0);
     const todayModeratorShare = Number(overview.todayModeratorShare || 0);
-    const baseReceivable = Number(overview.baseReceivable ?? 6800);
+    const yesterdayModeratorShare = Number(overview.yesterdayModeratorShare || 0);
+    const baseReceivable = Number(overview.baseReceivable ?? 0);
     const earnedSinceCutoff = Number(overview.earnedSinceCutoff || 0);
     const paidAmount = Number(overview.paidAmount || 0);
-    const totalModeratorBalance = Number(overview.totalModeratorBalance ?? 6800);
+    const totalModeratorBalance = Number(overview.totalModeratorBalance ?? 0);
     const dailyTarget = Number(overview.dailyTarget || 0);
-    const benchmarkVal = dailyTarget > 0 ? dailyTarget : Math.max(1, Number(overview.yesterdayNet || 0));
-    const goalProgressPct = benchmarkVal > 0 ? Math.min(100, Math.round((todayNet / benchmarkVal) * 100)) : 0;
+    const benchmarkVal = dailyTarget > 0 ? Number((dailyTarget * 0.5).toFixed(2)) : Math.max(1, yesterdayModeratorShare);
+    const goalProgressPct = benchmarkVal > 0 ? Math.min(100, Math.round((todayModeratorShare / benchmarkVal) * 100)) : 0;
 
     const reminder = overview.contentReminder || {};
     const exploreSharedToday = Number(reminder.postsToday || 0) + Number(reminder.storiesToday || 0);
@@ -257,7 +330,7 @@ export default function ModeratorDashboard() {
         { label: 'Otomasyonlar', sub: 'Foto & İlk Vaat', path: '/automations', icon: Sparkles, accent: 'text-rose-300 bg-rose-500/10 border-rose-400/20' },
         { label: 'Destek / Raporlar', sub: 'Rapor yönetimi', path: '/reports', icon: ShieldAlert, accent: 'text-amber-300 bg-amber-500/10 border-amber-400/20' },
         { label: 'Keşfet Yönetimi', sub: `${exploreSharedToday} bugün`, path: '/social', icon: Video, accent: 'text-pink-300 bg-pink-500/10 border-pink-400/20' },
-        { label: 'Retention', sub: `${retentionData?.dau ?? 0} günlük aktif`, path: '/retention', icon: Activity, accent: 'text-cyan-300 bg-cyan-500/10 border-cyan-400/20' },
+        { label: 'Retention', sub: `${overview.todayDau ?? 0} günlük aktif`, path: '/retention', icon: Activity, accent: 'text-cyan-300 bg-cyan-500/10 border-cyan-400/20' },
     ];
 
     return (
@@ -268,7 +341,7 @@ export default function ModeratorDashboard() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                     <p className="text-[11px] font-black uppercase tracking-[0.22em] text-rose-300/80 mb-1">
-                        Moderatör Komuta Merkezi
+
                     </p>
                     <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
                         Hoş geldiniz, {modDisplayName}
@@ -287,19 +360,6 @@ export default function ModeratorDashboard() {
                     >
                         <Sparkles size={16} className="text-rose-400" />
                     </button>
-                    <button
-                        type="button"
-                        onClick={() => fetchOverview(true)}
-                        disabled={refreshing}
-                        className="px-4 py-2.5 rounded-2xl bg-[#090b16] hover:bg-white/[0.06] border border-white/[0.08] text-xs font-bold text-slate-200 flex items-center gap-2 transition cursor-pointer"
-                    >
-                        <RefreshCw size={14} className={refreshing ? 'animate-spin text-rose-400' : 'text-rose-400'} />
-                        Yenile
-                    </button>
-                    <div className="px-3.5 py-2.5 bg-rose-500/[0.08] rounded-2xl border border-rose-400/20 flex items-center gap-2">
-                        <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                        <span className="text-[11px] font-black text-rose-200 uppercase tracking-[0.18em]">Canlı</span>
-                    </div>
                 </div>
             </div>
 
@@ -320,13 +380,13 @@ export default function ModeratorDashboard() {
                     <div className="mt-3">
                         <div className="flex items-center gap-1.5 flex-wrap">
                             <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-500">Bugünkü Kazancınız</p>
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 text-[9px] font-black">-%35 Net • %50 Pay</span>
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 text-[9px] font-black">Sizin Alımlar • -%35 Net • %50</span>
                         </div>
                         <p className="text-3xl font-black text-white tracking-tight mt-0.5">
                             ₺{todayModeratorShare.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
                         </p>
                         <p className="text-[11px] text-slate-400 mt-0.5">
-                            Brüt: <strong className="text-slate-200">₺{grossToday.toLocaleString('tr-TR')}</strong> • Net: <strong className="text-emerald-300">₺{todayNet.toLocaleString('tr-TR')}</strong>
+                            Brüt: <strong className="text-slate-200">₺{grossToday.toLocaleString('tr-TR')}</strong> • Net: <strong className="text-emerald-300">₺{todayNet.toLocaleString('tr-TR')}</strong> <span className="text-slate-500">({overview.todayOrders || 0} alım)</span>
                         </p>
                     </div>
 
@@ -348,8 +408,8 @@ export default function ModeratorDashboard() {
                         <div className="flex items-center justify-between text-[10px] font-bold">
                             <span className="text-slate-400">
                                 {dailyTarget > 0
-                                    ? `Günlük Hedef (Net): ₺${dailyTarget.toLocaleString('tr-TR')}`
-                                    : `Dünkü Net: ₺${Number(overview.yesterdayNet || 0).toLocaleString('tr-TR')}`}
+                                    ? `Günlük Pay Hedefi: ₺${Number((dailyTarget * 0.5).toFixed(0)).toLocaleString('tr-TR')}`
+                                    : `Dünkü Kazancınız: ₺${yesterdayModeratorShare.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}`}
                             </span>
                             <span className="text-emerald-300 font-black">%{goalProgressPct}</span>
                         </div>
@@ -381,7 +441,7 @@ export default function ModeratorDashboard() {
                         <p className="text-3xl font-black text-white tracking-tight mt-1">{chats.length}</p>
                     </div>
                     <div className="mt-auto pt-3 border-t border-white/[0.05] flex items-center justify-between text-xs">
-                        <span className="text-slate-400 font-semibold">Son 50 konuşma</span>
+                        <span className="text-slate-400 font-semibold">Son 30 konuşma</span>
                         <span className="text-[11px] font-black text-rose-300 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform">
                             Sohbete Git <ArrowUpRight size={13} />
                         </span>
@@ -435,7 +495,7 @@ export default function ModeratorDashboard() {
                         </p>
                     </div>
                     <div className="mt-auto pt-3 border-t border-white/[0.05] flex items-center justify-between text-xs">
-                        <span className="text-slate-400 font-semibold">DAU: <strong className="text-fuchsia-300">{retentionData?.dau ?? 0}</strong> aktif</span>
+                        <span className="text-slate-400 font-semibold">DAU: <strong className="text-fuchsia-300">{overview.todayDau ?? 0}</strong> aktif</span>
                         <span className="text-[11px] font-black text-fuchsia-300 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform">
                             Otomasyonlar <ArrowUpRight size={13} />
                         </span>
@@ -444,17 +504,15 @@ export default function ModeratorDashboard() {
             </div>
 
             {/* Daily Task Reminder Strip: Explore Content & Add New Profile */}
-            <div className={`rounded-3xl p-4 sm:p-5 border flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
-                needsExploreReminder || needsProfileReminder
+            <div className={`rounded-3xl p-4 sm:p-5 border flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${needsExploreReminder || needsProfileReminder
                     ? 'bg-gradient-to-r from-rose-500/[0.11] via-[#090b16]/95 to-amber-500/[0.08] border-rose-400/25'
                     : 'bg-[#090b16]/90 border-emerald-500/25'
-            }`}>
+                }`}>
                 <div className="flex items-start sm:items-center gap-3.5">
-                    <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border ${
-                        needsExploreReminder || needsProfileReminder
+                    <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border ${needsExploreReminder || needsProfileReminder
                             ? 'bg-rose-500/15 border-rose-400/30 text-rose-300'
                             : 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'
-                    }`}>
+                        }`}>
                         {needsExploreReminder || needsProfileReminder ? <AlertCircle size={19} /> : <CheckCircle2 size={19} />}
                     </div>
                     <div>
@@ -480,22 +538,20 @@ export default function ModeratorDashboard() {
                     <button
                         type="button"
                         onClick={() => navigate('/social')}
-                        className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 transition cursor-pointer ${
-                            needsExploreReminder
+                        className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 transition cursor-pointer ${needsExploreReminder
                                 ? 'bg-gradient-to-r from-rose-500 to-fuchsia-600 hover:from-rose-400 hover:to-fuchsia-500 text-white shadow-lg shadow-rose-950/35'
                                 : 'bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-slate-200'
-                        }`}
+                            }`}
                     >
                         <Video size={14} /> Keşfete İçerik Paylaş
                     </button>
                     <button
                         type="button"
                         onClick={() => navigate('/profiles')}
-                        className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 transition cursor-pointer ${
-                            needsProfileReminder
+                        className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 transition cursor-pointer ${needsProfileReminder
                                 ? 'bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/35 text-amber-200'
                                 : 'bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-slate-200'
-                        }`}
+                            }`}
                     >
                         <Plus size={14} /> Yeni Profil Ekle
                     </button>
@@ -518,18 +574,16 @@ export default function ModeratorDashboard() {
                             <button
                                 type="button"
                                 onClick={() => setChartMetric('net')}
-                                className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase cursor-pointer transition ${
-                                    chartMetric === 'net' ? 'bg-rose-500/20 text-rose-200 border border-rose-400/30' : 'text-slate-400 hover:text-white'
-                                }`}
+                                className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase cursor-pointer transition ${chartMetric === 'net' ? 'bg-rose-500/20 text-rose-200 border border-rose-400/30' : 'text-slate-400 hover:text-white'
+                                    }`}
                             >
                                 Net ₺
                             </button>
                             <button
                                 type="button"
                                 onClick={() => setChartMetric('gross')}
-                                className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase cursor-pointer transition ${
-                                    chartMetric === 'gross' ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30' : 'text-slate-400 hover:text-white'
-                                }`}
+                                className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase cursor-pointer transition ${chartMetric === 'gross' ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30' : 'text-slate-400 hover:text-white'
+                                    }`}
                             >
                                 Brüt ₺
                             </button>

@@ -18,7 +18,7 @@ const {
     runDailySummaryJob,
 } = require('../services/dailySummaryEmailService');
 const { getAiStatus } = require('../services/aiChatService');
-const { getDashboardOverviewStats } = require('../services/adminStatsService');
+const { ensureMessageAttributionColumns, PAYMENT_ATTRIBUTION_LATERAL_SQL } = require('../utils/paymentAttribution');
 
 const adminOnly = [authenticateToken, authorizeRole('admin', 'super_admin')];
 
@@ -100,134 +100,247 @@ router.get('/subscriptions/overview', authenticateToken, authorizeRole('admin', 
 
 let modLedgerEnsuredPromise = null;
 
-async function ensureModeratorEarningsLedger(database) {
+async function ensureModeratorEarningsLedger(database, reqUser) {
     if (!modLedgerEnsuredPromise) {
         modLedgerEnsuredPromise = (async () => {
             await database.query(`
                 CREATE TABLE IF NOT EXISTS moderator_earnings_ledger (
-                    id INTEGER PRIMARY KEY,
-                    base_receivable NUMERIC(12,2) NOT NULL DEFAULT 6800.00,
+                    id SERIAL PRIMARY KEY,
+                    moderator_id VARCHAR(64),
+                    base_receivable NUMERIC(12,2) NOT NULL DEFAULT 0.00,
                     paid_amount NUMERIC(12,2) NOT NULL DEFAULT 0.00,
                     share_pct NUMERIC(5,2) NOT NULL DEFAULT 50.00,
                     accrual_start_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
                 )
             `);
-            await database.query(`
-                INSERT INTO moderator_earnings_ledger (id, base_receivable, paid_amount, share_pct, accrual_start_at)
-                VALUES (1, 6800.00, 0.00, 50.00, NOW())
-                ON CONFLICT (id) DO NOTHING
-            `);
+            await database.query('ALTER TABLE moderator_earnings_ledger ADD COLUMN IF NOT EXISTS moderator_id VARCHAR(64)');
+            await database.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_mod_ledger_mod_id ON moderator_earnings_ledger (moderator_id) WHERE moderator_id IS NOT NULL');
         })().catch((err) => {
             modLedgerEnsuredPromise = null;
             throw err;
         });
     }
-    return modLedgerEnsuredPromise;
+    await modLedgerEnsuredPromise;
+
+    const modId = String(reqUser?.id || '1');
+    const existing = await database.query(
+        'SELECT base_receivable, paid_amount, share_pct, accrual_start_at FROM moderator_earnings_ledger WHERE moderator_id = $1 LIMIT 1',
+        [modId]
+    );
+    if (existing.rows.length > 0) return existing.rows[0];
+
+    const uname = `${reqUser?.username || ''} ${reqUser?.email || ''} ${reqUser?.display_name || ''}`.toLowerCase();
+    const initialBase = uname.includes('caglar') ? 6800.00 : 0.00;
+    const inserted = await database.query(
+        `INSERT INTO moderator_earnings_ledger (moderator_id, base_receivable, paid_amount, share_pct, accrual_start_at)
+         VALUES ($1, $2, 0.00, 50.00, NOW())
+         ON CONFLICT (moderator_id) WHERE moderator_id IS NOT NULL DO UPDATE SET updated_at = moderator_earnings_ledger.updated_at
+         RETURNING base_receivable, paid_amount, share_pct, accrual_start_at`,
+        [modId, initialBase]
+    );
+    return inserted.rows[0];
 }
 
-// 3.5) Moderatör Genel Bakış (Bugünkü Net/Brüt + %50 pay, 6800 TL başlangıç alacağı dahil toplam bakiye, 7 günlük satış grafiği, içerik hatırlatması)
+const MOD_OVERVIEW_CACHE_TTL_MS = 20000;
+const modOverviewCache = new Map();
+const modOverviewInFlight = new Map();
+
+// 3.5) Moderatör Genel Bakış (Moderatörün kendi getirdiği ödemelerden %35 kesinti sonrası Net'in %50 payı + mevcut alacak)
 router.get('/moderator/overview', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     try {
-        await ensureModeratorEarningsLedger(db);
-        const [payload, targetsData, ledgerRes] = await Promise.all([
-            getDashboardOverviewStats(req),
-            getTargetsAndComparison(db).catch(() => null),
-            db.query('SELECT base_receivable, paid_amount, share_pct, accrual_start_at FROM moderator_earnings_ledger WHERE id = 1'),
-        ]);
-        const ledger = ledgerRes.rows[0] || {
-            base_receivable: 6800,
-            paid_amount: 0,
-            share_pct: 50,
-            accrual_start_at: new Date(),
-        };
+        const moderatorId = String(req.user?.id || '');
+        const bypassCache = req.query.refresh === '1' || req.query.refresh === 'true';
+        const nowMs = Date.now();
+        const cached = !bypassCache ? modOverviewCache.get(moderatorId) : null;
+        if (cached && cached.expiresAt > nowMs) {
+            return res.json(cached.data);
+        }
 
-        const sinceRes = await db.query(
-            `SELECT COALESCE(SUM(amount), 0)::numeric(12,2) AS gross_since
-             FROM payments
-             WHERE COALESCE(status, 'completed') IN ('completed', 'completed_vip')
-               AND created_at >= $1`,
-            [ledger.accrual_start_at]
-        );
+        if (!bypassCache && modOverviewInFlight.has(moderatorId)) {
+            const payload = await modOverviewInFlight.get(moderatorId);
+            return res.json(payload);
+        }
 
-        const revB = payload?.revenueBreakdown || {};
-        const todayNet = Number(revB.today || 0);
-        const grossToday = Number(revB.grossToday || 0);
-        const yesterdayNet = Number(revB.yesterday || 0);
-        const sharePct = Number(ledger.share_pct || 50);
-        const shareRate = sharePct / 100;
+        const task = (async () => {
+            await ensureMessageAttributionColumns();
+            const [ledger, schema] = await Promise.all([
+                ensureModeratorEarningsLedger(db, req.user),
+                getSchemaAvailability(db),
+            ]);
 
-        const todayModeratorShare = Number((todayNet * shareRate).toFixed(2));
-        const yesterdayModeratorShare = Number((yesterdayNet * shareRate).toFixed(2));
+            const [
+                modRevRes,
+                sales7dRes,
+                targetRes,
+                dauRes,
+                postsRes,
+                storiesRes,
+                profilesRes,
+            ] = await Promise.all([
+                // Calculate ONLY payments attributed to this moderator (filtered to relevant window before LATERAL join)
+                db.query(
+                    `WITH bounds AS (
+                        SELECT
+                            (date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul') AS today_start,
+                            ((date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') - INTERVAL '1 day') AT TIME ZONE 'Europe/Istanbul') AS yesterday_start
+                    )
+                    SELECT
+                        COALESCE(SUM(CASE WHEN p.created_at >= b.today_start THEN p.amount ELSE 0 END), 0)::numeric(12,2) AS mod_gross_today,
+                        COUNT(*) FILTER (WHERE p.created_at >= b.today_start)::int AS mod_orders_today,
+                        COALESCE(SUM(CASE WHEN p.created_at >= b.yesterday_start AND p.created_at < b.today_start THEN p.amount ELSE 0 END), 0)::numeric(12,2) AS mod_gross_yesterday,
+                        COALESCE(SUM(CASE WHEN p.created_at >= $2 THEN p.amount ELSE 0 END), 0)::numeric(12,2) AS mod_gross_since
+                    FROM payments p
+                    CROSS JOIN bounds b
+                    ${PAYMENT_ATTRIBUTION_LATERAL_SQL}
+                    WHERE COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')
+                      AND p.created_at >= LEAST(b.yesterday_start, $2)
+                      AND attr.attr_staff_id::text = $1::text`,
+                    [moderatorId, ledger.accrual_start_at]
+                ),
+                // Lightweight 7-day sales chart (no 26-query executive stats)
+                db.query(`
+                    WITH days AS (
+                        SELECT generate_series(
+                            ((NOW() AT TIME ZONE 'Europe/Istanbul')::date - INTERVAL '6 days')::date,
+                            (NOW() AT TIME ZONE 'Europe/Istanbul')::date,
+                            INTERVAL '1 day'
+                        )::date AS day
+                    ),
+                    p_day_agg AS (
+                        SELECT ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE 'Europe/Istanbul')::date AS day,
+                               COUNT(DISTINCT p.user_id)::int AS day_buyers_count,
+                               COUNT(*)::int AS day_orders_count,
+                               COALESCE(SUM(p.amount), 0)::numeric(12,2) AS day_revenue
+                        FROM payments p
+                        WHERE COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')
+                          AND p.created_at >= (((date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') - INTERVAL '7 days') AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'UTC')
+                        GROUP BY 1
+                    )
+                    SELECT
+                        TO_CHAR(d.day, 'YYYY-MM-DD') AS date,
+                        COALESCE(pa.day_buyers_count, 0)::int AS total_buyers,
+                        COALESCE(pa.day_orders_count, 0)::int AS total_orders,
+                        COALESCE(pa.day_revenue, 0)::numeric(12,2) AS total_revenue
+                    FROM days d
+                    LEFT JOIN p_day_agg pa ON pa.day = d.day
+                    ORDER BY d.day ASC
+                `),
+                schema.hasMonthlyTargets
+                    ? db.query(`
+                        SELECT
+                            COALESCE(mt.revenue_target, 0) AS revenue_target,
+                            EXTRACT(DAY FROM (date_trunc('month', NOW() AT TIME ZONE 'Europe/Istanbul') + INTERVAL '1 month - 1 day'))::int AS days_in_month
+                        FROM (SELECT TO_CHAR(NOW() AT TIME ZONE 'Europe/Istanbul', 'YYYY-MM') AS month_key) m
+                        LEFT JOIN monthly_targets mt ON mt.month_key = m.month_key
+                    `).catch(() => ({ rows: [] }))
+                    : Promise.resolve({ rows: [] }),
+                db.query(`
+                    SELECT COUNT(*)::int AS dau
+                    FROM users u
+                    WHERE u.role = 'user'
+                      AND COALESCE(u.account_status, 'active') != 'deleted'
+                      AND COALESCE(u.last_login_at, u.created_at) >= (date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')
+                `).catch(() => ({ rows: [{ dau: 0 }] })),
+                db.query(`SELECT COUNT(*)::int AS c FROM posts WHERE (created_at AT TIME ZONE 'Europe/Istanbul')::date = (NOW() AT TIME ZONE 'Europe/Istanbul')::date`)
+                    .catch(() => ({ rows: [{ c: 0 }] })),
+                db.query(`SELECT COUNT(*)::int AS c FROM stories WHERE (created_at AT TIME ZONE 'Europe/Istanbul')::date = (NOW() AT TIME ZONE 'Europe/Istanbul')::date`)
+                    .catch(() => ({ rows: [{ c: 0 }] })),
+                db.query(`
+                    SELECT
+                        COUNT(*)::int AS total_active,
+                        COUNT(*) FILTER (WHERE (created_at AT TIME ZONE 'Europe/Istanbul')::date = (NOW() AT TIME ZONE 'Europe/Istanbul')::date)::int AS added_today
+                    FROM users
+                    WHERE role = 'operator' AND COALESCE(account_status, 'active') = 'active'
+                `).catch(() => ({ rows: [{ total_active: 0, added_today: 0 }] })),
+            ]);
 
-        const grossSince = Number(sinceRes.rows[0]?.gross_since || 0);
-        const netSince = Number((grossSince * 0.65).toFixed(2));
-        const earnedSinceCutoff = Number((netSince * shareRate).toFixed(2));
-        const baseReceivable = Number(ledger.base_receivable || 6800);
-        const paidAmount = Number(ledger.paid_amount || 0);
-        const totalModeratorBalance = Math.max(0, Number((baseReceivable + earnedSinceCutoff - paidAmount).toFixed(2)));
+            const mr = modRevRes.rows[0] || {};
+            const grossToday = Number(mr.mod_gross_today || 0);
+            const grossYesterday = Number(mr.mod_gross_yesterday || 0);
+            const todayOrders = Number(mr.mod_orders_today || 0);
 
-        const dailyReport = Array.isArray(payload?.dailyReport) ? payload.dailyReport : [];
+            const todayNet = Number((grossToday * 0.65).toFixed(2));
+            const yesterdayNet = Number((grossYesterday * 0.65).toFixed(2));
 
-        const sales7d = dailyReport
-            .slice(0, 7)
-            .reverse()
-            .map((row) => ({
-                date: row.date,
-                label: row.date ? row.date.slice(5) : '',
-                net: Number(row.totalRevenue || 0),
-                gross: Number(row.grossTotalRevenue || 0),
-                orders: Number(row.totalOrders || 0),
-                buyers: Number(row.totalBuyers || 0),
-            }));
+            const sharePct = Number(ledger.share_pct || 50);
+            const shareRate = sharePct / 100;
 
-        const monthlyRevTarget = Number(targetsData?.target?.revenueTarget || 0);
-        const daysInMonth = Math.max(1, Number(targetsData?.daysInMonth || 30));
-        const dailyTarget = monthlyRevTarget > 0 ? Number((monthlyRevTarget / daysInMonth).toFixed(0)) : 0;
+            const todayModeratorShare = Number((todayNet * shareRate).toFixed(2));
+            const yesterdayModeratorShare = Number((yesterdayNet * shareRate).toFixed(2));
+            const todayDeltaPct = yesterdayModeratorShare > 0
+                ? Number((((todayModeratorShare - yesterdayModeratorShare) / yesterdayModeratorShare) * 100).toFixed(1))
+                : (todayModeratorShare > 0 ? 100 : 0);
 
-        let postsToday = 0;
-        let storiesToday = 0;
-        let profilesToday = 0;
-        let totalActiveProfiles = 0;
+            const grossSince = Number(mr.mod_gross_since || 0);
+            const netSince = Number((grossSince * 0.65).toFixed(2));
+            const earnedSinceCutoff = Number((netSince * shareRate).toFixed(2));
+            const baseReceivable = Number(ledger.base_receivable || 0);
+            const paidAmount = Number(ledger.paid_amount || 0);
+            const totalModeratorBalance = Math.max(0, Number((baseReceivable + earnedSinceCutoff - paidAmount).toFixed(2)));
 
-        await Promise.all([
-            db.query(`SELECT COUNT(*)::int AS c FROM posts WHERE (created_at AT TIME ZONE 'Europe/Istanbul')::date = (NOW() AT TIME ZONE 'Europe/Istanbul')::date`)
-                .then((r) => { postsToday = r.rows[0]?.c || 0; })
-                .catch(() => {}),
-            db.query(`SELECT COUNT(*)::int AS c FROM stories WHERE (created_at AT TIME ZONE 'Europe/Istanbul')::date = (NOW() AT TIME ZONE 'Europe/Istanbul')::date`)
-                .then((r) => { storiesToday = r.rows[0]?.c || 0; })
-                .catch(() => {}),
-            db.query(`SELECT COUNT(*)::int AS c FROM users WHERE role = 'operator' AND COALESCE(account_status, 'active') = 'active' AND (created_at AT TIME ZONE 'Europe/Istanbul')::date = (NOW() AT TIME ZONE 'Europe/Istanbul')::date`)
-                .then((r) => { profilesToday = r.rows[0]?.c || 0; })
-                .catch(() => {}),
-            db.query(`SELECT COUNT(*)::int AS c FROM users WHERE role = 'operator' AND COALESCE(account_status, 'active') = 'active'`)
-                .then((r) => { totalActiveProfiles = r.rows[0]?.c || 0; })
-                .catch(() => {}),
-        ]);
+            const sales7d = (sales7dRes.rows || []).map((row) => {
+                const gross = Number(row.total_revenue || 0);
+                return {
+                    date: row.date,
+                    label: row.date ? row.date.slice(5) : '',
+                    net: Number((gross * 0.65).toFixed(2)),
+                    gross: Number(gross.toFixed(2)),
+                    orders: Number(row.total_orders || 0),
+                    buyers: Number(row.total_buyers || 0),
+                };
+            });
 
-        res.json({
-            todayNet,
-            grossToday,
-            yesterdayNet,
-            todayOrders: revB.todayOrders || 0,
-            todayDeltaPct: revB.todayDeltaPct ?? null,
-            moderatorSharePct: sharePct,
-            todayModeratorShare,
-            yesterdayModeratorShare,
-            baseReceivable,
-            earnedSinceCutoff,
-            paidAmount,
-            totalModeratorBalance,
-            accrualStartAt: ledger.accrual_start_at,
-            dailyTarget,
-            sales7d,
-            contentReminder: {
-                postsToday,
-                storiesToday,
-                profilesToday,
-                totalActiveProfiles,
-            },
-        });
+            const trRow = targetRes.rows?.[0] || {};
+            const monthlyRevTarget = Number(trRow.revenue_target || 0);
+            const daysInMonth = Math.max(1, Number(trRow.days_in_month || 30));
+            const dailyTarget = monthlyRevTarget > 0 ? Number((monthlyRevTarget / daysInMonth).toFixed(0)) : 0;
+
+            const postsToday = Number(postsRes.rows?.[0]?.c || 0);
+            const storiesToday = Number(storiesRes.rows?.[0]?.c || 0);
+            const profilesToday = Number(profilesRes.rows?.[0]?.added_today || 0);
+            const totalActiveProfiles = Number(profilesRes.rows?.[0]?.total_active || 0);
+            const todayDau = Number(dauRes.rows?.[0]?.dau || 0);
+
+            const responsePayload = {
+                todayNet,
+                grossToday,
+                yesterdayNet,
+                todayOrders,
+                todayDeltaPct,
+                moderatorSharePct: sharePct,
+                todayModeratorShare,
+                yesterdayModeratorShare,
+                baseReceivable,
+                earnedSinceCutoff,
+                paidAmount,
+                totalModeratorBalance,
+                accrualStartAt: ledger.accrual_start_at,
+                dailyTarget,
+                todayDau,
+                sales7d,
+                contentReminder: {
+                    postsToday,
+                    storiesToday,
+                    profilesToday,
+                    totalActiveProfiles,
+                },
+            };
+
+            modOverviewCache.set(moderatorId, {
+                data: responsePayload,
+                expiresAt: Date.now() + MOD_OVERVIEW_CACHE_TTL_MS,
+            });
+            return responsePayload;
+        })();
+
+        modOverviewInFlight.set(moderatorId, task);
+        try {
+            const payload = await task;
+            res.json(payload);
+        } finally {
+            modOverviewInFlight.delete(moderatorId);
+        }
     } catch (err) {
         console.error('[MODERATOR OVERVIEW ERROR]:', err.message);
         res.status(500).json({ error: err.message });
@@ -237,12 +350,11 @@ router.get('/moderator/overview', authenticateToken, authorizeRole('admin', 'sup
 // Admin can adjust/record payout on moderator receivable ledger
 router.put('/moderator/ledger', ...adminOnly, async (req, res) => {
     try {
-        await ensureModeratorEarningsLedger(db);
-        const { base_receivable, add_paid_amount, reset_accrual } = req.body || {};
-        const curRes = await db.query('SELECT * FROM moderator_earnings_ledger WHERE id = 1');
-        const cur = curRes.rows[0] || { base_receivable: 6800, paid_amount: 0, accrual_start_at: new Date() };
+        const { moderator_id, base_receivable, add_paid_amount, reset_accrual } = req.body || {};
+        const targetModId = String(moderator_id || req.user?.id || '1');
+        const cur = await ensureModeratorEarningsLedger(db, { id: targetModId, username: '' });
 
-        const nextBase = base_receivable !== undefined ? Math.max(0, Number(base_receivable) || 0) : Number(cur.base_receivable || 6800);
+        const nextBase = base_receivable !== undefined ? Math.max(0, Number(base_receivable) || 0) : Number(cur.base_receivable || 0);
         const nextPaid = add_paid_amount !== undefined
             ? Math.max(0, Number(cur.paid_amount || 0) + (Number(add_paid_amount) || 0))
             : Number(cur.paid_amount || 0);
@@ -253,10 +365,11 @@ router.put('/moderator/ledger', ...adminOnly, async (req, res) => {
                  paid_amount = $2,
                  accrual_start_at = CASE WHEN $3 THEN NOW() ELSE accrual_start_at END,
                  updated_at = NOW()
-             WHERE id = 1
+             WHERE moderator_id = $4
              RETURNING *`,
-            [nextBase, nextPaid, Boolean(reset_accrual)]
+            [nextBase, nextPaid, Boolean(reset_accrual), targetModId]
         );
+        modOverviewCache.delete(targetModId);
         res.json(upd.rows[0]);
     } catch (err) {
         res.status(500).json({ error: err.message });

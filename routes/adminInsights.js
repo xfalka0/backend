@@ -125,7 +125,7 @@ async function ensureModeratorEarningsLedger(database, reqUser) {
 
     const modId = String(reqUser?.id || '1');
     const existing = await database.query(
-        'SELECT base_receivable, paid_amount, share_pct, accrual_start_at FROM moderator_earnings_ledger WHERE moderator_id = $1 LIMIT 1',
+        'SELECT base_receivable, paid_amount, share_pct, accrual_start_at, updated_at FROM moderator_earnings_ledger WHERE moderator_id = $1 LIMIT 1',
         [modId]
     );
     if (existing.rows.length > 0) return existing.rows[0];
@@ -133,16 +133,23 @@ async function ensureModeratorEarningsLedger(database, reqUser) {
     const uname = `${reqUser?.username || ''} ${reqUser?.email || ''} ${reqUser?.display_name || ''}`.toLowerCase();
     const initialBase = uname.includes('caglar') ? 6800.00 : 0.00;
     const inserted = await database.query(
-        `INSERT INTO moderator_earnings_ledger (moderator_id, base_receivable, paid_amount, share_pct, accrual_start_at)
-         VALUES ($1, $2, 0.00, 50.00, NOW())
+        `INSERT INTO moderator_earnings_ledger (moderator_id, base_receivable, paid_amount, share_pct, accrual_start_at, updated_at)
+         VALUES (
+             $1,
+             $2,
+             0.00,
+             50.00,
+             (date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul'),
+             (date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')
+         )
          ON CONFLICT (moderator_id) WHERE moderator_id IS NOT NULL DO UPDATE SET updated_at = moderator_earnings_ledger.updated_at
-         RETURNING base_receivable, paid_amount, share_pct, accrual_start_at`,
+         RETURNING base_receivable, paid_amount, share_pct, accrual_start_at, updated_at`,
         [modId, initialBase]
     );
     return inserted.rows[0];
 }
 
-const MOD_OVERVIEW_CACHE_TTL_MS = 20000;
+const MOD_OVERVIEW_CACHE_TTL_MS = 5000;
 const modOverviewCache = new Map();
 const modOverviewInFlight = new Map();
 
@@ -150,6 +157,7 @@ const modOverviewInFlight = new Map();
 router.get('/moderator/overview', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     try {
         const moderatorId = String(req.user?.id || '');
+        const staffEmail = String(req.user?.email || '').trim().toLowerCase();
         const bypassCache = req.query.refresh === '1' || req.query.refresh === 'true';
         const nowMs = Date.now();
         const cached = !bypassCache ? modOverviewCache.get(moderatorId) : null;
@@ -184,19 +192,35 @@ router.get('/moderator/overview', authenticateToken, authorizeRole('admin', 'sup
                         SELECT
                             (date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul') AS today_start,
                             ((date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') - INTERVAL '1 day') AT TIME ZONE 'Europe/Istanbul') AS yesterday_start
+                    ),
+                    eff AS (
+                        SELECT
+                            b.today_start,
+                            b.yesterday_start,
+                            CASE
+                                WHEN $4::numeric = 0
+                                 AND $2::timestamptz > b.today_start
+                                 AND ($5::timestamptz IS NULL OR ABS(EXTRACT(EPOCH FROM ($5::timestamptz - $2::timestamptz))) < 5)
+                                THEN b.today_start
+                                ELSE $2::timestamptz
+                            END AS accrual_from
+                        FROM bounds b
                     )
                     SELECT
-                        COALESCE(SUM(CASE WHEN p.created_at >= b.today_start THEN p.amount ELSE 0 END), 0)::numeric(12,2) AS mod_gross_today,
-                        COUNT(*) FILTER (WHERE p.created_at >= b.today_start)::int AS mod_orders_today,
-                        COALESCE(SUM(CASE WHEN p.created_at >= b.yesterday_start AND p.created_at < b.today_start THEN p.amount ELSE 0 END), 0)::numeric(12,2) AS mod_gross_yesterday,
-                        COALESCE(SUM(CASE WHEN p.created_at >= $2 THEN p.amount ELSE 0 END), 0)::numeric(12,2) AS mod_gross_since
+                        COALESCE(SUM(CASE WHEN p.created_at >= e.today_start THEN p.amount ELSE 0 END), 0)::numeric(12,2) AS mod_gross_today,
+                        COUNT(*) FILTER (WHERE p.created_at >= e.today_start)::int AS mod_orders_today,
+                        COALESCE(SUM(CASE WHEN p.created_at >= e.yesterday_start AND p.created_at < e.today_start THEN p.amount ELSE 0 END), 0)::numeric(12,2) AS mod_gross_yesterday,
+                        COALESCE(SUM(CASE WHEN p.created_at >= e.accrual_from THEN p.amount ELSE 0 END), 0)::numeric(12,2) AS mod_gross_since
                     FROM payments p
-                    CROSS JOIN bounds b
+                    CROSS JOIN eff e
                     ${PAYMENT_ATTRIBUTION_LATERAL_SQL}
                     WHERE COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')
-                      AND p.created_at >= LEAST(b.yesterday_start, $2)
-                      AND attr.attr_staff_id::text = $1::text`,
-                    [moderatorId, ledger.accrual_start_at]
+                      AND p.created_at >= LEAST(e.yesterday_start, e.accrual_from)
+                      AND (
+                          attr.attr_staff_id::text = $1::text
+                          OR ($3::text <> '' AND LOWER(COALESCE(attr.attr_staff_email, '')) = $3::text)
+                      )`,
+                    [moderatorId, ledger.accrual_start_at, staffEmail, Number(ledger.paid_amount || 0), ledger.updated_at || null]
                 ),
                 // Lightweight 7-day sales chart (no 26-query executive stats)
                 db.query(`
@@ -364,7 +388,7 @@ router.put('/moderator/ledger', ...adminOnly, async (req, res) => {
              SET base_receivable = $1,
                  paid_amount = $2,
                  accrual_start_at = CASE WHEN $3 THEN NOW() ELSE accrual_start_at END,
-                 updated_at = NOW()
+                 updated_at = CASE WHEN $3 THEN NOW() + INTERVAL '10 seconds' ELSE NOW() END
              WHERE moderator_id = $4
              RETURNING *`,
             [nextBase, nextPaid, Boolean(reset_accrual), targetModId]

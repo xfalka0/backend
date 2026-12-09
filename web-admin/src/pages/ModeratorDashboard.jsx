@@ -77,6 +77,7 @@ export default function ModeratorDashboard() {
     const [introFading, setIntroFading] = useState(false);
 
     const [loading, setLoading] = useState(() => !initialCache?.overview);
+    const [overviewError, setOverviewError] = useState('');
     const [chartMetric, setChartMetric] = useState('net'); // 'net' | 'gross'
     const [overview, setOverview] = useState(() => initialCache?.overview || {
         todayNet: 0,
@@ -210,14 +211,17 @@ export default function ModeratorDashboard() {
                 { headers }
             );
             if (ovRes?.data) {
+                setOverviewError('');
                 setOverview((prev) => {
                     const next = { ...prev, ...ovRes.data };
                     writeModCache(uid, { overview: next });
                     return next;
                 });
             }
-        } catch {
-            // Keep cached/default metrics if overview endpoint transiently fails
+        } catch (err) {
+            const status = err?.response?.status;
+            const msg = err?.response?.data?.error || err?.message || 'Sunucuya ulaşılamadı';
+            setOverviewError(`Hakediş verisi alınamadı${status ? ` (HTTP ${status})` : ''}: ${msg}`);
         } finally {
             setLoading(false);
         }
@@ -338,6 +342,18 @@ export default function ModeratorDashboard() {
             {welcomeOverlay}
 
             {/* Header */}
+            {overviewError && (
+                <div className="rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs text-rose-200 flex items-center justify-between gap-3">
+                    <span className="font-semibold">{overviewError}</span>
+                    <button
+                        type="button"
+                        onClick={() => fetchOverview(false, true)}
+                        className="px-3 py-1 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-[11px] font-black text-rose-100 shrink-0 cursor-pointer"
+                    >
+                        Tekrar Dene
+                    </button>
+                </div>
+            )}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                     <p className="text-[11px] font-black uppercase tracking-[0.22em] text-rose-300/80 mb-1">

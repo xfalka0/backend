@@ -117,7 +117,7 @@ export default function SettingsPage() {
                     type="button"
                     onClick={handleTestSummary}
                     disabled={testing}
-                    className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-black flex items-center gap-2 self-start md:self-auto"
+                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-rose-500 to-fuchsia-600 hover:from-rose-400 hover:to-fuchsia-500 disabled:opacity-50 text-white text-xs font-black flex items-center gap-2 self-start md:self-auto shadow-lg shadow-rose-950/30"
                 >
                     <Send size={14} /> {testing ? 'Hazırlanıyor...' : 'Şimdi Test Özeti Gönder (Admin)'}
                 </button>

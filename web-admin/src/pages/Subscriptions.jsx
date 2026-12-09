@@ -192,7 +192,7 @@ export default function SubscriptionsPage() {
                                             <button
                                                 type="button"
                                                 onClick={() => navigate(`/users/${u.id}`)}
-                                                className="px-3 py-1.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 text-xs font-black flex items-center gap-1.5 shrink-0"
+                                                className="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 text-xs font-black flex items-center gap-1.5 shrink-0"
                                             >
                                                 <Eye size={13} /> Kullanıcıya Git
                                             </button>

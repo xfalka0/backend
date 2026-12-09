@@ -249,7 +249,7 @@ export default function CRMPage() {
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div>
                     <h2 className="text-3xl font-black tracking-tight text-white mb-2 flex items-center gap-3">
-                        <span className="p-2.5 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 shadow-lg shadow-blue-900/30">
+                        <span className="p-2.5 rounded-2xl bg-gradient-to-br from-rose-500 to-fuchsia-600 shadow-lg shadow-rose-950/35">
                             <Users size={22} className="text-white" />
                         </span>
                         Müşteri CRM & Finans İstihbaratı
@@ -394,7 +394,7 @@ export default function CRMPage() {
                                 onClick={() => { setSegment(key); setPage(1); }}
                                 className={`px-3.5 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider border transition-all ${
                                     segment === key
-                                        ? 'bg-blue-600 text-white border-blue-500 shadow-lg shadow-blue-900/30'
+                                        ? 'bg-gradient-to-r from-rose-500 to-fuchsia-600 text-white border-rose-400/40 shadow-lg shadow-rose-950/30'
                                         : 'bg-white/[0.02] text-slate-400 border-white/5 hover:text-white hover:bg-white/[0.05]'
                                 }`}
                             >
@@ -691,8 +691,8 @@ export default function CRMPage() {
                                                 onClick={() => setDetailTab(tab.id)}
                                                 className={`px-3.5 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider whitespace-nowrap transition-all ${
                                                     detailTab === tab.id
-                                                        ? 'bg-blue-600 text-white'
-                                                        : 'bg-slate-900 text-slate-400 hover:text-white'
+                                                        ? 'bg-gradient-to-r from-rose-500 to-fuchsia-600 text-white'
+                                                        : 'bg-[#090b16] text-slate-400 hover:text-white'
                                                 }`}
                                             >
                                                 {tab.label}
@@ -946,7 +946,7 @@ export default function CRMPage() {
                                                     <button
                                                         onClick={handleSaveNote}
                                                         disabled={noteSaving}
-                                                        className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black transition-colors disabled:opacity-50"
+                                                        className="px-4 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-fuchsia-600 hover:from-rose-400 hover:to-fuchsia-500 text-white text-xs font-black transition-colors disabled:opacity-50"
                                                     >
                                                         {noteSaving ? 'Kaydediliyor...' : 'Notu Kaydet'}
                                                     </button>

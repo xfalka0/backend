@@ -280,7 +280,7 @@ const AgencyPayouts = () => {
                     <button onClick={fetchData} className="px-5 py-3 rounded-2xl bg-white/5 border border-white/10 text-white text-xs font-bold hover:bg-white/10 transition-all">
                         Verileri Yenile
                     </button>
-                    <button className="px-5 py-3 rounded-2xl bg-blue-600 text-white text-xs font-black uppercase tracking-widest hover:bg-blue-500 shadow-[0_10px_30px_rgba(37,99,235,0.3)] transition-all">
+                    <button className="px-5 py-3 rounded-2xl bg-gradient-to-r from-rose-500 to-fuchsia-600 hover:from-rose-400 hover:to-fuchsia-500 text-white text-xs font-black uppercase tracking-widest shadow-[0_10px_30px_rgba(244,63,94,0.28)] transition-all">
                         Rapor Dışa Aktar
                     </button>
                 </div>
@@ -312,20 +312,20 @@ const AgencyPayouts = () => {
         </div>
 
             {/* Agency List Table */}
-            <div className="bg-slate-900/50 backdrop-blur-3xl border border-white/5 rounded-[40px] overflow-hidden">
-                <div className="p-8 border-b border-white/5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="bg-[#090b16]/85 backdrop-blur-3xl border border-white/[0.07] rounded-[40px] overflow-hidden">
+                <div className="p-8 border-b border-white/[0.06] flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="flex items-center gap-4">
                         <h2 className="text-xl font-black text-white px-2">Ajans Performansı ve Listesi</h2>
-                        <span className="px-3 py-1 bg-blue-600/10 border border-blue-500/20 text-blue-400 text-[10px] font-black rounded-full uppercase">
+                        <span className="px-3 py-1 bg-rose-500/10 border border-rose-400/25 text-rose-300 text-[10px] font-black rounded-full uppercase">
                             {operators.length} AKTİF AJANS
                         </span>
                     </div>
                     <div className="relative group">
-                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-blue-400 transition-colors" size={16} />
+                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-rose-400 transition-colors" size={16} />
                         <input 
                             type="text" 
                             placeholder="Ajans veya Sahibi Ara..."
-                            className="bg-white/5 border border-white/10 rounded-2xl py-3 pl-12 pr-6 text-sm text-white focus:outline-none focus:border-blue-500/50 focus:bg-white/10 transition-all w-full md:w-64"
+                            className="bg-white/5 border border-white/10 rounded-2xl py-3 pl-12 pr-6 text-sm text-white focus:outline-none focus:border-rose-400/50 focus:bg-white/10 transition-all w-full md:w-64"
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
                         />
@@ -442,8 +442,8 @@ const AgencyPayouts = () => {
             {payoutModal && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
                     <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-md" onClick={() => setPayoutModal(false)} />
-                    <div className="bg-[#0f172a] border border-white/10 w-full max-w-md rounded-[40px] shadow-2xl relative z-10 overflow-hidden animate-in zoom-in-95 duration-300">
-                        <div className="p-8 border-b border-white/5 bg-gradient-to-r from-blue-600/10 to-indigo-600/10">
+                    <div className="bg-[#090b16] border border-white/10 w-full max-w-md rounded-[40px] shadow-2xl relative z-10 overflow-hidden animate-in zoom-in-95 duration-300">
+                        <div className="p-8 border-b border-white/[0.06] bg-gradient-to-r from-rose-500/10 to-fuchsia-600/10">
                             <h2 className="text-2xl font-black text-white tracking-tighter">Ödeme İşlemi</h2>
                             <p className="text-slate-400 text-xs font-bold mt-1 uppercase tracking-widest">{selectedOperator?.name}</p>
                         </div>
@@ -474,7 +474,7 @@ const AgencyPayouts = () => {
                             
                             <div className="pt-4 flex gap-3">
                                 <button onClick={() => setPayoutModal(false)} className="flex-1 py-4 rounded-3xl bg-white/5 text-slate-400 text-xs font-black uppercase tracking-widest hover:bg-white/10 transition-all">İptal</button>
-                                <button onClick={handlePayout} className="flex-2 px-8 py-4 rounded-3xl bg-blue-600 text-white text-xs font-black uppercase tracking-widest hover:bg-blue-500 shadow-xl transition-all">Ödemeyi Tamamla</button>
+                                <button onClick={handlePayout} className="flex-2 px-8 py-4 rounded-3xl bg-gradient-to-r from-rose-500 to-fuchsia-600 hover:from-rose-400 hover:to-fuchsia-500 text-white text-xs font-black uppercase tracking-widest shadow-xl transition-all">Ödemeyi Tamamla</button>
                             </div>
                         </div>
                     </div>

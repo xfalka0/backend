@@ -1214,15 +1214,30 @@ const Chats = () => {
     // Performance Optimization: Memoize message elements to prevent re-rendering when typing
     const memoizedMessageList = React.useMemo(() => {
         if (!selectedChat) return null;
-        return messages.map((msg, idx) => (
+        return messages.map((msg, idx) => {
+            const isOutgoing = msg.sender_id == selectedChat.operator_id || msg.sender_id == user?.id;
+            const isGift = Boolean(msg.content_type === 'gift' || msg.type === 'gift' || msg.gift_id);
+            const senderLabel = msg.sender_id == selectedChat.operator_id && msg.sender_source === 'ai'
+                ? 'AI'
+                : msg.sender_id == selectedChat.operator_id && msg.sender_source === 'auto_message'
+                ? '⚡ Oto'
+                : msg.sender_id == selectedChat.operator_id && msg.sender_source === 'locked_promo'
+                ? '🔒 Promo'
+                : msg.sender_id == selectedChat.operator_id && msg.sender_source === 'numara_hook'
+                ? '📞 Hook'
+                : (msg.sender_source === 'staff' || msg.staff_email || msg.staff_username || msg.staff_name)
+                ? (msg.staff_email || msg.staff_username || msg.staff_name || 'Personel')
+                : null;
+
+            return (
             <div
                 key={idx}
-                className={`flex ${msg.sender_id == selectedChat.operator_id || msg.sender_id == user?.id ? 'justify-end' : 'justify-start'}`}
+                className={`flex ${isOutgoing ? 'justify-end' : 'justify-start'}`}
             >
                 <div className={`max-w-[88%] md:max-w-[82%] space-y-1`}>
                     {/* Gift Message Styling */}
-                    {(msg.content_type === 'gift' || msg.type === 'gift' || msg.gift_id) ? (
-                        <div className="bg-gradient-to-r from-amber-200 via-yellow-300 to-amber-200 text-amber-900 p-0.5 rounded-2xl shadow-lg shadow-amber-500/20 transform hover:scale-[1.02] transition-transform duration-300">
+                    {isGift ? (
+                        <div className="bg-gradient-to-r from-amber-200 via-yellow-300 to-amber-200 text-amber-900 p-0.5 rounded-2xl shadow-lg shadow-amber-500/20 transform hover:scale-[1.02] transition-transform duration-300 relative">
                             <div className="bg-gradient-to-br from-amber-50 to-white px-4 py-3 rounded-[14px] flex items-center gap-4 relative overflow-hidden">
                                 <div className="absolute top-0 right-0 -mr-4 -mt-4 w-20 h-20 bg-yellow-400/20 blur-2xl rounded-full"></div>
                                 <div className="text-4xl filter drop-shadow-md">
@@ -1246,10 +1261,15 @@ const Chats = () => {
                         </div>
                     ) : (
                         <div
-                            className={`p-3.5 md:px-5 md:py-3.5 rounded-2xl text-[15px] font-medium backdrop-blur-md transition-colors ${msg.sender_id == selectedChat.operator_id || msg.sender_id == user?.id
-                                ? 'bg-gradient-to-br from-[#2d1223]/95 via-[#211022]/95 to-[#160c1b]/95 text-rose-50/95 rounded-br-sm border border-rose-400/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_8px_22px_-8px_rgba(244,63,94,0.22)]'
-                                : 'bg-gradient-to-br from-[#171c36]/95 via-[#101428]/95 to-[#0b0e1c]/95 text-slate-100 rounded-bl-sm border border-white/[0.09] border-t-white/[0.15] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_24px_-12px_rgba(0,0,0,0.85)]'
+                            className={`px-4 py-3 md:px-5 md:py-3.5 text-[15px] font-medium leading-relaxed transition-colors ${isOutgoing
+                                ? 'rounded-[22px] rounded-br-[6px] text-[#fdf2f8] shadow-[0_12px_28px_-12px_rgba(89,35,65,0.5)]'
+                                : 'rounded-[22px] rounded-bl-[6px] text-[#eef1fa] shadow-[0_10px_24px_-12px_rgba(0,0,0,0.85)]'
                                 }`}
+                            style={{
+                                background: isOutgoing
+                                    ? 'radial-gradient(circle at 88% 8%, #592341 0%, #2e152b 54%, #1b1124 100%)'
+                                    : 'radial-gradient(circle at 12% 10%, #232a45 0%, #141829 68%, #101320 100%)',
+                            }}
                         >
                             {msg.content_type === 'location' || msg.type === 'location' ? (
                                 <div className="relative group/loc flex flex-col items-center p-2 bg-blue-500/10 rounded-lg border border-blue-500/30 cursor-pointer" onClick={() => window.open(`https://www.google.com/maps/search/?api=1&query=${msg.content}`, '_blank')}>
@@ -1364,31 +1384,33 @@ const Chats = () => {
                             ) : (
                                 msg.content
                             )}
+                            <div className="mt-1.5 flex items-center justify-end">
+                                {isOutgoing ? (
+                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.09] text-rose-100/90 text-[11px] font-semibold">
+                                        {senderLabel && <span>{senderLabel} •</span>}
+                                        <span>{formatTime(msg.created_at)}</span>
+                                        <span className="opacity-85">✓✓</span>
+                                    </span>
+                                ) : (
+                                    <span className="text-[11px] text-slate-400/90 font-medium">
+                                        {formatTime(msg.created_at)}
+                                    </span>
+                                )}
+                            </div>
                         </div>
                     )}
-                    <p className={`text-[10px] opacity-60 flex items-center gap-1.5 ${msg.sender_id == selectedChat.operator_id || msg.sender_id == user?.id ? 'justify-end text-right' : 'justify-start text-left'}`}>
-                        {msg.sender_id == selectedChat.operator_id && msg.sender_source === 'ai' && (
-                            <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-400/30 font-bold text-[9px]">🤖 AI</span>
-                        )}
-                        {msg.sender_id == selectedChat.operator_id && msg.sender_source === 'auto_message' && (
-                            <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/30 font-bold text-[9px]">⚡ Oto</span>
-                        )}
-                        {msg.sender_id == selectedChat.operator_id && msg.sender_source === 'locked_promo' && (
-                            <span className="px-1.5 py-0.5 rounded bg-pink-500/20 text-pink-200 border border-pink-400/30 font-bold text-[9px]">🔒 Promo</span>
-                        )}
-                        {msg.sender_id == selectedChat.operator_id && msg.sender_source === 'numara_hook' && (
-                            <span className="px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-200 border border-violet-400/30 font-bold text-[9px]">📞 Hook</span>
-                        )}
-                        {(msg.sender_id == selectedChat.operator_id || msg.sender_id == user?.id) && (msg.sender_source === 'staff' || msg.staff_email || msg.staff_username || msg.staff_name) && (
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 font-bold text-[9px]">
-                                👤 {msg.staff_email || msg.staff_username || msg.staff_name || 'Personel'}
-                            </span>
-                        )}
-                        <span>{formatTime(msg.created_at)}</span>
-                    </p>
+                    {isGift && (
+                        <p className={`text-[10px] opacity-60 flex items-center gap-1.5 ${isOutgoing ? 'justify-end text-right' : 'justify-start text-left'}`}>
+                            {senderLabel && (
+                                <span className="px-1.5 py-0.5 rounded bg-white/10 text-rose-100 font-bold text-[9px]">{senderLabel}</span>
+                            )}
+                            <span>{formatTime(msg.created_at)}</span>
+                        </p>
+                    )}
                 </div>
             </div>
-        ));
+            );
+        });
     }, [messages, selectedChat, user?.id]);
 
     const openPresetMediaModal = async () => {

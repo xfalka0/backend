@@ -48,11 +48,11 @@ const StaffDashboard = () => {
         <div className="p-8 space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-1000 max-w-7xl mx-auto">
             {/* Header with Large Balance */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-stretch">
-                <div className="lg:col-span-2 flex flex-col justify-center bg-gradient-to-br from-blue-600/20 via-transparent to-indigo-600/10 p-10 rounded-[48px] border border-white/10 relative overflow-hidden">
-                    <div className="absolute top-0 right-0 w-96 h-96 bg-blue-500/10 blur-[120px] rounded-full -mr-48 -mt-48" />
+                <div className="lg:col-span-2 flex flex-col justify-center bg-gradient-to-br from-rose-500/15 via-transparent to-fuchsia-600/10 p-10 rounded-[48px] border border-white/[0.07] relative overflow-hidden">
+                    <div className="absolute top-0 right-0 w-96 h-96 bg-rose-500/10 blur-[120px] rounded-full -mr-48 -mt-48" />
                     
                     <div className="relative z-10">
-                        <div className="flex items-center gap-3 text-blue-400 mb-4">
+                        <div className="flex items-center gap-3 text-rose-400 mb-4">
                             <Trophy size={18} />
                             <span className="text-[11px] font-black uppercase tracking-[0.3em]">Falka Personel Paneli</span>
                         </div>
@@ -64,12 +64,12 @@ const StaffDashboard = () => {
                 </div>
 
                 {/* MAIN WALLET CARD */}
-                <div className="bg-gradient-to-br from-blue-600 to-indigo-700 p-1 rounded-[48px] shadow-2xl shadow-blue-500/20 group">
-                    <div className="bg-slate-950 h-full w-full rounded-[45px] p-10 flex flex-col justify-between relative overflow-hidden">
-                        <div className="absolute top-0 right-0 w-40 h-40 bg-blue-500/20 blur-[80px] rounded-full -mr-20 -mt-20 group-hover:scale-150 transition-transform duration-1000" />
+                <div className="bg-gradient-to-br from-rose-500 to-fuchsia-600 p-1 rounded-[48px] shadow-2xl shadow-rose-950/35 group">
+                    <div className="bg-[#060813] h-full w-full rounded-[45px] p-10 flex flex-col justify-between relative overflow-hidden">
+                        <div className="absolute top-0 right-0 w-40 h-40 bg-rose-500/20 blur-[80px] rounded-full -mr-20 -mt-20 group-hover:scale-150 transition-transform duration-1000" />
                         
                         <div className="relative z-10">
-                            <p className="text-blue-400 text-[11px] font-black uppercase tracking-[0.3em] mb-6 flex items-center gap-2">
+                            <p className="text-rose-400 text-[11px] font-black uppercase tracking-[0.3em] mb-6 flex items-center gap-2">
                                 <Wallet size={14} /> Toplam Bekleyen Bakiye
                             </p>
                             <div className="flex items-baseline gap-3">

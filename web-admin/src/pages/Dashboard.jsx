@@ -230,22 +230,22 @@ export default function Dashboard() {
     const welcomeOverlay = showIntro && !isOperator ? (
         <div
             onClick={dismissIntro}
-            className={`fixed inset-0 z-[100] flex items-center justify-center bg-[#020617]/95 backdrop-blur-2xl cursor-pointer transition-all duration-1000 ease-out ${introFading ? 'opacity-0 scale-[1.015] pointer-events-none' : 'opacity-100 scale-100'}`}
+            className={`fixed inset-0 z-[100] flex items-center justify-center bg-[#05060f]/95 backdrop-blur-2xl cursor-pointer transition-all duration-1000 ease-out ${introFading ? 'opacity-0 scale-[1.015] pointer-events-none' : 'opacity-100 scale-100'}`}
         >
             <div className="relative text-center px-6 py-10 max-w-3xl">
                 {/* Soft breathing ambient light */}
-                <div className="absolute -inset-28 bg-gradient-to-tr from-blue-500/20 via-indigo-400/15 to-emerald-400/15 blur-[100px] rounded-full pointer-events-none animate-soft-glow" />
+                <div className="absolute -inset-28 bg-gradient-to-tr from-rose-500/18 via-fuchsia-500/14 to-emerald-400/10 blur-[100px] rounded-full pointer-events-none animate-soft-glow" />
                 <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-28 bg-white/10 blur-[70px] rounded-full pointer-events-none animate-soft-glow" />
 
-                <p className="relative text-[11px] font-bold uppercase tracking-[0.42em] text-blue-300/80 animate-soft-rise-1">
+                <p className="relative text-[11px] font-bold uppercase tracking-[0.42em] text-rose-300/80 animate-soft-rise-1">
                     Yönetim Özeti
                 </p>
 
-                <h1 className="relative mt-4 py-2 text-3xl sm:text-5xl font-black leading-[1.3] tracking-tight sm:whitespace-nowrap text-transparent bg-clip-text soft-shimmer-text opacity-0 drop-shadow-[0_0_28px_rgba(147,197,253,0.28)]">
+                <h1 className="relative mt-4 py-2 text-3xl sm:text-5xl font-black leading-[1.3] tracking-tight sm:whitespace-nowrap text-transparent bg-clip-text soft-shimmer-text opacity-0 drop-shadow-[0_0_28px_rgba(244,114,182,0.28)]">
                     Hoş geldiniz, {adminTitleName}
                 </h1>
 
-                <div className="relative mx-auto mt-5 h-px w-52 bg-gradient-to-r from-transparent via-blue-300/65 to-transparent shadow-[0_0_14px_rgba(147,197,253,0.7)] animate-soft-line" />
+                <div className="relative mx-auto mt-5 h-px w-52 bg-gradient-to-r from-transparent via-rose-400/65 to-transparent shadow-[0_0_14px_rgba(244,63,94,0.65)] animate-soft-line" />
 
                 <p className="relative mt-4 text-sm font-medium text-slate-400 animate-soft-rise-3">
                     Canlı gelir ve günlük analizleriniz hazırlanıyor...

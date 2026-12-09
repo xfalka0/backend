@@ -149,7 +149,7 @@ const VoiceMessages = () => {
                         <button
                             type="submit"
                             disabled={isUploading}
-                            className="w-full h-[52px] bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-400 hover:to-indigo-500 text-white rounded-xl font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-blue-500/20 flex items-center justify-center gap-2"
+                            className="w-full h-[52px] bg-gradient-to-r from-rose-500 to-fuchsia-600 hover:from-rose-400 hover:to-fuchsia-500 text-white rounded-xl font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-rose-950/30 flex items-center justify-center gap-2"
                         >
                             {isUploading ? (
                                 <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -166,10 +166,10 @@ const VoiceMessages = () => {
                 </form>
             </div>
 
-            <div className="bg-slate-900/50 backdrop-blur-xl border border-white/5 rounded-3xl overflow-hidden shadow-2xl">
-                <div className="p-6 border-b border-white/5">
+            <div className="bg-[#090b16]/85 backdrop-blur-xl border border-white/[0.07] rounded-3xl overflow-hidden shadow-2xl">
+                <div className="p-6 border-b border-white/[0.06]">
                     <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                        <svg className="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg className="w-5 h-5 text-rose-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
                         </svg>
                         Kayıtlı Sesli Mesajlar
@@ -178,7 +178,7 @@ const VoiceMessages = () => {
 
                 {isLoading ? (
                     <div className="p-12 flex justify-center">
-                        <div className="w-8 h-8 border-4 border-blue-500/30 border-t-blue-500 rounded-full animate-spin"></div>
+                        <div className="w-8 h-8 border-4 border-rose-500/30 border-t-rose-500 rounded-full animate-spin"></div>
                     </div>
                 ) : voiceMessages.length === 0 ? (
                     <div className="p-12 text-center text-slate-400">

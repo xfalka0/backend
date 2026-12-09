@@ -686,7 +686,7 @@ export default function LockedPhotos() {
                     <button
                         type="submit"
                         disabled={testing || photos.length === 0}
-                        className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
+                        className="w-full py-3 rounded-xl bg-gradient-to-r from-rose-500 to-fuchsia-600 hover:from-rose-400 hover:to-fuchsia-500 text-white font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
                     >
                         {testing ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
                         Test Gönder

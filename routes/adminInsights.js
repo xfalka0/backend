@@ -18,6 +18,7 @@ const {
     runDailySummaryJob,
 } = require('../services/dailySummaryEmailService');
 const { getAiStatus } = require('../services/aiChatService');
+const { getDashboardOverviewStats } = require('../services/adminStatsService');
 
 const adminOnly = [authenticateToken, authorizeRole('admin', 'super_admin')];
 
@@ -93,6 +94,73 @@ router.get('/subscriptions/overview', authenticateToken, authorizeRole('admin', 
         res.json(data);
     } catch (err) {
         console.error('[SUBSCRIPTIONS OVERVIEW ERROR]:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// 3.5) Moderatör Genel Bakış (Bugünkü Net/Brüt + Dün farkı, 7 günlük satış grafiği, hedef ve içerik hatırlatması)
+router.get('/moderator/overview', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
+    try {
+        const [payload, targetsData] = await Promise.all([
+            getDashboardOverviewStats(req),
+            getTargetsAndComparison(db).catch(() => null),
+        ]);
+        const revB = payload?.revenueBreakdown || {};
+        const dailyReport = Array.isArray(payload?.dailyReport) ? payload.dailyReport : [];
+
+        const sales7d = dailyReport
+            .slice(0, 7)
+            .reverse()
+            .map((row) => ({
+                date: row.date,
+                label: row.date ? row.date.slice(5) : '',
+                net: Number(row.totalRevenue || 0),
+                gross: Number(row.grossTotalRevenue || 0),
+                orders: Number(row.totalOrders || 0),
+                buyers: Number(row.totalBuyers || 0),
+            }));
+
+        const monthlyRevTarget = Number(targetsData?.target?.revenueTarget || 0);
+        const daysInMonth = Math.max(1, Number(targetsData?.daysInMonth || 30));
+        const dailyTarget = monthlyRevTarget > 0 ? Number((monthlyRevTarget / daysInMonth).toFixed(0)) : 0;
+
+        let postsToday = 0;
+        let storiesToday = 0;
+        let profilesToday = 0;
+        let totalActiveProfiles = 0;
+
+        await Promise.all([
+            db.query(`SELECT COUNT(*)::int AS c FROM posts WHERE (created_at AT TIME ZONE 'Europe/Istanbul')::date = (NOW() AT TIME ZONE 'Europe/Istanbul')::date`)
+                .then((r) => { postsToday = r.rows[0]?.c || 0; })
+                .catch(() => {}),
+            db.query(`SELECT COUNT(*)::int AS c FROM stories WHERE (created_at AT TIME ZONE 'Europe/Istanbul')::date = (NOW() AT TIME ZONE 'Europe/Istanbul')::date`)
+                .then((r) => { storiesToday = r.rows[0]?.c || 0; })
+                .catch(() => {}),
+            db.query(`SELECT COUNT(*)::int AS c FROM users WHERE role = 'operator' AND COALESCE(account_status, 'active') = 'active' AND (created_at AT TIME ZONE 'Europe/Istanbul')::date = (NOW() AT TIME ZONE 'Europe/Istanbul')::date`)
+                .then((r) => { profilesToday = r.rows[0]?.c || 0; })
+                .catch(() => {}),
+            db.query(`SELECT COUNT(*)::int AS c FROM users WHERE role = 'operator' AND COALESCE(account_status, 'active') = 'active'`)
+                .then((r) => { totalActiveProfiles = r.rows[0]?.c || 0; })
+                .catch(() => {}),
+        ]);
+
+        res.json({
+            todayNet: revB.today || 0,
+            grossToday: revB.grossToday || 0,
+            yesterdayNet: revB.yesterday || 0,
+            todayOrders: revB.todayOrders || 0,
+            todayDeltaPct: revB.todayDeltaPct ?? null,
+            dailyTarget,
+            sales7d,
+            contentReminder: {
+                postsToday,
+                storiesToday,
+                profilesToday,
+                totalActiveProfiles,
+            },
+        });
+    } catch (err) {
+        console.error('[MODERATOR OVERVIEW ERROR]:', err.message);
         res.status(500).json({ error: err.message });
     }
 });

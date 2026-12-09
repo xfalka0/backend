@@ -1,12 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import {
     MessageSquare,
-    ShieldAlert,
+    DollarSign,
     Crown,
     Sparkles,
     CreditCard,
-    Clock,
-    CheckCircle2,
     ArrowUpRight,
     Lock,
     MessageCircleHeart,
@@ -14,23 +12,26 @@ import {
     UserSquare2,
     Video,
     RefreshCw,
+    ShieldAlert,
+    Star,
+    TrendingUp,
+    AlertCircle,
+    CheckCircle2,
+    Plus,
 } from 'lucide-react';
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import axios from 'axios';
 import io from 'socket.io-client';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { DeltaBadge } from '../components/dashboard/KpiDetailDrawer';
+import { formatAttributionMessage, getAttributionSenderMeta } from '../utils/paymentAttribution';
 import HeartLoader from '../components/HeartLoader';
 
 const API_URL = '';
 const SOCKET_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
     ? 'http://localhost:5000'
     : window.location.origin;
-
-const maskName = (u) => {
-    const raw = u?.display_name || u?.username || 'Üye';
-    if (raw.length <= 3) return `${raw[0] || '*'}**`;
-    return `${raw.slice(0, 2)}***${raw.slice(-1)}`;
-};
 
 const formatRelTime = (d) => {
     if (!d) return '';
@@ -52,14 +53,25 @@ export default function ModeratorDashboard() {
 
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
+    const [chartMetric, setChartMetric] = useState('net'); // 'net' | 'gross'
+    const [overview, setOverview] = useState({
+        todayNet: 0,
+        grossToday: 0,
+        yesterdayNet: 0,
+        todayOrders: 0,
+        todayDeltaPct: null,
+        dailyTarget: 0,
+        sales7d: [],
+        contentReminder: { postsToday: 0, storiesToday: 0, profilesToday: 0, totalActiveProfiles: 0 },
+    });
     const [chats, setChats] = useState([]);
-    const [reports, setReports] = useState([]);
+    const [regularChats, setRegularChats] = useState([]);
+    const [topBuyers, setTopBuyers] = useState([]);
     const [subsData, setSubsData] = useState(null);
     const [payments, setPayments] = useState([]);
     const [lockedData, setLockedData] = useState(null);
     const [promiseData, setPromiseData] = useState(null);
     const [retentionData, setRetentionData] = useState(null);
-    const [resolvingReportId, setResolvingReportId] = useState(null);
 
     const dismissIntro = () => {
         setIntroFading(true);
@@ -94,16 +106,20 @@ export default function ModeratorDashboard() {
 
         const headers = { Authorization: `Bearer ${token}` };
         const [
+            ovRes,
             chatsRes,
-            reportsRes,
+            regularsRes,
+            topBuyersRes,
             subsRes,
             paymentsRes,
             lockedRes,
             promiseRes,
             retentionRes,
         ] = await Promise.allSettled([
+            axios.get(`${API_URL}/api/admin/moderator/overview`, { headers }),
             axios.get(`${API_URL}/api/chats/admin?limit=50`, { headers }),
-            axios.get(`${API_URL}/api/admin/reports`, { headers }),
+            axios.get(`${API_URL}/api/chats/admin/regulars`, { headers }),
+            axios.get(`${API_URL}/api/chats/top-buyers?limit=6&sort=spent&includeOperators=0`, { headers }),
             axios.get(`${API_URL}/api/admin/subscriptions/overview?excludeTest=1`, { headers }),
             axios.get(`${API_URL}/api/admin/payments`, { headers }),
             axios.get(`${API_URL}/api/admin/locked-photos`, { headers }),
@@ -111,11 +127,17 @@ export default function ModeratorDashboard() {
             axios.get(`${API_URL}/api/admin/analytics/retention?days=7`, { headers }),
         ]);
 
+        if (ovRes.status === 'fulfilled' && ovRes.value.data) {
+            setOverview((prev) => ({ ...prev, ...ovRes.value.data }));
+        }
         if (chatsRes.status === 'fulfilled' && Array.isArray(chatsRes.value.data)) {
             setChats(chatsRes.value.data);
         }
-        if (reportsRes.status === 'fulfilled' && Array.isArray(reportsRes.value.data)) {
-            setReports(reportsRes.value.data);
+        if (regularsRes.status === 'fulfilled' && Array.isArray(regularsRes.value.data)) {
+            setRegularChats(regularsRes.value.data);
+        }
+        if (topBuyersRes.status === 'fulfilled' && Array.isArray(topBuyersRes.value.data?.buyers)) {
+            setTopBuyers(topBuyersRes.value.data.buyers);
         }
         if (subsRes.status === 'fulfilled' && subsRes.value.data) {
             setSubsData(subsRes.value.data);
@@ -151,22 +173,6 @@ export default function ModeratorDashboard() {
 
         return () => socket.disconnect();
     }, [token]);
-
-    const handleResolveReport = async (reportId) => {
-        setResolvingReportId(reportId);
-        try {
-            await axios.put(
-                `${API_URL}/api/admin/reports/${reportId}`,
-                { status: 'resolved' },
-                { headers: { Authorization: `Bearer ${token}` } }
-            );
-            setReports((prev) => prev.map((r) => (r.id === reportId ? { ...r, status: 'resolved' } : r)));
-        } catch (err) {
-            alert(err.response?.data?.error || 'Rapor güncellenemedi.');
-        } finally {
-            setResolvingReportId(null);
-        }
-    };
 
     const modDisplayName = user?.display_name || user?.username || 'Moderatör';
 
@@ -209,49 +215,54 @@ export default function ModeratorDashboard() {
     }
 
     const unreadChatsCount = chats.filter((c) => Number(c.unread_count || 0) > 0).length;
-    const pendingReports = reports.filter((r) => r.status !== 'resolved');
+    const unreadRegularsCount = regularChats.filter((c) => Number(c.unread_count || 0) > 0).length;
     const activeVipCount = Number(subsData?.activeSummary?.total || 0);
-    const expiringSoon = subsData?.expiringSoon || [];
     const recentPayments = payments.slice(0, 6);
+    const attributedPayments = payments.filter((p) => p.attr_chat_id || p.attr_operator_name).slice(0, 6);
 
     const lockedSummary = lockedData?.summary || {};
     const lockedEnabled = lockedData?.settings?.is_enabled;
     const promiseSummary = promiseData?.summary || {};
     const promiseEnabled = promiseData?.settings?.is_enabled;
 
-    const todayStr = new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10);
-    const todayPaymentsCount = payments.filter((p) => {
-        if (!p.created_at) return false;
-        const trDate = new Date(new Date(p.created_at).getTime() + 3 * 3600 * 1000).toISOString().slice(0, 10);
-        return trDate === todayStr;
-    }).length;
+    const todayNet = Number(overview.todayNet || 0);
+    const grossToday = Number(overview.grossToday || 0);
+    const dailyTarget = Number(overview.dailyTarget || 0);
+    const benchmarkVal = dailyTarget > 0 ? dailyTarget : Math.max(1, Number(overview.yesterdayNet || 0));
+    const goalProgressPct = benchmarkVal > 0 ? Math.min(100, Math.round((todayNet / benchmarkVal) * 100)) : 0;
+
+    const reminder = overview.contentReminder || {};
+    const exploreSharedToday = Number(reminder.postsToday || 0) + Number(reminder.storiesToday || 0);
+    const profilesAddedToday = Number(reminder.profilesToday || 0);
+    const needsExploreReminder = exploreSharedToday === 0;
+    const needsProfileReminder = profilesAddedToday === 0;
 
     const quickShortcuts = [
         { label: 'Sohbetler', sub: `${unreadChatsCount} okunmamış`, path: '/chats', icon: MessageSquare, accent: 'text-rose-300 bg-rose-500/10 border-rose-400/20' },
-        { label: 'Profiller', sub: 'Operatör profilleri', path: '/profiles', icon: UserSquare2, accent: 'text-fuchsia-300 bg-fuchsia-500/10 border-fuchsia-400/20' },
-        { label: 'Ödemeler', sub: `${todayPaymentsCount} bugün`, path: '/payments', icon: CreditCard, accent: 'text-emerald-300 bg-emerald-500/10 border-emerald-400/20' },
-        { label: 'Premium / Abonelikler', sub: `${activeVipCount} aktif`, path: '/subscriptions', icon: Crown, accent: 'text-amber-300 bg-amber-500/10 border-amber-400/20' },
+        { label: 'Profiller', sub: `${reminder.totalActiveProfiles || 0} aktif`, path: '/profiles', icon: UserSquare2, accent: 'text-fuchsia-300 bg-fuchsia-500/10 border-fuchsia-400/20' },
+        { label: 'Ödemeler', sub: `${overview.todayOrders || 0} bugün`, path: '/payments', icon: CreditCard, accent: 'text-emerald-300 bg-emerald-500/10 border-emerald-400/20' },
+        { label: 'Premium / Abonelik', sub: `${activeVipCount} aktif`, path: '/subscriptions', icon: Crown, accent: 'text-amber-300 bg-amber-500/10 border-amber-400/20' },
         { label: 'Otomasyonlar', sub: 'Foto & İlk Vaat', path: '/automations', icon: Sparkles, accent: 'text-rose-300 bg-rose-500/10 border-rose-400/20' },
-        { label: 'Destek / Raporlar', sub: `${pendingReports.length} bekleyen`, path: '/reports', icon: ShieldAlert, accent: 'text-amber-300 bg-amber-500/10 border-amber-400/20' },
-        { label: 'Keşfet Yönetimi', sub: 'Akış & hikaye', path: '/social', icon: Video, accent: 'text-pink-300 bg-pink-500/10 border-pink-400/20' },
+        { label: 'Destek / Raporlar', sub: 'Rapor yönetimi', path: '/reports', icon: ShieldAlert, accent: 'text-amber-300 bg-amber-500/10 border-amber-400/20' },
+        { label: 'Keşfet Yönetimi', sub: `${exploreSharedToday} bugün`, path: '/social', icon: Video, accent: 'text-pink-300 bg-pink-500/10 border-pink-400/20' },
         { label: 'Retention', sub: `${retentionData?.dau ?? 0} günlük aktif`, path: '/retention', icon: Activity, accent: 'text-cyan-300 bg-cyan-500/10 border-cyan-400/20' },
     ];
 
     return (
-        <div className="p-4 sm:p-8 space-y-7 max-w-[1460px] mx-auto w-full">
+        <div className="p-4 sm:p-8 space-y-6 max-w-[1460px] mx-auto w-full">
             {welcomeOverlay}
 
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                    <div className="flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.22em] text-rose-300/80 mb-1">
-                        <span>Moderatör Komuta Merkezi</span>
-                    </div>
+                    <p className="text-[11px] font-black uppercase tracking-[0.22em] text-rose-300/80 mb-1">
+                        Moderatör Komuta Merkezi
+                    </p>
                     <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
                         Hoş geldiniz, {modDisplayName}
                     </h2>
                     <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                        Sohbetler, destek raporları, abonelikler ve otomasyon akışlarının canlı özeti.
+                        Bugünkü gelir, son 7 gün satış akışı, daimi müşteriler ve içerik hatırlatıcıları.
                     </p>
                 </div>
 
@@ -282,7 +293,58 @@ export default function ModeratorDashboard() {
 
             {/* 4 Primary KPI Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                {/* 1. Sohbetler */}
+                {/* 1. Bugünkü Net Gelir + Brüt + Düne % Fark + Hedef İlerleme Çubuğu */}
+                <button
+                    type="button"
+                    onClick={() => navigate('/payments')}
+                    className="premium-card p-5 text-left group hover:border-emerald-400/35 hover:-translate-y-0.5 transition-all cursor-pointer"
+                >
+                    <div className="flex items-start justify-between gap-2">
+                        <div className="p-3 rounded-2xl bg-emerald-500/10 text-emerald-400 border border-emerald-400/20">
+                            <DollarSign size={20} />
+                        </div>
+                        <DeltaBadge pct={overview.todayDeltaPct} suffix="düne göre" />
+                    </div>
+                    <div className="mt-3.5">
+                        <div className="flex items-center gap-2">
+                            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">Bugünkü Net Gelir</p>
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 text-[9px] font-black">-%35 Net</span>
+                        </div>
+                        <p className="text-3xl font-black text-white tracking-tight mt-1">
+                            ₺{todayNet.toLocaleString('tr-TR')}
+                        </p>
+                    </div>
+
+                    {/* Daily Goal Progress Bar */}
+                    <div className="mt-3 space-y-1">
+                        <div className="flex items-center justify-between text-[10px] font-bold">
+                            <span className="text-slate-400">
+                                {dailyTarget > 0
+                                    ? `Günlük Hedef: ₺${dailyTarget.toLocaleString('tr-TR')}`
+                                    : `Dünkü Net: ₺${Number(overview.yesterdayNet || 0).toLocaleString('tr-TR')}`}
+                            </span>
+                            <span className="text-emerald-300 font-black">%{goalProgressPct}</span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-white/[0.06] overflow-hidden">
+                            <div
+                                className="h-full rounded-full bg-gradient-to-r from-rose-500 via-fuchsia-500 to-emerald-400 transition-all duration-700"
+                                style={{ width: `${goalProgressPct}%` }}
+                            />
+                        </div>
+                    </div>
+
+                    <div className="mt-3 pt-2.5 border-t border-white/[0.05] flex items-center justify-between text-xs">
+                        <span className="text-slate-400 font-semibold">
+                            Brüt: <strong className="text-emerald-300">₺{grossToday.toLocaleString('tr-TR')}</strong>
+                            <span className="text-slate-500 ml-1">({overview.todayOrders || 0} alım)</span>
+                        </span>
+                        <span className="text-[11px] font-black text-emerald-400 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform">
+                            Ödemeler <ArrowUpRight size={13} />
+                        </span>
+                    </div>
+                </button>
+
+                {/* 2. Aktif Sohbetler */}
                 <button
                     type="button"
                     onClick={() => navigate('/chats')}
@@ -300,7 +362,7 @@ export default function ModeratorDashboard() {
                         <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">Aktif Sohbetler</p>
                         <p className="text-3xl font-black text-white tracking-tight mt-1">{chats.length}</p>
                     </div>
-                    <div className="mt-4 pt-3 border-t border-white/[0.05] flex items-center justify-between text-xs">
+                    <div className="mt-auto pt-3 border-t border-white/[0.05] flex items-center justify-between text-xs">
                         <span className="text-slate-400 font-semibold">Son 50 konuşma</span>
                         <span className="text-[11px] font-black text-rose-300 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform">
                             Sohbete Git <ArrowUpRight size={13} />
@@ -308,54 +370,28 @@ export default function ModeratorDashboard() {
                     </div>
                 </button>
 
-                {/* 2. Destek / Raporlar */}
+                {/* 3. Daimi Müşteriler */}
                 <button
                     type="button"
-                    onClick={() => navigate('/reports')}
+                    onClick={() => navigate('/chats')}
                     className="premium-card p-5 text-left group hover:border-amber-400/35 hover:-translate-y-0.5 transition-all cursor-pointer"
                 >
                     <div className="flex items-start justify-between gap-3">
                         <div className="p-3 rounded-2xl bg-amber-500/10 text-amber-400 border border-amber-400/20">
-                            <ShieldAlert size={20} />
+                            <Star size={20} />
                         </div>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${pendingReports.length > 0 ? 'bg-amber-500/15 text-amber-300 border-amber-400/30' : 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'}`}>
-                            {pendingReports.length > 0 ? 'İnceleme Bekliyor' : 'Tümü Çözüldü'}
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${unreadRegularsCount > 0 ? 'bg-amber-500/15 text-amber-300 border-amber-400/30' : 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'}`}>
+                            {unreadRegularsCount > 0 ? `${unreadRegularsCount} mesaj bekliyor` : 'Daimi Takip'}
                         </span>
                     </div>
                     <div className="mt-4">
-                        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">Bekleyen Raporlar</p>
-                        <p className="text-3xl font-black text-white tracking-tight mt-1">{pendingReports.length}</p>
+                        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">Daimi Müşteriler</p>
+                        <p className="text-3xl font-black text-white tracking-tight mt-1">{regularChats.length}</p>
                     </div>
-                    <div className="mt-4 pt-3 border-t border-white/[0.05] flex items-center justify-between text-xs">
-                        <span className="text-slate-400 font-semibold">Toplam: <strong className="text-white">{reports.length}</strong> kayıt</span>
+                    <div className="mt-auto pt-3 border-t border-white/[0.05] flex items-center justify-between text-xs">
+                        <span className="text-slate-400 font-semibold">VIP Üye: <strong className="text-white">{activeVipCount}</strong></span>
                         <span className="text-[11px] font-black text-amber-300 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform">
-                            Raporlar <ArrowUpRight size={13} />
-                        </span>
-                    </div>
-                </button>
-
-                {/* 3. Premium / Abonelikler & Ödemeler */}
-                <button
-                    type="button"
-                    onClick={() => navigate('/subscriptions')}
-                    className="premium-card p-5 text-left group hover:border-emerald-400/35 hover:-translate-y-0.5 transition-all cursor-pointer"
-                >
-                    <div className="flex items-start justify-between gap-3">
-                        <div className="p-3 rounded-2xl bg-emerald-500/10 text-emerald-400 border border-emerald-400/20">
-                            <Crown size={20} />
-                        </div>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/10 text-amber-300 border border-amber-400/20">
-                            {expiringSoon.length} yakında bitiyor
-                        </span>
-                    </div>
-                    <div className="mt-4">
-                        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">Aktif Premium Üye</p>
-                        <p className="text-3xl font-black text-white tracking-tight mt-1">{activeVipCount}</p>
-                    </div>
-                    <div className="mt-4 pt-3 border-t border-white/[0.05] flex items-center justify-between text-xs">
-                        <span className="text-slate-400 font-semibold">Bugün alım: <strong className="text-emerald-400">{todayPaymentsCount} adet</strong></span>
-                        <span className="text-[11px] font-black text-emerald-400 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform">
-                            Abonelikler <ArrowUpRight size={13} />
+                            Sohbetler <ArrowUpRight size={13} />
                         </span>
                     </div>
                 </button>
@@ -380,7 +416,7 @@ export default function ModeratorDashboard() {
                             {(Number(lockedSummary.totalSent || 0) + Number(promiseSummary.totalSent || 0)).toLocaleString('tr-TR')}
                         </p>
                     </div>
-                    <div className="mt-4 pt-3 border-t border-white/[0.05] flex items-center justify-between text-xs">
+                    <div className="mt-auto pt-3 border-t border-white/[0.05] flex items-center justify-between text-xs">
                         <span className="text-slate-400 font-semibold">DAU: <strong className="text-fuchsia-300">{retentionData?.dau ?? 0}</strong> aktif</span>
                         <span className="text-[11px] font-black text-fuchsia-300 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform">
                             Otomasyonlar <ArrowUpRight size={13} />
@@ -389,139 +425,191 @@ export default function ModeratorDashboard() {
                 </button>
             </div>
 
-            {/* 2-Column Operations Center */}
+            {/* Daily Task Reminder Strip: Explore Content & Add New Profile */}
+            <div className={`rounded-3xl p-4 sm:p-5 border flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
+                needsExploreReminder || needsProfileReminder
+                    ? 'bg-gradient-to-r from-rose-500/[0.11] via-[#090b16]/95 to-amber-500/[0.08] border-rose-400/25'
+                    : 'bg-[#090b16]/90 border-emerald-500/25'
+            }`}>
+                <div className="flex items-start sm:items-center gap-3.5">
+                    <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border ${
+                        needsExploreReminder || needsProfileReminder
+                            ? 'bg-rose-500/15 border-rose-400/30 text-rose-300'
+                            : 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'
+                    }`}>
+                        {needsExploreReminder || needsProfileReminder ? <AlertCircle size={19} /> : <CheckCircle2 size={19} />}
+                    </div>
+                    <div>
+                        <h3 className="text-sm font-black text-white">
+                            {needsExploreReminder || needsProfileReminder
+                                ? 'Günlük Keşfet & Profil Hatırlatması'
+                                : 'Bugünkü Keşfet & Profil Paylaşımları Güncel'}
+                        </h3>
+                        <p className="text-xs text-slate-300 mt-0.5">
+                            Bugün Keşfet: <strong className={needsExploreReminder ? 'text-rose-300' : 'text-emerald-300'}>
+                                {Number(reminder.postsToday || 0)} gönderi, {Number(reminder.storiesToday || 0)} hikaye
+                            </strong>
+                            {' • '}
+                            Bugün Eklenen Profil: <strong className={needsProfileReminder ? 'text-amber-300' : 'text-emerald-300'}>
+                                {profilesAddedToday} adet
+                            </strong>
+                            {' '}({reminder.totalActiveProfiles || 0} aktif profil)
+                        </p>
+                    </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <button
+                        type="button"
+                        onClick={() => navigate('/social')}
+                        className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 transition cursor-pointer ${
+                            needsExploreReminder
+                                ? 'bg-gradient-to-r from-rose-500 to-fuchsia-600 hover:from-rose-400 hover:to-fuchsia-500 text-white shadow-lg shadow-rose-950/35'
+                                : 'bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-slate-200'
+                        }`}
+                    >
+                        <Video size={14} /> Keşfete İçerik Paylaş
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => navigate('/profiles')}
+                        className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 transition cursor-pointer ${
+                            needsProfileReminder
+                                ? 'bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/35 text-amber-200'
+                                : 'bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-slate-200'
+                        }`}
+                    >
+                        <Plus size={14} /> Yeni Profil Ekle
+                    </button>
+                </div>
+            </div>
+
+            {/* Middle Grid: 7-Day Sales Chart + Attribution Summary */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Left Column: Pending Reports + Expiring Subscriptions */}
-                <div className="space-y-6">
-                    <div className="premium-card p-6 space-y-4">
-                        <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2.5">
-                                <ShieldAlert size={18} className="text-amber-400" />
-                                <h3 className="text-base font-black text-white">Bekleyen Destek &amp; Raporlar</h3>
+                {/* Left 1: Bugün & Son 7 Gün Satış Grafiği */}
+                <div className="premium-card p-6 space-y-4">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-2.5">
+                            <TrendingUp size={18} className="text-rose-400" />
+                            <div>
+                                <h3 className="text-base font-black text-white">Son 7 Gün Satış Grafiği</h3>
+                                <p className="text-[11px] text-slate-400">Günlük Net / Brüt gelir ve paket adedi</p>
                             </div>
+                        </div>
+                        <div className="bg-[#060813] p-1 rounded-xl border border-white/[0.07] flex gap-1">
                             <button
                                 type="button"
-                                onClick={() => navigate('/reports')}
-                                className="text-[11px] font-black text-rose-300 hover:text-rose-200 flex items-center gap-1 cursor-pointer"
+                                onClick={() => setChartMetric('net')}
+                                className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase cursor-pointer transition ${
+                                    chartMetric === 'net' ? 'bg-rose-500/20 text-rose-200 border border-rose-400/30' : 'text-slate-400 hover:text-white'
+                                }`}
                             >
-                                Tümü <ArrowUpRight size={13} />
+                                Net ₺
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setChartMetric('gross')}
+                                className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase cursor-pointer transition ${
+                                    chartMetric === 'gross' ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30' : 'text-slate-400 hover:text-white'
+                                }`}
+                            >
+                                Brüt ₺
                             </button>
                         </div>
-
-                        {pendingReports.length === 0 ? (
-                            <div className="p-6 rounded-2xl bg-[#060813]/80 border border-white/[0.05] text-center space-y-1.5">
-                                <CheckCircle2 size={22} className="text-emerald-400 mx-auto" />
-                                <p className="text-xs font-bold text-slate-300">Bekleyen destek talebi yok</p>
-                                <p className="text-[11px] text-slate-500">Tüm raporlar çözümlenmiş görünüyor.</p>
-                            </div>
-                        ) : (
-                            <div className="space-y-2.5">
-                                {pendingReports.slice(0, 5).map((r) => (
-                                    <div key={r.id} className="p-3.5 rounded-2xl bg-[#060813]/85 border border-white/[0.06] flex items-center justify-between gap-3">
-                                        <div className="min-w-0">
-                                            <p className="text-xs font-black text-white truncate">
-                                                {r.reason || 'Şikayet / Destek Kaydı'}
-                                            </p>
-                                            <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                                                Bildiren: <strong className="text-slate-300">{r.reporter_name || 'Üye'}</strong>
-                                                {r.reported_name ? ` → Hedef: ${r.reported_name}` : ''}
-                                                {r.created_at ? ` • ${formatRelTime(r.created_at)}` : ''}
-                                            </p>
-                                        </div>
-                                        <button
-                                            type="button"
-                                            disabled={resolvingReportId === r.id}
-                                            onClick={() => handleResolveReport(r.id)}
-                                            className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-300 text-[10px] font-black shrink-0 transition cursor-pointer disabled:opacity-50"
-                                        >
-                                            {resolvingReportId === r.id ? '...' : 'Çözüldü'}
-                                        </button>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
                     </div>
 
-                    <div className="premium-card p-6 space-y-4">
-                        <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2.5">
-                                <Clock size={18} className="text-amber-400" />
-                                <h3 className="text-base font-black text-white">Süresi Dolmak Üzere Olan VIP Üyeler</h3>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => navigate('/subscriptions')}
-                                className="text-[11px] font-black text-rose-300 hover:text-rose-200 flex items-center gap-1 cursor-pointer"
-                            >
-                                Detay <ArrowUpRight size={13} />
-                            </button>
-                        </div>
-
-                        {expiringSoon.length === 0 ? (
-                            <div className="p-6 rounded-2xl bg-[#060813]/80 border border-white/[0.05] text-center text-xs text-slate-500">
-                                Önümüzdeki 7 gün içinde süresi bitecek Premium üye yok.
-                            </div>
+                    <div className="h-[220px] w-full">
+                        {overview.sales7d && overview.sales7d.length > 0 ? (
+                            <ResponsiveContainer width="100%" height="100%">
+                                <AreaChart data={overview.sales7d} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                                    <defs>
+                                        <linearGradient id="modSalesGrad" x1="0" y1="0" x2="0" y2="1">
+                                            <stop offset="5%" stopColor={chartMetric === 'net' ? '#f43f5e' : '#10b981'} stopOpacity={0.35} />
+                                            <stop offset="95%" stopColor={chartMetric === 'net' ? '#f43f5e' : '#10b981'} stopOpacity={0} />
+                                        </linearGradient>
+                                    </defs>
+                                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
+                                    <XAxis dataKey="label" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
+                                    <YAxis tick={{ fill: '#64748b', fontSize: 10 }} axisLine={false} tickLine={false} />
+                                    <Tooltip
+                                        contentStyle={{ backgroundColor: '#090b16', borderColor: 'rgba(255,255,255,0.1)', borderRadius: '14px', fontSize: '12px' }}
+                                        formatter={(val, _, item) => [
+                                            `₺${Number(val || 0).toLocaleString('tr-TR')} (${item?.payload?.orders || 0} alım)`,
+                                            chartMetric === 'net' ? 'Net Gelir' : 'Brüt Gelir',
+                                        ]}
+                                    />
+                                    <Area
+                                        type="monotone"
+                                        dataKey={chartMetric}
+                                        stroke={chartMetric === 'net' ? '#f43f5e' : '#10b981'}
+                                        strokeWidth={2.5}
+                                        fill="url(#modSalesGrad)"
+                                    />
+                                </AreaChart>
+                            </ResponsiveContainer>
                         ) : (
-                            <div className="space-y-2">
-                                {expiringSoon.slice(0, 5).map((u) => (
-                                    <div key={u.id} className="p-3 rounded-2xl bg-[#060813]/85 border border-white/[0.06] flex items-center justify-between gap-3">
-                                        <div>
-                                            <p className="text-xs font-black text-white">{maskName(u)}</p>
-                                            <p className="text-[11px] text-slate-400">
-                                                Bitiş: {new Date(u.premium_expire_date).toLocaleDateString('tr-TR')}
-                                            </p>
-                                        </div>
-                                        <span className="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-[10px] font-black shrink-0">
-                                            {u.daysLeft} gün kaldı
-                                        </span>
-                                    </div>
-                                ))}
+                            <div className="h-full flex items-center justify-center text-xs text-slate-500">
+                                Son 7 güne ait satış verisi bulunamadı.
                             </div>
                         )}
                     </div>
                 </div>
 
-                {/* Right Column: Recent Purchases + Automation Status */}
-                <div className="space-y-6">
-                    <div className="premium-card p-6 space-y-4">
-                        <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2.5">
-                                <CreditCard size={18} className="text-emerald-400" />
-                                <h3 className="text-base font-black text-white">Son Satın Alımlar</h3>
+                {/* Right 1: Hangi Mesaj / Profil Satış Getirdi */}
+                <div className="premium-card p-6 space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                            <CreditCard size={18} className="text-emerald-400" />
+                            <div>
+                                <h3 className="text-base font-black text-white">Alım Getiren Mesaj &amp; Profiller</h3>
+                                <p className="text-[11px] text-slate-400">Satın alımı tetikleyen son profil ve mesajlar</p>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => navigate('/payments')}
-                                className="text-[11px] font-black text-rose-300 hover:text-rose-200 flex items-center gap-1 cursor-pointer"
-                            >
-                                Ödemeler <ArrowUpRight size={13} />
-                            </button>
                         </div>
+                        <button
+                            type="button"
+                            onClick={() => navigate('/payments')}
+                            className="text-[11px] font-black text-rose-300 hover:text-rose-200 flex items-center gap-1 cursor-pointer"
+                        >
+                            Ödemeler <ArrowUpRight size={13} />
+                        </button>
+                    </div>
 
-                        {recentPayments.length === 0 ? (
-                            <div className="p-6 rounded-2xl bg-[#060813]/80 border border-white/[0.05] text-center text-xs text-slate-500">
-                                Henüz satın alım kaydı bulunmuyor.
-                            </div>
-                        ) : (
-                            <div className="space-y-2.5">
-                                {recentPayments.map((p) => (
-                                    <div key={p.id} className="p-3.5 rounded-2xl bg-[#060813]/85 border border-white/[0.06] flex items-center justify-between gap-3">
-                                        <div className="min-w-0">
-                                            <div className="flex items-center gap-2">
-                                                <span className="text-xs font-black text-white truncate uppercase">{p.user_name || 'Üye'}</span>
-                                                {p.coin_amount > 0 && (
-                                                    <span className="text-[10px] font-black text-amber-300 bg-amber-500/10 border border-amber-400/20 px-1.5 py-0.5 rounded">
-                                                        +{p.coin_amount} Coin
+                    {(attributedPayments.length > 0 ? attributedPayments : recentPayments).length === 0 ? (
+                        <div className="p-6 rounded-2xl bg-[#060813]/80 border border-white/[0.05] text-center text-xs text-slate-500">
+                            Henüz alım kaydı bulunmuyor.
+                        </div>
+                    ) : (
+                        <div className="space-y-2.5 max-h-[245px] overflow-y-auto pr-1">
+                            {(attributedPayments.length > 0 ? attributedPayments : recentPayments).map((p) => {
+                                const senderMeta = getAttributionSenderMeta(p);
+                                const msgPreview = p.attr_chat_id
+                                    ? formatAttributionMessage(p.attr_message_type, p.attr_message_content)
+                                    : null;
+                                return (
+                                    <div key={p.id} className="p-3 rounded-2xl bg-[#060813]/85 border border-white/[0.06] flex items-center justify-between gap-3">
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                <span className="text-xs font-black text-white uppercase truncate">{p.user_name || 'Üye'}</span>
+                                                {p.attr_operator_name && (
+                                                    <span className="text-[10px] font-bold text-rose-300 bg-rose-500/10 border border-rose-400/20 px-1.5 py-0.5 rounded">
+                                                        → {p.attr_operator_name}
                                                     </span>
                                                 )}
+                                                {senderMeta && (
+                                                    <span className={`text-[9px] font-black px-1.5 py-0.5 rounded border ${senderMeta.badgeClass}`}>
+                                                        {senderMeta.label}
+                                                    </span>
+                                                )}
+                                                <span className="text-[10px] font-bold text-amber-300">
+                                                    {p.coin_amount > 0 ? `+${p.coin_amount} Coin` : (p.package_name || 'Paket')}
+                                                </span>
                                             </div>
                                             <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                                                {p.package_name || 'Paket'}
-                                                {p.attr_operator_name ? ` • ${p.attr_operator_name}` : ''}
+                                                {msgPreview || p.package_name || 'Satın alma'}
                                                 {p.created_at ? ` • ${formatRelTime(p.created_at)}` : ''}
                                             </p>
                                         </div>
-                                        {p.attr_chat_id ? (
+                                        {p.attr_chat_id && (
                                             <button
                                                 type="button"
                                                 onClick={() => navigate(`/chats?chatId=${p.attr_chat_id}`)}
@@ -529,22 +617,128 @@ export default function ModeratorDashboard() {
                                             >
                                                 Sohbet
                                             </button>
-                                        ) : (
-                                            <span className="text-xs font-black text-emerald-400 shrink-0">
-                                                ₺{Number(p.amount || 0).toLocaleString('tr-TR')}
-                                            </span>
                                         )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+            </div>
+
+            {/* Bottom Grid: En Çok Alış Yapanlar + Daimi Müşteriler */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Left 2: En Çok Alış Yapan Kullanıcılar */}
+                <div className="premium-card p-6 space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                            <Crown size={18} className="text-amber-400" />
+                            <div>
+                                <h3 className="text-base font-black text-white">En Çok Alış Yapan Kullanıcılar</h3>
+                                <p className="text-[11px] text-slate-400">Alım adedi, güncel bakiye ve son paket</p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => navigate('/chats')}
+                            className="text-[11px] font-black text-rose-300 hover:text-rose-200 flex items-center gap-1 cursor-pointer"
+                        >
+                            TOP50 <ArrowUpRight size={13} />
+                        </button>
+                    </div>
+
+                    {topBuyers.length === 0 ? (
+                        <div className="p-6 rounded-2xl bg-[#060813]/80 border border-white/[0.05] text-center text-xs text-slate-500">
+                            Henüz alım yapan kullanıcı kaydı bulunmuyor.
+                        </div>
+                    ) : (
+                        <div className="space-y-2.5">
+                            {topBuyers.slice(0, 6).map((b, idx) => (
+                                <div key={b.id} className="p-3 rounded-2xl bg-[#060813]/85 border border-white/[0.06] flex items-center justify-between gap-3">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <span className="w-6 h-6 rounded-lg bg-amber-500/15 border border-amber-400/25 text-amber-300 text-[11px] font-black flex items-center justify-center shrink-0">
+                                            {idx + 1}
+                                        </span>
+                                        <div className="min-w-0">
+                                            <p className="text-xs font-black text-white uppercase truncate">{b.display_name || b.username || 'Üye'}</p>
+                                            <p className="text-[11px] text-slate-400 truncate">
+                                                {b.purchase_count} alım • <strong className="text-amber-300">{Number(b.balance || 0).toLocaleString('tr-TR')} Coin</strong>
+                                                {b.last_package_name ? ` • ${b.last_package_name}` : ''}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    {b.last_chat_id && (
+                                        <button
+                                            type="button"
+                                            onClick={() => navigate(`/chats?chatId=${b.last_chat_id}`)}
+                                            className="px-2.5 py-1.5 rounded-xl bg-white/[0.05] hover:bg-rose-500/20 border border-white/[0.08] hover:border-rose-400/30 text-slate-200 hover:text-rose-200 text-[10px] font-black shrink-0 cursor-pointer"
+                                        >
+                                            Sohbet
+                                        </button>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+
+                {/* Right 2: Daimi Müşteriler + Otomasyon Durumu */}
+                <div className="space-y-6">
+                    <div className="premium-card p-6 space-y-4">
+                        <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2.5">
+                                <Star size={18} className="text-emerald-400" />
+                                <h3 className="text-base font-black text-white">Daimi Müşteriler ({regularChats.length})</h3>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => navigate('/chats')}
+                                className="text-[11px] font-black text-rose-300 hover:text-rose-200 flex items-center gap-1 cursor-pointer"
+                            >
+                                Tümü <ArrowUpRight size={13} />
+                            </button>
+                        </div>
+
+                        {regularChats.length === 0 ? (
+                            <div className="p-5 rounded-2xl bg-[#060813]/80 border border-white/[0.05] text-center text-xs text-slate-500">
+                                Henüz daimi müşteri eklenmemiş.
+                            </div>
+                        ) : (
+                            <div className="space-y-2 max-h-[210px] overflow-y-auto pr-1">
+                                {regularChats.slice(0, 6).map((rc) => (
+                                    <div key={rc.id} className="p-3 rounded-2xl bg-[#060813]/85 border border-white/[0.06] flex items-center justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-xs font-black text-white uppercase truncate">{rc.user_name}</span>
+                                                <span className="text-[10px] font-bold text-rose-300 bg-rose-500/10 border border-rose-400/20 px-1.5 py-0.5 rounded truncate">
+                                                    → {rc.operator_name || 'Operatör'}
+                                                </span>
+                                                {Number(rc.unread_count || 0) > 0 && (
+                                                    <span className="bg-rose-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full">
+                                                        {rc.unread_count}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <p className="text-[11px] text-slate-400 truncate mt-0.5">{rc.last_message || 'Sohbet kaydı'}</p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => navigate(`/chats?chatId=${rc.id}`)}
+                                            className="px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-300 text-[10px] font-black shrink-0 cursor-pointer"
+                                        >
+                                            Sohbet
+                                        </button>
                                     </div>
                                 ))}
                             </div>
                         )}
                     </div>
 
-                    <div className="premium-card p-6 space-y-4">
+                    <div className="premium-card p-5 space-y-3">
                         <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2.5">
-                                <Sparkles size={18} className="text-rose-400" />
-                                <h3 className="text-base font-black text-white">Otomasyon Durumu</h3>
+                            <div className="flex items-center gap-2">
+                                <Sparkles size={16} className="text-rose-400" />
+                                <h3 className="text-sm font-black text-white">Otomasyon Durumu</h3>
                             </div>
                             <button
                                 type="button"
@@ -554,38 +748,36 @@ export default function ModeratorDashboard() {
                                 Yönet <ArrowUpRight size={13} />
                             </button>
                         </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             <button
                                 type="button"
                                 onClick={() => navigate('/automations?tab=locked-photos')}
-                                className="p-4 rounded-2xl bg-[#060813]/85 hover:bg-white/[0.04] border border-white/[0.06] text-left transition cursor-pointer"
+                                className="p-3.5 rounded-2xl bg-[#060813]/85 hover:bg-white/[0.04] border border-white/[0.06] text-left transition cursor-pointer"
                             >
                                 <div className="flex items-center justify-between gap-2">
-                                    <Lock size={16} className="text-rose-400" />
+                                    <Lock size={14} className="text-rose-400" />
                                     <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase ${lockedEnabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-700/40 text-slate-400'}`}>
                                         {lockedEnabled ? 'Aktif' : 'Kapalı'}
                                     </span>
                                 </div>
-                                <p className="text-xs font-black text-white mt-3">Kilitli Foto Havuzu</p>
-                                <p className="text-[11px] text-slate-400 mt-0.5">
-                                    {(lockedData?.photos || []).filter((ph) => ph.is_active).length} aktif foto • {Number(lockedSummary.totalSent || 0)} gönderim
+                                <p className="text-xs font-black text-white mt-2">Kilitli Foto Havuzu</p>
+                                <p className="text-[10px] text-slate-400 mt-0.5">
+                                    {(lockedData?.photos || []).filter((ph) => ph.is_active).length} aktif • {Number(lockedSummary.totalSent || 0)} gönderim
                                 </p>
                             </button>
-
                             <button
                                 type="button"
                                 onClick={() => navigate('/automations?tab=first-buyer-promise')}
-                                className="p-4 rounded-2xl bg-[#060813]/85 hover:bg-white/[0.04] border border-white/[0.06] text-left transition cursor-pointer"
+                                className="p-3.5 rounded-2xl bg-[#060813]/85 hover:bg-white/[0.04] border border-white/[0.06] text-left transition cursor-pointer"
                             >
                                 <div className="flex items-center justify-between gap-2">
-                                    <MessageCircleHeart size={16} className="text-amber-400" />
+                                    <MessageCircleHeart size={14} className="text-amber-400" />
                                     <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase ${promiseEnabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-700/40 text-slate-400'}`}>
                                         {promiseEnabled ? 'Aktif' : 'Kapalı'}
                                     </span>
                                 </div>
-                                <p className="text-xs font-black text-white mt-3">İlk Alım Vaatleri</p>
-                                <p className="text-[11px] text-slate-400 mt-0.5">
+                                <p className="text-xs font-black text-white mt-2">İlk Alım Vaatleri</p>
+                                <p className="text-[10px] text-slate-400 mt-0.5">
                                     {Number(promiseSummary.pendingCount || 0)} bekleyen • {Number(promiseSummary.totalSent || 0)} gönderim
                                 </p>
                             </button>
@@ -620,4 +812,3 @@ export default function ModeratorDashboard() {
         </div>
     );
 }
-

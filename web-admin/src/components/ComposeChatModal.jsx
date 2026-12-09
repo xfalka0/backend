@@ -117,16 +117,16 @@ export default function ComposeChatModal({ isOpen, onClose, token, initialUser =
     return (
         <div
             onClick={onClose}
-            className="fixed inset-0 z-[130] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 md:p-6"
+            className="fixed inset-0 z-[130] bg-[#05060f]/85 backdrop-blur-md flex items-center justify-center p-3 md:p-6"
         >
             <div
                 onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-5xl max-h-[92vh] bg-slate-900 border border-white/10 rounded-3xl shadow-2xl flex flex-col overflow-hidden"
+                className="w-full max-w-5xl max-h-[92vh] bg-[#090b16] border border-white/[0.08] rounded-3xl shadow-2xl flex flex-col overflow-hidden"
             >
                 {/* Header */}
-                <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3 bg-slate-950/60 shrink-0">
+                <div className="px-5 py-4 border-b border-white/[0.06] flex items-center justify-between gap-3 bg-[#060813]/90 shrink-0">
                     <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-fuchsia-600 to-purple-600 flex items-center justify-center shadow-lg shadow-fuchsia-600/20">
+                        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 to-fuchsia-600 flex items-center justify-center shadow-lg shadow-rose-950/40">
                             <MessageSquarePlus size={18} className="text-white" />
                         </div>
                         <div>
@@ -376,12 +376,12 @@ export default function ComposeChatModal({ isOpen, onClose, token, initialUser =
                                 }
                             }}
                             placeholder="Gönderilecek ilk mesajı yazın..."
-                            className="flex-1 bg-slate-900 border border-white/10 rounded-2xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-fuchsia-500 resize-none"
+                            className="flex-1 bg-[#060813] border border-white/[0.08] rounded-2xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-rose-400/50 resize-none"
                         />
                         <button
                             type="submit"
                             disabled={!selectedOperator || !selectedUser || !messageText.trim() || sending}
-                            className="px-5 py-3 rounded-2xl bg-gradient-to-r from-fuchsia-600 to-purple-600 hover:from-fuchsia-500 hover:to-purple-500 text-white font-black text-xs flex items-center justify-center gap-2 transition disabled:opacity-40 shrink-0"
+                            className="px-5 py-3 rounded-2xl bg-gradient-to-r from-rose-500 to-fuchsia-600 hover:from-rose-400 hover:to-fuchsia-500 text-white font-black text-xs flex items-center justify-center gap-2 transition disabled:opacity-40 shrink-0"
                         >
                             {sending ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
                             Gönder ve Sohbeti Aç

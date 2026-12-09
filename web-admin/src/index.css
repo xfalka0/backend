@@ -4,26 +4,27 @@
 
 @layer base {
     body {
-        @apply bg-[#020617] antialiased text-slate-200 overflow-x-hidden;
+        @apply bg-[#05060f] antialiased text-slate-200 overflow-x-hidden;
         background-attachment: fixed;
     }
 }
 
 @layer components {
     .premium-card {
-        @apply relative bg-slate-900/40 backdrop-blur-2xl border border-white/5 rounded-[32px] p-6 
-               hover:border-blue-500/20 hover:bg-slate-900/60 transition-all duration-500 
-               shadow-[0_20px_50px_rgba(0,0,0,0.3)];
+        @apply relative bg-[#090b16]/80 backdrop-blur-2xl border border-white/[0.07] rounded-[28px] p-6 
+               hover:border-rose-400/25 hover:bg-[#0c0e1c]/90 transition-all duration-500 
+               shadow-[0_20px_50px_rgba(0,0,0,0.45)];
     }
 
     .premium-glass {
-        @apply bg-slate-950/40 backdrop-blur-3xl border border-white/5;
+        @apply bg-[#060813]/75 backdrop-blur-3xl border border-white/[0.06];
     }
 }
 
-/* Custom Scrollbar - Indigo Theme */
+/* Custom Scrollbar - FalkaSoft Theme */
 ::-webkit-scrollbar {
     width: 5px;
+    height: 5px;
 }
 
 ::-webkit-scrollbar-track {
@@ -31,12 +32,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-    background: rgba(59, 130, 246, 0.2);
+    background: rgba(244, 63, 94, 0.22);
     border-radius: 10px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-    background: rgba(59, 130, 246, 0.4);
+    background: rgba(244, 63, 94, 0.42);
 }
 
 /* Animations */

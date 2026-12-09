@@ -1106,7 +1106,7 @@ const Chats = () => {
                 key={chat.id}
                 onClick={() => fetchMessages(chat)}
                 onContextMenu={(e) => handleChatContextMenu(e, chat)}
-                className={`w-full px-4 py-4 md:p-5 flex items-center gap-4 hover:bg-white/5 active:bg-white/10 transition-all text-left border-b border-white/5 relative group ${selectedChat?.id === chat.id ? 'bg-fuchsia-600/10 border-r-4 border-r-fuchsia-600' : ''} ${chat.unread_count > 0 ? 'bg-fuchsia-500/20 shadow-[inset_0_0_30px_rgba(217,70,239,0.4)] border-l-4 border-l-fuchsia-500' : ''}`}
+                className={`w-full px-4 py-4 md:p-5 flex items-center gap-4 hover:bg-white/[0.03] active:bg-white/[0.06] transition-all text-left border-b border-white/[0.05] relative group ${selectedChat?.id === chat.id ? 'bg-gradient-to-r from-rose-500/[0.14] via-fuchsia-500/[0.06] to-transparent border-r-[3px] border-r-rose-400' : ''} ${chat.unread_count > 0 ? 'bg-rose-500/[0.09] shadow-[inset_0_0_24px_rgba(244,63,94,0.16)] border-l-[3px] border-l-rose-500' : ''}`}
             >
                 <div className="relative shrink-0">
                     <div className={`w-[68px] h-[68px] md:w-16 md:h-16 rounded-2xl overflow-hidden border-2 shadow-2xl transition-all ${chat.unread_count > 0 ? 'border-fuchsia-500 shadow-fuchsia-500/20' : 'border-white/5'}`}>
@@ -1122,7 +1122,7 @@ const Chats = () => {
                             />
                         ) : null}
                         <div
-                            className="w-full h-full bg-gradient-to-br from-fuchsia-600 to-purple-600 flex items-center justify-center"
+                            className="w-full h-full bg-gradient-to-br from-rose-500 to-fuchsia-600 flex items-center justify-center"
                             style={{ display: chat.user_avatar ? 'none' : 'flex' }}
                         >
                             <span className="text-white font-black text-xl">
@@ -1137,7 +1137,7 @@ const Chats = () => {
                     <div className="flex justify-between items-start">
                         <div className="flex flex-col flex-1 min-w-0">
                             <div className="flex items-center gap-1.5 min-w-0">
-                                <h3 className={`font-black text-lg truncate transition-colors uppercase tracking-tight ${chat.unread_count > 0 ? 'text-fuchsia-400' : 'text-white group-hover:text-fuchsia-400'}`}>
+                                <h3 className={`font-black text-lg truncate transition-colors uppercase tracking-tight ${chat.unread_count > 0 ? 'text-rose-300' : 'text-white group-hover:text-rose-300'}`}>
                                     {chat.user_name}
                                 </h3>
                                 {chat.user_is_premium && (
@@ -1188,7 +1188,7 @@ const Chats = () => {
                                 {formatTime(chat.last_message_at)}
                             </span>
                             {chat.unread_count > 0 && (
-                                <div className="bg-fuchsia-600 text-white text-[10px] font-black min-w-[20px] h-5 px-1.5 flex items-center justify-center rounded-full shadow-lg shadow-fuchsia-600/40">
+                                <div className="bg-rose-500 text-white text-[10px] font-black min-w-[20px] h-5 px-1.5 flex items-center justify-center rounded-full shadow-lg shadow-rose-500/35">
                                     {chat.unread_count}
                                 </div>
                             )}
@@ -1247,8 +1247,8 @@ const Chats = () => {
                     ) : (
                         <div
                             className={`p-3.5 md:p-5 rounded-2xl text-[15px] font-medium shadow-sm ${msg.sender_id == selectedChat.operator_id || msg.sender_id == user?.id
-                                ? 'bg-purple-600 text-white rounded-br-none'
-                                : 'bg-slate-800 text-slate-200 rounded-bl-none border border-slate-700'
+                                ? 'bg-gradient-to-br from-rose-500 to-fuchsia-600 text-white rounded-br-none shadow-md shadow-rose-950/35'
+                                : 'bg-[#0d1020] text-slate-200 rounded-bl-none border border-white/[0.08]'
                                 }`}
                         >
                             {msg.content_type === 'location' || msg.type === 'location' ? (
@@ -1516,22 +1516,22 @@ const Chats = () => {
     );
 
     return (
-        <div className={`${isPhone ? 'fixed inset-0 z-20 flex flex-col h-[100dvh]' : 'flex flex-col md:flex-row h-[100dvh] md:h-screen'} w-full bg-slate-950/50 overflow-hidden`}>
-            <div className={`${isPhone ? (selectedChat ? 'hidden' : 'flex w-full') : `${selectedChat ? 'hidden md:flex' : 'flex'} w-full md:w-96`} h-full border-r border-white/5 flex-col bg-slate-900/50`}>
-                <div className="px-3 py-3.5 md:px-4 md:py-4 border-b border-white/10 md:border-white/5 bg-slate-950/80 md:bg-transparent backdrop-blur-xl flex items-center justify-between gap-2 shrink-0">
+        <div className={`${isPhone ? 'fixed inset-0 z-20 flex flex-col h-[100dvh]' : 'flex flex-col md:flex-row h-[100dvh] md:h-screen'} w-full bg-[#05060f] overflow-hidden`}>
+            <div className={`${isPhone ? (selectedChat ? 'hidden' : 'flex w-full') : `${selectedChat ? 'hidden md:flex' : 'flex'} w-full md:w-96`} h-full border-r border-white/[0.06] flex-col bg-[#060813]/90`}>
+                <div className="px-3 py-3.5 md:px-4 md:py-4 border-b border-white/[0.06] bg-[#060813]/95 md:bg-transparent backdrop-blur-xl flex items-center justify-between gap-2 shrink-0">
                     <div className="flex items-center gap-1.5 min-w-0 flex-1 flex-nowrap">
                         <button
                             type="button"
                             onClick={() => setSidebarTab('chats')}
                             className={`flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border text-[11px] font-black tracking-wide whitespace-nowrap flex items-center justify-center gap-1 transition cursor-pointer ${
                                 sidebarTab === 'chats'
-                                    ? 'bg-white/10 border-white/20 text-white shadow'
-                                    : 'bg-white/5 border-white/10 text-slate-400 hover:text-white hover:bg-white/10'
+                                    ? 'bg-gradient-to-r from-rose-500/[0.16] via-fuchsia-500/[0.08] to-transparent border-rose-400/30 text-white shadow'
+                                    : 'bg-white/[0.03] border-white/[0.08] text-slate-400 hover:text-white hover:bg-white/[0.07]'
                             }`}
                         >
                             <span>SOHBET</span>
                             {totalUnreadChats > 0 && (
-                                <span className="px-1.5 py-0.5 rounded-full bg-fuchsia-600/30 text-fuchsia-200 text-[9px] font-black">
+                                <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-black">
                                     {totalUnreadChats}
                                 </span>
                             )}
@@ -1576,7 +1576,7 @@ const Chats = () => {
                                     setComposeOpen(true);
                                 }}
                                 title="İstediğin Profilden Mesaj At"
-                                className="w-8 h-8 rounded-xl border border-fuchsia-500/40 bg-fuchsia-600/20 hover:bg-fuchsia-600/35 text-fuchsia-200 font-black text-base flex items-center justify-center transition shrink-0 cursor-pointer"
+                                className="w-8 h-8 rounded-xl border border-rose-400/35 bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 font-black text-base flex items-center justify-center transition shrink-0 cursor-pointer"
                             >
                                 +
                             </button>
@@ -1780,7 +1780,7 @@ const Chats = () => {
                             <button
                                 type="button"
                                 onClick={handleOpenMobileDetails}
-                                className="px-3 py-2 rounded-xl bg-purple-600/25 border border-purple-500/40 text-purple-200 text-xs font-black shrink-0 active:scale-95"
+                                className="px-3 py-2 rounded-xl bg-rose-500/20 border border-rose-400/35 text-rose-200 text-xs font-black shrink-0 active:scale-95"
                             >
                                 Profil & Notlar
                             </button>
@@ -1819,7 +1819,7 @@ const Chats = () => {
 
 
 
-                        <form ref={popupsContainerRef} onSubmit={(e) => { e.preventDefault(); }} className="p-3 md:p-6 bg-slate-900/90 md:bg-slate-900/80 border-t border-white/10 flex flex-col gap-2 md:gap-2.5 relative shrink-0">
+                        <form ref={popupsContainerRef} onSubmit={(e) => { e.preventDefault(); }} className="p-3 md:p-6 bg-[#060813]/95 md:bg-[#060813]/90 border-t border-white/[0.06] flex flex-col gap-2 md:gap-2.5 relative shrink-0">
                             {isLockedImage && (
                                 <div className="flex items-center justify-between px-4 py-2 bg-gradient-to-r from-amber-500/20 via-amber-500/10 to-transparent border border-amber-500/40 rounded-2xl text-xs text-amber-300 font-bold shadow-lg shadow-amber-500/10">
                                     <div className="flex items-center gap-2">
@@ -2075,7 +2075,7 @@ const Chats = () => {
                                         type="button"
                                         onClick={() => sendTextMessage(input, false)}
                                         disabled={uploading || !input.trim()}
-                                        className="flex-1 md:flex-none bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 md:px-5 py-3 md:py-4 rounded-xl md:rounded-2xl font-bold text-xs uppercase tracking-wider transition-all border border-white/10 active:scale-95 disabled:opacity-50 cursor-pointer"
+                                        className="flex-1 md:flex-none bg-[#0d1020] hover:bg-[#13172c] text-slate-300 px-4 md:px-5 py-3 md:py-4 rounded-xl md:rounded-2xl font-bold text-xs uppercase tracking-wider transition-all border border-white/[0.08] active:scale-95 disabled:opacity-50 cursor-pointer"
                                         title="Sadece Gönder (Enter)"
                                     >
                                         Gönder
@@ -2085,7 +2085,7 @@ const Chats = () => {
                                         type="button"
                                         onClick={() => sendTextMessage(input, true)}
                                         disabled={uploading || !input.trim()}
-                                        className="flex-[1.5] md:flex-none justify-center bg-gradient-to-r from-fuchsia-600 to-purple-600 hover:from-fuchsia-500 hover:to-purple-500 text-white px-4 md:px-6 py-3 md:py-4 rounded-xl md:rounded-2xl font-black text-xs uppercase tracking-wider transition-all shadow-xl shadow-fuchsia-600/30 active:scale-95 disabled:opacity-50 flex items-center gap-2 shrink-0 cursor-pointer"
+                                        className="flex-[1.5] md:flex-none justify-center bg-gradient-to-r from-rose-500 to-fuchsia-600 hover:from-rose-400 hover:to-fuchsia-500 text-white px-4 md:px-6 py-3 md:py-4 rounded-xl md:rounded-2xl font-black text-xs uppercase tracking-wider transition-all shadow-xl shadow-rose-950/40 active:scale-95 disabled:opacity-50 flex items-center gap-2 shrink-0 cursor-pointer"
                                         title="Gönder & Sonraki Mesaja Geç (Shift + Enter)"
                                     >
                                         <span>Gönder & Sonraki</span>
@@ -2097,10 +2097,10 @@ const Chats = () => {
                             {/* Informative Note Below Input */}
                             <div className="flex items-center justify-end md:justify-between text-[11px] text-slate-400 font-medium px-1 md:px-2 pt-0.5 opacity-80">
                                 <div className="hidden md:flex items-center gap-3">
-                                    <span className="flex items-center gap-1.5 bg-slate-800/80 px-2.5 py-1 rounded-lg border border-white/5 text-slate-300">
-                                        <span className="text-fuchsia-400 font-bold">⚡ Shift + Enter:</span> Gönder & Sonraki Mesaja Geç
+                                    <span className="flex items-center gap-1.5 bg-[#090b16] px-2.5 py-1 rounded-lg border border-white/[0.06] text-slate-300">
+                                        <span className="text-rose-400 font-bold">⚡ Shift + Enter:</span> Gönder & Sonraki Mesaja Geç
                                     </span>
-                                    <span className="flex items-center gap-1.5 bg-slate-800/80 px-2.5 py-1 rounded-lg border border-white/5 text-slate-400">
+                                    <span className="flex items-center gap-1.5 bg-[#090b16] px-2.5 py-1 rounded-lg border border-white/[0.06] text-slate-400">
                                         <span className="font-bold text-slate-300">↵ Enter:</span> Sadece Gönder
                                     </span>
                                 </div>
@@ -2124,9 +2124,9 @@ const Chats = () => {
 
             {/* Right Sidebar - User & Operator Details */}
             {selectedChat && (
-                <div className={`${isPhone ? (showMobileDetails ? 'flex fixed inset-0 z-40 w-full' : 'hidden') : `${showMobileDetails ? 'flex fixed inset-0 z-40 w-full' : 'hidden'} md:static md:z-auto md:flex md:w-[410px]`} border-l border-white/10 bg-slate-950/95 md:bg-slate-900/90 backdrop-blur-xl flex-col shrink-0 h-full overflow-hidden shadow-2xl`}>
+                <div className={`${isPhone ? (showMobileDetails ? 'flex fixed inset-0 z-40 w-full' : 'hidden') : `${showMobileDetails ? 'flex fixed inset-0 z-40 w-full' : 'hidden'} md:static md:z-auto md:flex md:w-[410px]`} border-l border-white/[0.06] bg-[#060813]/95 backdrop-blur-xl flex-col shrink-0 h-full overflow-hidden shadow-2xl`}>
                     {/* Mobile Details Back Bar */}
-                    <div className={`${isPhone ? 'flex' : 'flex md:hidden'} items-center justify-between px-4 py-3 border-b border-white/10 bg-slate-950 shrink-0`}>
+                    <div className={`${isPhone ? 'flex' : 'flex md:hidden'} items-center justify-between px-4 py-3 border-b border-white/[0.06] bg-[#060813] shrink-0`}>
                         <button
                             type="button"
                             onClick={handleCloseMobileDetails}
@@ -2146,10 +2146,10 @@ const Chats = () => {
                     <div className="flex-1 overflow-y-auto p-3.5 space-y-3 scrollbar-thin scrollbar-thumb-slate-700 scrollbar-track-transparent">
 
                         {/* Compact User Card */}
-                        <div className="p-3 bg-slate-950/75 border border-white/10 rounded-2xl space-y-2.5">
+                        <div className="p-3 bg-[#090b16]/90 border border-white/[0.07] rounded-2xl space-y-2.5">
                             <div className="flex items-center gap-3">
                                 <div className="relative shrink-0">
-                                    <div className="w-11 h-11 rounded-xl overflow-hidden border border-purple-500/40 bg-slate-800">
+                                    <div className="w-11 h-11 rounded-xl overflow-hidden border border-rose-400/35 bg-[#0d1020]">
                                         {selectedChat.user_avatar ? (
                                             <img
                                                 src={selectedChat.user_avatar}
@@ -2361,9 +2361,9 @@ const Chats = () => {
                         </div>
 
                         {/* Compact Operator Strip */}
-                        <div className="p-2.5 bg-slate-950/75 border border-fuchsia-500/25 rounded-2xl flex items-center gap-3">
+                        <div className="p-2.5 bg-[#090b16]/90 border border-rose-400/20 rounded-2xl flex items-center gap-3">
                             <div className="relative shrink-0">
-                                <div className="w-9 h-9 rounded-xl overflow-hidden border border-fuchsia-500/50 bg-slate-800">
+                                <div className="w-9 h-9 rounded-xl overflow-hidden border border-rose-400/40 bg-[#0d1020]">
                                     {selectedChat.operator_avatar ? (
                                         <img
                                             src={selectedChat.operator_avatar}

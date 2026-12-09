@@ -60,7 +60,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
             if (raw) {
                 return { ...DEFAULT_OPEN_GROUPS, ...JSON.parse(raw) };
             }
-        } catch (_) {}
+        } catch (_) { }
         return DEFAULT_OPEN_GROUPS;
     });
 
@@ -77,7 +77,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
                 if (res.ok && !cancelled) {
                     setAiStatus(await res.json());
                 }
-            } catch (_) {}
+            } catch (_) { }
         };
         fetchStatus();
         const timer = setInterval(fetchStatus, 60000);
@@ -173,7 +173,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
             const next = { ...prev, [title]: !prev[title] };
             try {
                 localStorage.setItem('falka_sidebar_open_groups', JSON.stringify(next));
-            } catch (_) {}
+            } catch (_) { }
             return next;
         });
     };
@@ -208,7 +208,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
                                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-fuchsia-300 via-pink-200 to-purple-300">Soft</span>
                             </h1>
                             <p className="text-[8.5px] font-bold text-fuchsia-300/60 tracking-[0.22em] uppercase mt-1">
-                                FIVA PANEL
+                                FIORA PANEL
                             </p>
                         </div>
                     )}
@@ -309,11 +309,10 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
                                                 key={item.path}
                                                 to={item.path}
                                                 title={collapsed ? item.label : undefined}
-                                                className={`relative flex items-center ${collapsed ? 'justify-center px-0 py-2.5' : 'gap-2.5 px-3 py-2'} rounded-xl transition-all duration-200 group ${
-                                                    active
+                                                className={`relative flex items-center ${collapsed ? 'justify-center px-0 py-2.5' : 'gap-2.5 px-3 py-2'} rounded-xl transition-all duration-200 group ${active
                                                         ? 'bg-gradient-to-r from-rose-500/[0.16] via-fuchsia-500/[0.08] to-transparent border border-rose-400/25 text-white shadow-[0_8px_22px_-8px_rgba(225,29,72,0.45)]'
                                                         : 'border border-transparent text-slate-400 hover:text-slate-100 hover:bg-white/[0.04]'
-                                                }`}
+                                                    }`}
                                             >
                                                 {active && (
                                                     <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-gradient-to-b from-rose-400 to-pink-500 shadow-[0_0_10px_rgba(244,63,94,0.9)]" />

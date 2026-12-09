@@ -378,12 +378,12 @@ export default function Dashboard() {
                         className="px-3.5 py-2.5 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-xs font-bold flex items-center gap-1.5 transition"
                         title="Karşılamayı Tekrar Oynat"
                     >
-                        <Sparkles size={14} className="text-blue-400" />
+                        <Sparkles size={14} className="text-rose-400" />
                     </button>
 
-                    <div className="px-4 py-2.5 bg-blue-500/5 rounded-2xl border border-blue-500/15 flex items-center gap-2">
+                    <div className="px-4 py-2.5 bg-rose-500/[0.07] rounded-2xl border border-rose-400/20 flex items-center gap-2">
                         <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                        <span className="text-[11px] font-black text-blue-400 uppercase tracking-[0.2em]">Sistem Yayında</span>
+                        <span className="text-[11px] font-black text-rose-300 uppercase tracking-[0.2em]">Sistem Yayında</span>
                     </div>
                 </div>
             </div>
@@ -436,10 +436,10 @@ export default function Dashboard() {
                 <button
                     type="button"
                     onClick={() => openDrawer('users')}
-                    className="premium-card p-6 text-left group hover:border-blue-500/40 hover:-translate-y-0.5 transition-all cursor-pointer animate-fade-up stagger-2"
+                    className="premium-card p-6 text-left group hover:border-rose-400/40 hover:-translate-y-0.5 transition-all cursor-pointer animate-fade-up stagger-2"
                 >
                     <div className="flex items-start justify-between gap-3">
-                        <div className="p-3.5 rounded-2xl bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                        <div className="p-3.5 rounded-2xl bg-rose-500/10 text-rose-400 border border-rose-500/20">
                             <Users size={22} />
                         </div>
                         <DeltaBadge pct={usrG.todayDeltaPct} suffix="düne göre" />
@@ -447,7 +447,7 @@ export default function Dashboard() {
                     <div className="mt-4">
                         <div className="flex items-center gap-2">
                             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">Kullanıcı Sayısı</p>
-                            <span className="px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-300 text-[9px] font-black uppercase">Toplam</span>
+                            <span className="px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-300 text-[9px] font-black uppercase">Toplam</span>
                             {(usrG.total || 0) < 30 && (
                                 <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 text-[9px] font-black">az veri</span>
                             )}
@@ -455,8 +455,8 @@ export default function Dashboard() {
                         <p className="text-3xl font-black text-white tracking-tight mt-1">{usrG.total || 0}</p>
                     </div>
                     <div className="mt-4 pt-3 border-t border-white/5 flex items-center justify-between text-xs">
-                        <span className="text-slate-400 font-semibold">Bugün: <strong className="text-blue-400">+{usrG.today || 0} üye</strong></span>
-                        <span className="text-[11px] font-black text-blue-400 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform">Detaylar <ArrowUpRight size={13} /></span>
+                        <span className="text-slate-400 font-semibold">Bugün: <strong className="text-rose-400">+{usrG.today || 0} üye</strong></span>
+                        <span className="text-[11px] font-black text-rose-400 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform">Detaylar <ArrowUpRight size={13} /></span>
                     </div>
                 </button>
 

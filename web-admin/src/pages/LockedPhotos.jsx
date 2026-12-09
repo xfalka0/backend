@@ -392,7 +392,7 @@ export default function LockedPhotos() {
                         type="button"
                         onClick={handleRunSweep}
                         disabled={runningSweep}
-                        className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center gap-2 transition-all disabled:opacity-50"
+                        className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-500 to-fuchsia-600 hover:from-rose-400 hover:to-fuchsia-500 text-white font-bold text-xs flex items-center gap-2 transition-all shadow-lg shadow-rose-950/35 disabled:opacity-50"
                     >
                         {runningSweep ? <Loader2 size={15} className="animate-spin" /> : <Play size={15} />}
                         Şimdi Tara
@@ -424,11 +424,11 @@ export default function LockedPhotos() {
             {showSettings && settingsForm && (
                 <form
                     onSubmit={handleSaveSettings}
-                    className="bg-slate-900/70 border border-white/10 rounded-3xl p-6 space-y-5 backdrop-blur-xl"
+                    className="bg-[#090b16]/85 border border-white/[0.07] rounded-3xl p-6 space-y-5 backdrop-blur-xl"
                 >
                     <div className="flex items-center justify-between">
                         <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                            <Settings2 size={18} className="text-blue-400" />
+                            <Settings2 size={18} className="text-rose-400" />
                             Otomasyon & Çakışma Ayarları (TR Saati)
                         </h2>
                         <button type="button" onClick={() => setShowSettings(false)} className="text-slate-400 hover:text-white">

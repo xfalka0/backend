@@ -72,7 +72,7 @@ const Home = () => {
 const ProtectedRoute = ({ allowedRoles }) => {
     const { user, token, loading } = useAuth();
 
-    if (loading) return <div className="min-h-screen bg-[#020617] flex items-center justify-center"><HeartLoader size={58} label="Yükleniyor..." /></div>;
+    if (loading) return <div className="min-h-screen bg-[#05060f] flex items-center justify-center"><HeartLoader size={58} label="Yükleniyor..." /></div>;
 
     if (!token || !user) {
         return <Navigate to="/login" replace />;
@@ -118,11 +118,11 @@ const Layout = () => {
     }
 
     return (
-        <div className="bg-[#020617] min-h-screen text-white flex relative overflow-hidden">
+        <div className="bg-[#05060f] min-h-screen text-white flex relative overflow-hidden">
             {/* Global Background Aurora Effect */}
             <div className="fixed inset-0 pointer-events-none">
-                <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-blue-600/10 blur-[150px] rounded-full animate-aurora" />
-                <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-indigo-600/10 blur-[150px] rounded-full animate-aurora" style={{ animationDelay: '-5s' }} />
+                <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-rose-600/[0.07] blur-[150px] rounded-full animate-aurora" />
+                <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-fuchsia-700/[0.06] blur-[150px] rounded-full animate-aurora" style={{ animationDelay: '-5s' }} />
             </div>
 
             <Sidebar collapsed={sidebarCollapsed} onToggleCollapse={toggleSidebarCollapsed} />

@@ -31,8 +31,8 @@ const ALL_ITEMS = [
         label: 'Zamanlanmış Mesajlar',
         subtitle: 'Saatlik / günlük otomatik mesaj',
         icon: Clock,
-        badgeClass: 'from-blue-500 to-indigo-600 shadow-blue-500/20',
-        activeClass: 'bg-blue-500/12 border-blue-500/35 text-white',
+        badgeClass: 'from-rose-500 to-fuchsia-600 shadow-rose-500/20',
+        activeClass: 'bg-rose-500/12 border-rose-400/35 text-white',
         roles: ['admin', 'super_admin'],
     },
 ];
@@ -68,9 +68,9 @@ export default function Automations({ initialTab = 'locked-photos' }) {
     return (
         <div className="flex-1 flex flex-col md:flex-row min-h-full">
             {/* Secondary Left Sidebar for Automations */}
-            <aside className="w-full md:w-64 lg:w-72 shrink-0 bg-slate-950/55 border-b md:border-b-0 md:border-r border-white/5 p-4 md:p-5 flex flex-col gap-5 backdrop-blur-xl">
+            <aside className="w-full md:w-64 lg:w-72 shrink-0 bg-[#060813]/85 border-b md:border-b-0 md:border-r border-white/[0.06] p-4 md:p-5 flex flex-col gap-5 backdrop-blur-xl">
                 <div className="flex items-center gap-3 px-2 pt-1">
-                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-600/20 shrink-0">
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 to-fuchsia-600 flex items-center justify-center shadow-lg shadow-rose-950/40 shrink-0">
                         <Sparkles size={18} className="text-white" />
                     </div>
                     <div>

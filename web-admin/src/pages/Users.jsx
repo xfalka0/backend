@@ -151,17 +151,17 @@ export default function UsersPage() {
             <div className="fixed bottom-6 right-6 z-[9999] group">
                 <div className="premium-glass border-white/5 p-4 shadow-2xl transition-all group-hover:bg-slate-950/80">
                     <div className="flex items-center gap-2 mb-3">
-                        <div className="w-2 h-2 rounded-full bg-blue-500 animate-pulse shadow-[0_0_8px_rgba(59,130,246,0.8)]"></div>
-                        <span className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400/80">Sistem Bilgisi</span>
+                        <div className="w-2 h-2 rounded-full bg-rose-500 animate-pulse shadow-[0_0_8px_rgba(244,63,94,0.8)]"></div>
+                        <span className="text-[10px] font-black uppercase tracking-[0.2em] text-rose-400/80">Sistem Bilgisi</span>
                     </div>
                     <div className="space-y-1.5">
                         <div className="flex justify-between gap-6">
                             <span className="text-[10px] font-bold text-slate-500">Backend:</span>
-                            <span className="text-[10px] font-mono text-blue-400">{API_URL || 'window.origin'}</span>
+                            <span className="text-[10px] font-mono text-rose-300">{API_URL || 'window.origin'}</span>
                         </div>
                         <div className="flex justify-between gap-6">
                             <span className="text-[10px] font-bold text-slate-500">Frontend:</span>
-                            <span className="text-[10px] font-mono text-indigo-400">{window.location.host}</span>
+                            <span className="text-[10px] font-mono text-fuchsia-300">{window.location.host}</span>
                         </div>
                         <div className="flex justify-between gap-6 pt-1 border-t border-white/5">
                             <span className="text-[10px] font-black text-white uppercase italic tracking-tighter">
@@ -319,7 +319,7 @@ export default function UsersPage() {
                                                 </button>
                                                 <button
                                                     onClick={() => navigate(`/crm?userId=${user.id}`)}
-                                                    className="p-2 hover:bg-blue-500/10 text-blue-400 rounded-lg transition-colors"
+                                                    className="p-2 hover:bg-rose-500/10 text-rose-400 rounded-lg transition-colors"
                                                     title="360° CRM Profilini Aç"
                                                 >
                                                     <Eye size={18} />

@@ -263,7 +263,7 @@ export default function ProfilesPage() {
                         }
                         setShowAddForm(!showAddForm);
                     }}
-                    className={`px-7 py-3.5 rounded-[22px] flex items-center gap-2.5 font-black text-[11px] uppercase tracking-widest transition-all shadow-2xl ${showAddForm ? 'bg-slate-800 text-white' : 'bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-blue-900/20 hover:scale-105 active:scale-95'
+                    className={`px-7 py-3.5 rounded-[22px] flex items-center gap-2.5 font-black text-[11px] uppercase tracking-widest transition-all shadow-2xl ${showAddForm ? 'bg-[#0d1020] border border-white/10 text-white' : 'bg-gradient-to-r from-rose-500 to-fuchsia-600 text-white shadow-rose-950/40 hover:scale-105 active:scale-95'
                         }`}
                 >
                     {showAddForm ? <XCircle size={16} /> : <Plus size={16} />}
@@ -272,9 +272,9 @@ export default function ProfilesPage() {
             </div>
 
             {showAddForm && (
-                <div className="premium-glass p-10 border-blue-500/10 shadow-2xl animate-in slide-in-from-top-6 duration-700">
+                <div className="premium-glass p-10 border-rose-400/15 shadow-2xl animate-in slide-in-from-top-6 duration-700">
                     <h3 className="text-xl font-black text-white mb-10 flex items-center gap-3">
-                        <Plus className="text-blue-400" /> Profil Verilerini Girin
+                        <Plus className="text-rose-400" /> Profil Verilerini Girin
                     </h3>
 
                         <form onSubmit={handleSubmit}>
@@ -676,16 +676,16 @@ export default function ProfilesPage() {
                                     <button 
                                         key={p.id}
                                         onClick={() => handleAssign(p.id)}
-                                        className="w-full flex items-center gap-3 p-3 bg-white/5 hover:bg-white/10 rounded-[18px] border border-white/5 hover:border-blue-500/20 transition-all text-left group"
+                                        className="w-full flex items-center gap-3 p-3 bg-white/5 hover:bg-white/10 rounded-[18px] border border-white/5 hover:border-rose-400/25 transition-all text-left group"
                                     >
-                                        <div className="w-8 h-8 rounded-lg bg-blue-600/20 text-blue-400 flex items-center justify-center">
+                                        <div className="w-8 h-8 rounded-lg bg-rose-500/15 text-rose-400 flex items-center justify-center">
                                             <Users2 size={16} />
                                         </div>
                                         <div>
-                                            <p className="text-xs font-black text-white group-hover:text-blue-400 transition-colors uppercase tracking-tight">{p.display_name || p.username}</p>
+                                            <p className="text-xs font-black text-white group-hover:text-rose-300 transition-colors uppercase tracking-tight">{p.display_name || p.username}</p>
                                             <p className="text-[9px] font-bold text-slate-600 truncate">{p.username}</p>
                                         </div>
-                                        <ArrowUpRight size={14} className="ml-auto text-slate-600 group-hover:text-blue-400 opacity-0 group-hover:opacity-100 transition-all" />
+                                        <ArrowUpRight size={14} className="ml-auto text-slate-600 group-hover:text-rose-400 opacity-0 group-hover:opacity-100 transition-all" />
                                     </button>
                                 ))}
                                 

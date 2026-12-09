@@ -188,7 +188,7 @@ export default function PaymentsPage() {
 
                 <div className="flex items-center gap-3">
                     {canManagePackages && (
-                        <div className="bg-slate-900/50 p-1.5 rounded-2xl border border-white/5 flex gap-1">
+                        <div className="bg-[#090b16]/85 p-1.5 rounded-2xl border border-white/[0.07] flex gap-1">
                             <button
                                 onClick={() => setActiveTab('transactions')}
                                 className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === 'transactions' ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-900/20' : 'text-slate-500 hover:text-white'
@@ -198,7 +198,7 @@ export default function PaymentsPage() {
                             </button>
                             <button
                                 onClick={() => setActiveTab('packages')}
-                                className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === 'packages' ? 'bg-purple-600 text-white shadow-lg shadow-purple-900/20' : 'text-slate-500 hover:text-white'
+                                className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === 'packages' ? 'bg-gradient-to-r from-rose-500 to-fuchsia-600 text-white shadow-lg shadow-rose-950/30' : 'text-slate-500 hover:text-white'
                                     }`}
                             >
                                 Paket Ayarları
@@ -211,8 +211,8 @@ export default function PaymentsPage() {
             {activeTab === 'transactions' ? (
                 <div className="relative group">
                     <div className="absolute -inset-0.5 bg-gradient-to-r from-emerald-500/10 to-teal-500/10 rounded-[32px] blur opacity-50"></div>
-                    <div className="relative bg-slate-900/50 backdrop-blur-2xl border border-white/5 rounded-[30px] overflow-hidden">
-                        <div className="p-6 border-b border-white/5 flex items-center justify-between gap-4">
+                    <div className="relative bg-[#090b16]/85 backdrop-blur-2xl border border-white/[0.07] rounded-[30px] overflow-hidden">
+                        <div className="p-6 border-b border-white/[0.06] flex items-center justify-between gap-4">
                             <h3 className="text-lg font-black text-white">Son Satın Alımlar</h3>
                             <div className="relative">
                                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-600" size={14} />
@@ -358,13 +358,13 @@ export default function PaymentsPage() {
                 </div>
             ) : (
                 <div className="relative group">
-                    <div className="absolute -inset-0.5 bg-gradient-to-r from-purple-500/10 to-indigo-500/10 rounded-[32px] blur opacity-50"></div>
-                    <div className="relative bg-slate-900/50 backdrop-blur-2xl border border-white/5 rounded-[30px] overflow-hidden">
-                        <div className="p-6 border-b border-white/5 flex items-center justify-between">
+                    <div className="absolute -inset-0.5 bg-gradient-to-r from-rose-500/10 to-fuchsia-500/10 rounded-[32px] blur opacity-50"></div>
+                    <div className="relative bg-[#090b16]/85 backdrop-blur-2xl border border-white/[0.07] rounded-[30px] overflow-hidden">
+                        <div className="p-6 border-b border-white/[0.06] flex items-center justify-between">
                             <h3 className="text-lg font-black text-white">Coin Paketleri</h3>
                             <button
                                 onClick={() => handleOpenModal()}
-                                className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white text-[10px] font-black uppercase tracking-widest rounded-xl transition-all flex items-center gap-2"
+                                className="px-4 py-2 bg-gradient-to-r from-rose-500 to-fuchsia-600 hover:from-rose-400 hover:to-fuchsia-500 text-white text-[10px] font-black uppercase tracking-widest rounded-xl transition-all flex items-center gap-2 shadow-lg shadow-rose-950/30"
                             >
                                 <Plus size={14} /> Yeni Paket Ekle
                             </button>

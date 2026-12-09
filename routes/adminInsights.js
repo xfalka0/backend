@@ -115,7 +115,24 @@ async function ensureModeratorEarningsLedger(database, reqUser) {
                 )
             `);
             await database.query('ALTER TABLE moderator_earnings_ledger ADD COLUMN IF NOT EXISTS moderator_id VARCHAR(64)');
+            await database.query('ALTER TABLE moderator_earnings_ledger ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()');
             await database.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_mod_ledger_mod_id ON moderator_earnings_ledger (moderator_id) WHERE moderator_id IS NOT NULL');
+
+            // Legacy table compatibility: attach sequence if `id` lacks a DEFAULT
+            const idColRes = await database.query(
+                `SELECT data_type, column_default
+                 FROM information_schema.columns
+                 WHERE table_schema = 'public'
+                   AND table_name = 'moderator_earnings_ledger'
+                   AND column_name = 'id'
+                 LIMIT 1`
+            );
+            const idCol = idColRes.rows[0];
+            if (idCol && !idCol.column_default && ['integer', 'bigint', 'smallint'].includes(idCol.data_type)) {
+                await database.query('CREATE SEQUENCE IF NOT EXISTS moderator_earnings_ledger_id_seq');
+                await database.query(`SELECT setval('moderator_earnings_ledger_id_seq', COALESCE((SELECT MAX(id) FROM moderator_earnings_ledger), 0) + 1, false)`);
+                await database.query(`ALTER TABLE moderator_earnings_ledger ALTER COLUMN id SET DEFAULT nextval('moderator_earnings_ledger_id_seq')`);
+            }
         })().catch((err) => {
             modLedgerEnsuredPromise = null;
             throw err;
@@ -132,20 +149,48 @@ async function ensureModeratorEarningsLedger(database, reqUser) {
 
     const uname = `${reqUser?.username || ''} ${reqUser?.email || ''} ${reqUser?.display_name || ''}`.toLowerCase();
     const initialBase = uname.includes('caglar') ? 6800.00 : 0.00;
-    const inserted = await database.query(
-        `INSERT INTO moderator_earnings_ledger (moderator_id, base_receivable, paid_amount, share_pct, accrual_start_at, updated_at)
-         VALUES (
-             $1,
-             $2,
-             0.00,
-             50.00,
-             (date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul'),
-             (date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')
-         )
-         ON CONFLICT (moderator_id) WHERE moderator_id IS NOT NULL DO UPDATE SET updated_at = moderator_earnings_ledger.updated_at
-         RETURNING base_receivable, paid_amount, share_pct, accrual_start_at, updated_at`,
-        [modId, initialBase]
+
+    const idMetaRes = await database.query(
+        `SELECT data_type, column_default
+         FROM information_schema.columns
+         WHERE table_schema = 'public'
+           AND table_name = 'moderator_earnings_ledger'
+           AND column_name = 'id'
+         LIMIT 1`
     );
+    const idMeta = idMetaRes.rows[0];
+    const needsExplicitId = idMeta && !idMeta.column_default && !['integer', 'bigint', 'smallint'].includes(idMeta.data_type);
+
+    const inserted = needsExplicitId
+        ? await database.query(
+            `INSERT INTO moderator_earnings_ledger (id, moderator_id, base_receivable, paid_amount, share_pct, accrual_start_at, updated_at)
+             VALUES (
+                 $3,
+                 $1,
+                 $2,
+                 0.00,
+                 50.00,
+                 (date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul'),
+                 (date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')
+             )
+             ON CONFLICT (moderator_id) WHERE moderator_id IS NOT NULL DO UPDATE SET updated_at = moderator_earnings_ledger.updated_at
+             RETURNING base_receivable, paid_amount, share_pct, accrual_start_at, updated_at`,
+            [modId, initialBase, idMeta.data_type === 'uuid' ? crypto.randomUUID() : modId]
+        )
+        : await database.query(
+            `INSERT INTO moderator_earnings_ledger (moderator_id, base_receivable, paid_amount, share_pct, accrual_start_at, updated_at)
+             VALUES (
+                 $1,
+                 $2,
+                 0.00,
+                 50.00,
+                 (date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul'),
+                 (date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')
+             )
+             ON CONFLICT (moderator_id) WHERE moderator_id IS NOT NULL DO UPDATE SET updated_at = moderator_earnings_ledger.updated_at
+             RETURNING base_receivable, paid_amount, share_pct, accrual_start_at, updated_at`,
+            [modId, initialBase]
+        );
     return inserted.rows[0];
 }
 

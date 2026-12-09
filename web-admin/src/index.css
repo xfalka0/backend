@@ -7,17 +7,62 @@
         @apply bg-[#05060f] antialiased text-slate-200 overflow-x-hidden;
         background-attachment: fixed;
     }
+
+    /* Tactile spring press across all buttons & interactive triggers */
+    :where(button, [role="button"], a[href]):not(:disabled):not([data-no-press]) {
+        transition-property: color, background-color, border-color, box-shadow, opacity, transform, scale, translate;
+        transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    :where(button, [role="button"]):not(:disabled):not([data-no-press]):active {
+        scale: 0.968;
+        transition-duration: 90ms !important;
+    }
+
+    a[href]:not([data-no-press]):active {
+        scale: 0.978;
+        transition-duration: 90ms !important;
+    }
 }
 
 @layer components {
     .premium-card {
         @apply relative bg-[#090b16]/80 backdrop-blur-2xl border border-white/[0.07] rounded-[28px] p-6 
-               hover:border-rose-400/25 hover:bg-[#0c0e1c]/90 transition-all duration-500 
+               hover:border-rose-400/25 hover:bg-[#0c0e1c]/90 transition-all duration-300 
                shadow-[0_20px_50px_rgba(0,0,0,0.45)];
+        box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.05), 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+
+    button.premium-card:hover,
+    a.premium-card:hover,
+    .premium-card.cursor-pointer:hover {
+        translate: 0 -3px;
+        box-shadow: inset 0 1px 0 0 rgba(251, 113, 133, 0.22), 0 24px 54px -10px rgba(0, 0, 0, 0.65), 0 0 28px -12px rgba(244, 63, 94, 0.25);
+    }
+
+    button.premium-card:active,
+    a.premium-card:active,
+    .premium-card.cursor-pointer:active {
+        scale: 0.985;
+        translate: 0 -1px;
+        transition-duration: 90ms !important;
     }
 
     .premium-glass {
         @apply bg-[#060813]/75 backdrop-blur-3xl border border-white/[0.06];
+    }
+
+    .fiora-nav-item {
+        transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), background-color 200ms ease, border-color 200ms ease, color 200ms ease, box-shadow 220ms ease, scale 110ms ease;
+    }
+
+    .fiora-nav-item:hover {
+        translate: 3px 0;
+    }
+
+    .fiora-nav-item:active {
+        scale: 0.968;
+        translate: 1px 0;
     }
 }
 
@@ -122,4 +167,55 @@
     background-size: 240% 100%;
     animation: soft-text-rise 1.85s cubic-bezier(0.22, 1, 0.36, 1) 0.55s forwards,
                soft-light-sweep 4.5s ease-in-out 0.8s infinite;
+}
+
+/* Route / Panel Smooth Entrance & Card Cascade */
+@keyframes page-view-enter {
+    0% { opacity: 0; translate: 0 10px; }
+    100% { opacity: 1; translate: 0 0; }
+}
+
+@keyframes card-pop-in {
+    0% { opacity: 0; translate: 0 14px; scale: 0.985; }
+    100% { opacity: 1; translate: 0 0; scale: 1; }
+}
+
+@keyframes soft-pulse-dot {
+    0%, 100% { opacity: 1; scale: 1; }
+    50% { opacity: 0.65; scale: 1.15; }
+}
+
+.page-enter {
+    animation: page-view-enter 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-card-in {
+    opacity: 0;
+    animation: card-pop-in 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-dot-pulse {
+    animation: soft-pulse-dot 2.2s ease-in-out infinite;
+}
+
+/* Smooth table row hover highlight */
+tbody tr {
+    transition: background-color 180ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .page-enter,
+    .animate-card-in,
+    .animate-fade-up,
+    .animate-aurora,
+    .animate-dot-pulse {
+        animation: none !important;
+        opacity: 1 !important;
+        translate: none !important;
+        scale: none !important;
+    }
+
+    :where(button, [role="button"], a[href]):active {
+        scale: none !important;
+    }
 }

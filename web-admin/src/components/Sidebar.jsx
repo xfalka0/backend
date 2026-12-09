@@ -235,7 +235,10 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
                                     className="w-full px-2.5 py-1 flex items-center justify-between text-[9.5px] font-black text-slate-500 hover:text-slate-300 tracking-[0.16em] uppercase transition cursor-pointer"
                                 >
                                     <span>{cat.title}</span>
-                                    {isOpen ? <ChevronDown size={12} className="opacity-70" /> : <ChevronRight size={12} className="opacity-50" />}
+                                    <ChevronRight
+                                        size={12}
+                                        className={`transition-transform duration-200 ${isOpen ? 'rotate-90 opacity-75' : 'opacity-50'}`}
+                                    />
                                 </button>
                             )}
 
@@ -248,15 +251,15 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
                                                 key={item.path}
                                                 to={item.path}
                                                 title={collapsed ? item.label : undefined}
-                                                className={`relative flex items-center ${collapsed ? 'justify-center px-0 py-2.5' : 'gap-2.5 px-3 py-2'} rounded-xl transition-all duration-200 group ${active
+                                                className={`fiora-nav-item relative flex items-center ${collapsed ? 'justify-center px-0 py-2.5' : 'gap-2.5 px-3 py-2'} rounded-xl group ${active
                                                         ? 'bg-gradient-to-r from-rose-500/[0.16] via-fuchsia-500/[0.08] to-transparent border border-rose-400/25 text-white shadow-[0_8px_22px_-8px_rgba(225,29,72,0.45)]'
                                                         : 'border border-transparent text-slate-400 hover:text-slate-100 hover:bg-white/[0.04]'
                                                     }`}
                                             >
                                                 {active && (
-                                                    <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-gradient-to-b from-rose-400 to-pink-500 shadow-[0_0_10px_rgba(244,63,94,0.9)]" />
+                                                    <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-gradient-to-b from-rose-400 to-pink-500 shadow-[0_0_10px_rgba(244,63,94,0.9)] animate-dot-pulse" />
                                                 )}
-                                                <div className={`${active ? 'text-rose-300' : 'text-slate-500 group-hover:text-slate-300'} transition-colors shrink-0`}>
+                                                <div className={`${active ? 'text-rose-300' : 'text-slate-500 group-hover:text-slate-200 group-hover:scale-110'} transition-all duration-200 shrink-0`}>
                                                     {item.icon}
                                                 </div>
                                                 {!collapsed && (

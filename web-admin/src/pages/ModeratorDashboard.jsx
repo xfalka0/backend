@@ -406,7 +406,7 @@ export default function ModeratorDashboard() {
                 <button
                     type="button"
                     onClick={() => navigate('/payments')}
-                    className="premium-card p-6 text-left group hover:border-emerald-400/35 hover:-translate-y-0.5 transition-all cursor-pointer bg-gradient-to-br from-emerald-500/[0.08] via-[#090b16] to-[#090b16]"
+                    className="premium-card animate-card-in p-6 text-left group hover:border-emerald-400/35 cursor-pointer bg-gradient-to-br from-emerald-500/[0.08] via-[#090b16] to-[#090b16]"
                 >
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                         <div className="flex items-center gap-2.5">
@@ -440,7 +440,8 @@ export default function ModeratorDashboard() {
                 <button
                     type="button"
                     onClick={() => navigate('/payments')}
-                    className="premium-card p-6 text-left group hover:border-sky-400/35 hover:-translate-y-0.5 transition-all cursor-pointer bg-gradient-to-br from-sky-500/[0.07] via-[#090b16] to-[#090b16]"
+                    style={{ animationDelay: '60ms' }}
+                    className="premium-card animate-card-in p-6 text-left group hover:border-sky-400/35 cursor-pointer bg-gradient-to-br from-sky-500/[0.07] via-[#090b16] to-[#090b16]"
                 >
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                         <div className="flex items-center gap-2.5">
@@ -480,7 +481,8 @@ export default function ModeratorDashboard() {
                 <button
                     type="button"
                     onClick={() => navigate('/payments')}
-                    className="premium-card p-5 text-left group hover:border-emerald-400/35 hover:-translate-y-0.5 transition-all cursor-pointer"
+                    style={{ animationDelay: '110ms' }}
+                    className="premium-card animate-card-in p-5 text-left group hover:border-emerald-400/35 cursor-pointer"
                 >
                     <div className="flex items-start justify-between gap-2">
                         <div className="p-3 rounded-2xl bg-emerald-500/10 text-emerald-400 border border-emerald-400/20">
@@ -537,7 +539,8 @@ export default function ModeratorDashboard() {
                 <button
                     type="button"
                     onClick={() => navigate('/chats')}
-                    className="premium-card p-5 text-left group hover:border-rose-400/35 hover:-translate-y-0.5 transition-all cursor-pointer"
+                    style={{ animationDelay: '160ms' }}
+                    className="premium-card animate-card-in p-5 text-left group hover:border-rose-400/35 cursor-pointer"
                 >
                     <div className="flex items-start justify-between gap-3">
                         <div className="p-3 rounded-2xl bg-rose-500/10 text-rose-400 border border-rose-400/20">
@@ -563,7 +566,8 @@ export default function ModeratorDashboard() {
                 <button
                     type="button"
                     onClick={() => navigate('/chats')}
-                    className="premium-card p-5 text-left group hover:border-amber-400/35 hover:-translate-y-0.5 transition-all cursor-pointer"
+                    style={{ animationDelay: '210ms' }}
+                    className="premium-card animate-card-in p-5 text-left group hover:border-amber-400/35 cursor-pointer"
                 >
                     <div className="flex items-start justify-between gap-3">
                         <div className="p-3 rounded-2xl bg-amber-500/10 text-amber-400 border border-amber-400/20">
@@ -589,7 +593,8 @@ export default function ModeratorDashboard() {
                 <button
                     type="button"
                     onClick={() => navigate('/automations')}
-                    className="premium-card p-5 text-left group hover:border-fuchsia-400/35 hover:-translate-y-0.5 transition-all cursor-pointer"
+                    style={{ animationDelay: '260ms' }}
+                    className="premium-card animate-card-in p-5 text-left group hover:border-fuchsia-400/35 cursor-pointer"
                 >
                     <div className="flex items-start justify-between gap-3">
                         <div className="p-3 rounded-2xl bg-fuchsia-500/10 text-fuchsia-300 border border-fuchsia-400/20">

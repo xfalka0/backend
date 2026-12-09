@@ -131,7 +131,7 @@ const Layout = () => {
             <PaymentSoundListener />
             <main className={`flex-1 ${isPhone ? 'ml-0' : sidebarCollapsed ? 'ml-0 md:ml-[74px]' : 'ml-0 md:ml-64'} transition-[margin] duration-200 min-h-screen flex flex-col relative z-10 w-full min-w-0`}>
                 {!isChatsPage && !isPhone && <Navbar />}
-                <div className="flex-1 overflow-x-hidden flex flex-col">
+                <div key={location.pathname} className="flex-1 overflow-x-hidden flex flex-col page-enter">
                     <Outlet />
                 </div>
                 {!isChatsPage && !isPhone && (

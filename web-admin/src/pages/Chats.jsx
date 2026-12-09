@@ -1126,7 +1126,7 @@ const Chats = () => {
                 key={chat.id}
                 onClick={() => fetchMessages(chat)}
                 onContextMenu={(e) => handleChatContextMenu(e, chat)}
-                className={`w-full px-3.5 py-2.5 md:px-4 md:py-3 flex items-center gap-3 hover:bg-white/[0.03] active:bg-white/[0.06] transition-all text-left border-b border-white/[0.05] relative group ${selectedChat?.id === chat.id ? 'bg-gradient-to-r from-rose-500/[0.14] via-fuchsia-500/[0.06] to-transparent border-r-[3px] border-r-rose-400' : ''} ${chat.unread_count > 0 ? 'bg-rose-500/[0.09] shadow-[inset_0_0_24px_rgba(244,63,94,0.16)] border-l-[3px] border-l-rose-500' : ''}`}
+                className={`w-full px-3.5 py-2.5 md:px-4 md:py-2 md:flex-1 md:min-h-[68px] md:max-h-[125px] flex items-center gap-3 hover:bg-white/[0.03] active:bg-white/[0.06] transition-all text-left border-b border-white/[0.05] relative group ${selectedChat?.id === chat.id ? 'bg-gradient-to-r from-rose-500/[0.14] via-fuchsia-500/[0.06] to-transparent border-r-[3px] border-r-rose-400' : ''} ${chat.unread_count > 0 ? 'bg-rose-500/[0.09] shadow-[inset_0_0_24px_rgba(244,63,94,0.16)] border-l-[3px] border-l-rose-500' : ''}`}
             >
                 <div className="relative shrink-0">
                     <div className={`w-12 h-12 md:w-12 md:h-12 rounded-xl overflow-hidden border-2 shadow-lg transition-all ${chat.unread_count > 0 ? 'border-fuchsia-500 shadow-fuchsia-500/20' : 'border-white/5'}`}>
@@ -1777,7 +1777,7 @@ const Chats = () => {
                     <>
                         <div
                             ref={chatListRef}
-                            className="flex-1 overflow-y-auto pb-2 md:pb-0"
+                            className="flex-1 overflow-y-auto md:flex md:flex-col md:overflow-y-auto pb-2 md:pb-0"
                             style={{ overflowAnchor: 'none' }}
                         >
                             {memoizedChatList}

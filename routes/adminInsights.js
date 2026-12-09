@@ -98,14 +98,75 @@ router.get('/subscriptions/overview', authenticateToken, authorizeRole('admin', 
     }
 });
 
-// 3.5) Moderatör Genel Bakış (Bugünkü Net/Brüt + Dün farkı, 7 günlük satış grafiği, hedef ve içerik hatırlatması)
+let modLedgerEnsuredPromise = null;
+
+async function ensureModeratorEarningsLedger(database) {
+    if (!modLedgerEnsuredPromise) {
+        modLedgerEnsuredPromise = (async () => {
+            await database.query(`
+                CREATE TABLE IF NOT EXISTS moderator_earnings_ledger (
+                    id INTEGER PRIMARY KEY,
+                    base_receivable NUMERIC(12,2) NOT NULL DEFAULT 6800.00,
+                    paid_amount NUMERIC(12,2) NOT NULL DEFAULT 0.00,
+                    share_pct NUMERIC(5,2) NOT NULL DEFAULT 50.00,
+                    accrual_start_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+            `);
+            await database.query(`
+                INSERT INTO moderator_earnings_ledger (id, base_receivable, paid_amount, share_pct, accrual_start_at)
+                VALUES (1, 6800.00, 0.00, 50.00, NOW())
+                ON CONFLICT (id) DO NOTHING
+            `);
+        })().catch((err) => {
+            modLedgerEnsuredPromise = null;
+            throw err;
+        });
+    }
+    return modLedgerEnsuredPromise;
+}
+
+// 3.5) Moderatör Genel Bakış (Bugünkü Net/Brüt + %50 pay, 6800 TL başlangıç alacağı dahil toplam bakiye, 7 günlük satış grafiği, içerik hatırlatması)
 router.get('/moderator/overview', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     try {
-        const [payload, targetsData] = await Promise.all([
+        await ensureModeratorEarningsLedger(db);
+        const [payload, targetsData, ledgerRes] = await Promise.all([
             getDashboardOverviewStats(req),
             getTargetsAndComparison(db).catch(() => null),
+            db.query('SELECT base_receivable, paid_amount, share_pct, accrual_start_at FROM moderator_earnings_ledger WHERE id = 1'),
         ]);
+        const ledger = ledgerRes.rows[0] || {
+            base_receivable: 6800,
+            paid_amount: 0,
+            share_pct: 50,
+            accrual_start_at: new Date(),
+        };
+
+        const sinceRes = await db.query(
+            `SELECT COALESCE(SUM(amount), 0)::numeric(12,2) AS gross_since
+             FROM payments
+             WHERE COALESCE(status, 'completed') IN ('completed', 'completed_vip')
+               AND created_at >= $1`,
+            [ledger.accrual_start_at]
+        );
+
         const revB = payload?.revenueBreakdown || {};
+        const todayNet = Number(revB.today || 0);
+        const grossToday = Number(revB.grossToday || 0);
+        const yesterdayNet = Number(revB.yesterday || 0);
+        const sharePct = Number(ledger.share_pct || 50);
+        const shareRate = sharePct / 100;
+
+        const todayModeratorShare = Number((todayNet * shareRate).toFixed(2));
+        const yesterdayModeratorShare = Number((yesterdayNet * shareRate).toFixed(2));
+
+        const grossSince = Number(sinceRes.rows[0]?.gross_since || 0);
+        const netSince = Number((grossSince * 0.65).toFixed(2));
+        const earnedSinceCutoff = Number((netSince * shareRate).toFixed(2));
+        const baseReceivable = Number(ledger.base_receivable || 6800);
+        const paidAmount = Number(ledger.paid_amount || 0);
+        const totalModeratorBalance = Math.max(0, Number((baseReceivable + earnedSinceCutoff - paidAmount).toFixed(2)));
+
         const dailyReport = Array.isArray(payload?.dailyReport) ? payload.dailyReport : [];
 
         const sales7d = dailyReport
@@ -145,11 +206,19 @@ router.get('/moderator/overview', authenticateToken, authorizeRole('admin', 'sup
         ]);
 
         res.json({
-            todayNet: revB.today || 0,
-            grossToday: revB.grossToday || 0,
-            yesterdayNet: revB.yesterday || 0,
+            todayNet,
+            grossToday,
+            yesterdayNet,
             todayOrders: revB.todayOrders || 0,
             todayDeltaPct: revB.todayDeltaPct ?? null,
+            moderatorSharePct: sharePct,
+            todayModeratorShare,
+            yesterdayModeratorShare,
+            baseReceivable,
+            earnedSinceCutoff,
+            paidAmount,
+            totalModeratorBalance,
+            accrualStartAt: ledger.accrual_start_at,
             dailyTarget,
             sales7d,
             contentReminder: {
@@ -161,6 +230,35 @@ router.get('/moderator/overview', authenticateToken, authorizeRole('admin', 'sup
         });
     } catch (err) {
         console.error('[MODERATOR OVERVIEW ERROR]:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Admin can adjust/record payout on moderator receivable ledger
+router.put('/moderator/ledger', ...adminOnly, async (req, res) => {
+    try {
+        await ensureModeratorEarningsLedger(db);
+        const { base_receivable, add_paid_amount, reset_accrual } = req.body || {};
+        const curRes = await db.query('SELECT * FROM moderator_earnings_ledger WHERE id = 1');
+        const cur = curRes.rows[0] || { base_receivable: 6800, paid_amount: 0, accrual_start_at: new Date() };
+
+        const nextBase = base_receivable !== undefined ? Math.max(0, Number(base_receivable) || 0) : Number(cur.base_receivable || 6800);
+        const nextPaid = add_paid_amount !== undefined
+            ? Math.max(0, Number(cur.paid_amount || 0) + (Number(add_paid_amount) || 0))
+            : Number(cur.paid_amount || 0);
+
+        const upd = await db.query(
+            `UPDATE moderator_earnings_ledger
+             SET base_receivable = $1,
+                 paid_amount = $2,
+                 accrual_start_at = CASE WHEN $3 THEN NOW() ELSE accrual_start_at END,
+                 updated_at = NOW()
+             WHERE id = 1
+             RETURNING *`,
+            [nextBase, nextPaid, Boolean(reset_accrual)]
+        );
+        res.json(upd.rows[0]);
+    } catch (err) {
         res.status(500).json({ error: err.message });
     }
 });

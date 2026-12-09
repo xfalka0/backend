@@ -16,6 +16,8 @@ export default function ProfilesPage() {
     const [personnel, setPersonnel] = useState([]);
     const [showAssignModal, setShowAssignModal] = useState(false);
     const [selectedProfile, setSelectedProfile] = useState(null);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [filterMode, setFilterMode] = useState('all'); // 'all' | 'online' | 'vip' | 'kadin' | 'erkek'
     const fileInputRef = useRef(null);
     const albumInputRef = useRef(null);
 
@@ -247,34 +249,93 @@ export default function ProfilesPage() {
         }
     };
 
+    const filteredProfiles = Array.isArray(profiles)
+        ? profiles.filter((p) => {
+              const q = searchQuery.trim().toLowerCase();
+              if (q) {
+                  const hay = `${p.name || ''} ${p.city || ''} ${p.job || ''} ${p.category || ''}`.toLowerCase();
+                  if (!hay.includes(q)) return false;
+              }
+              if (filterMode === 'online') return Boolean(p.is_online || p.id > 100);
+              if (filterMode === 'vip') return Number(p.vip_level || 0) > 0;
+              if (filterMode === 'kadin') return p.gender === 'kadin';
+              if (filterMode === 'erkek') return p.gender === 'erkek';
+              return true;
+          })
+        : [];
+
     return (
-        <div className="p-8 space-y-8 animate-in fade-in duration-500">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                    <h2 className="text-3xl font-black tracking-tight text-white mb-2">Profiller</h2>
-                    <p className="text-slate-500 font-medium">Uygulamada gösterilen ana vitrin profilleri yönetin.</p>
+        <div className="p-4 sm:p-7 space-y-5 animate-in fade-in duration-500 max-w-[1600px] mx-auto w-full">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                    <div>
+                        <div className="flex items-center gap-2.5">
+                            <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white">Profiller</h2>
+                            <span className="px-2.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-400/25 text-rose-200 text-[11px] font-black">
+                                {filteredProfiles.length}
+                            </span>
+                        </div>
+                        <p className="text-xs sm:text-sm text-slate-400 mt-0.5">Uygulamada gösterilen ana vitrin ve operatör profilleri.</p>
+                    </div>
                 </div>
 
-                <button
-                    onClick={() => {
-                        if (showAddForm) {
+                <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="relative">
+                        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                        <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder="İsim, şehir, kategori ara..."
+                            className="bg-[#090b16] border border-white/[0.08] focus:border-rose-400/40 rounded-xl pl-8 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none w-52 sm:w-60"
+                        />
+                    </div>
+
+                    <div className="bg-[#090b16] border border-white/[0.07] rounded-xl p-1 flex items-center gap-1">
+                        {[
+                            { id: 'all', label: 'Tümü' },
+                            { id: 'online', label: 'Açık' },
+                            { id: 'vip', label: 'VIP' },
+                            { id: 'kadin', label: 'Kadın' },
+                            { id: 'erkek', label: 'Erkek' },
+                        ].map((tab) => (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => setFilterMode(tab.id)}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                                    filterMode === tab.id
+                                        ? 'bg-rose-500/20 text-rose-200 border border-rose-400/30'
+                                        : 'text-slate-400 hover:text-white'
+                                }`}
+                            >
+                                {tab.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    <button
+                        onClick={() => {
+                            if (showAddForm) {
                             setFormData({ name: '', job: '', category: 'Flirty', bio: '', avatar_url: '', gender: 'kadin', photos: [], age: 18, vip_level: 0, relationship: '', zodiac: '', interests: '[]', city: '' });
                             setHobbies([]);
                         }
+                        setEditingId(null);
                         setShowAddForm(!showAddForm);
                     }}
-                    className={`px-7 py-3.5 rounded-[22px] flex items-center gap-2.5 font-black text-[11px] uppercase tracking-widest transition-all shadow-2xl ${showAddForm ? 'bg-[#0d1020] border border-white/10 text-white' : 'bg-gradient-to-r from-rose-500 to-fuchsia-600 text-white shadow-rose-950/40 hover:scale-105 active:scale-95'
+                    className={`px-4 py-2.5 rounded-xl flex items-center gap-2 font-black text-xs uppercase tracking-wider transition-all shadow-lg cursor-pointer ${showAddForm ? 'bg-[#0d1020] border border-white/10 text-white' : 'bg-gradient-to-r from-rose-500 to-fuchsia-600 hover:from-rose-400 hover:to-fuchsia-500 text-white shadow-rose-950/35 active:scale-95'
                         }`}
                 >
-                    {showAddForm ? <XCircle size={16} /> : <Plus size={16} />}
-                    <span>{showAddForm ? 'İptal Et' : 'Yeni Profil Oluştur'}</span>
+                    {showAddForm ? <XCircle size={15} /> : <Plus size={15} />}
+                    <span>{showAddForm ? 'İptal Et' : 'Yeni Profil'}</span>
                 </button>
+                </div>
             </div>
 
             {showAddForm && (
-                <div className="premium-glass p-10 border-rose-400/15 shadow-2xl animate-in slide-in-from-top-6 duration-700">
-                    <h3 className="text-xl font-black text-white mb-10 flex items-center gap-3">
-                        <Plus className="text-rose-400" /> Profil Verilerini Girin
+                <div className="bg-[#090b16]/90 backdrop-blur-2xl rounded-3xl border border-white/[0.08] p-6 sm:p-8 shadow-2xl animate-in slide-in-from-top-6 duration-500">
+                    <h3 className="text-lg font-black text-white mb-6 flex items-center gap-2.5">
+                        <Plus size={18} className="text-rose-400" /> Profil Verilerini Girin
                     </h3>
 
                         <form onSubmit={handleSubmit}>
@@ -549,11 +610,11 @@ export default function ProfilesPage() {
                                 </div>
                             </div>
 
-                            <div className="mt-12 flex justify-end">
+                            <div className="mt-8 flex justify-end">
                                 <button
                                     type="submit"
                                     disabled={uploading}
-                                    className="px-12 py-4 bg-gradient-to-br from-blue-500 via-indigo-600 to-blue-700 text-white font-black text-[12px] uppercase tracking-[0.2em] rounded-[22px] shadow-2xl shadow-blue-900/40 hover:scale-[1.03] active:scale-95 transition-all disabled:opacity-50"
+                                    className="px-8 py-3 bg-gradient-to-r from-rose-500 to-fuchsia-600 hover:from-rose-400 hover:to-fuchsia-500 text-white font-black text-xs uppercase tracking-[0.16em] rounded-2xl shadow-xl shadow-rose-950/40 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
                                 >
                                     {uploading ? 'Yükleniyor...' : editingId ? 'Değişiklikleri Kaydet' : 'Profili Yayınla'}
                                 </button>
@@ -562,19 +623,21 @@ export default function ProfilesPage() {
                 </div>
             )}
 
-            {/* Profiles Grid */}
+            {/* Compact Modern Profiles Grid */}
             {loading ? (
                 <div className="flex items-center justify-center p-20">
                     <HeartLoader size={56} label="Profiller Yükleniyor..." />
                 </div>
             ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                    {Array.isArray(profiles) && profiles.map((profile) => (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5">
+                    {filteredProfiles.map((profile) => {
+                        const isOnline = Boolean(profile.is_online || profile.id > 100);
+                        return (
                         <div key={profile.id} className="group relative">
-                            <div className="premium-card !p-0 overflow-hidden group-hover:border-blue-500/30 transition-all border-b-4 border-b-blue-500/10 animate-fade-up">
-                                <div className="relative aspect-[3/4] overflow-hidden">
+                            <div className="rounded-2xl bg-[#090b16]/90 border border-white/[0.07] hover:border-rose-400/35 overflow-hidden transition-all duration-300 shadow-lg hover:shadow-rose-950/30 flex flex-col">
+                                <div className="relative aspect-[4/4.4] overflow-hidden bg-[#060813]">
                                     <img
-                                        src={profile.avatar_url || profile.photos?.[0] || `https://ui-avatars.com/api/?name=${encodeURIComponent(profile.name)}&background=random&color=fff`}
+                                        src={profile.avatar_url || profile.photos?.[0] || `https://ui-avatars.com/api/?name=${encodeURIComponent(profile.name)}&background=1e1b2e&color=fff`}
                                         onError={(e) => {
                                             const img = e.currentTarget;
                                             const photoFallback = profile.photos?.[0];
@@ -585,88 +648,104 @@ export default function ProfilesPage() {
                                             }
                                             if (!img.dataset.triedFallback) {
                                                 img.dataset.triedFallback = '1';
-                                                img.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(profile.name || 'O')}&background=random&color=fff`;
+                                                img.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(profile.name || 'O')}&background=1e1b2e&color=fff`;
                                             }
                                         }}
-                                        className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
+                                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                                         alt=""
                                     />
-                                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-transparent opacity-80" />
+                                    <div className="absolute inset-0 bg-gradient-to-t from-[#060813] via-[#060813]/35 to-transparent" />
 
-                                    <div className="absolute top-4 left-4">
-                                        <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full backdrop-blur-md border border-white/10 text-[10px] font-black uppercase tracking-wider ${profile.is_online || profile.id > 100 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-500/20 text-slate-400'
-                                            }`}>
-                                            <div className={`w-1.5 h-1.5 rounded-full ${profile.is_online || profile.id > 100 ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]' : 'bg-slate-500'}`} />
-                                            {profile.is_online || profile.id > 100 ? 'Açık' : 'Kapalı'}
-                                        </div>
+                                    <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1.5">
+                                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full backdrop-blur-md border border-white/10 text-[9px] font-black uppercase tracking-wide ${
+                                            isOnline ? 'bg-emerald-500/20 text-emerald-300' : 'bg-black/45 text-slate-400'
+                                        }`}>
+                                            <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-400' : 'bg-slate-500'}`} />
+                                            {isOnline ? 'Açık' : 'Kapalı'}
+                                        </span>
+                                        {profile.vip_level > 0 && (
+                                            <span className="text-[9px] font-black uppercase text-amber-300 bg-[#060813]/75 px-1.5 py-0.5 rounded-md border border-amber-400/25 flex items-center gap-0.5 backdrop-blur-md">
+                                                <Crown size={9} /> VIP{profile.vip_level}
+                                            </span>
+                                        )}
                                     </div>
 
-                                    <div className="absolute bottom-6 left-6 right-6">
-                                        <h4 className="text-xl font-black text-white leading-tight">{profile.name}, {profile.age || '??'}</h4>
-                                        <p className="text-sm font-bold text-slate-300 opacity-80">{profile.category} • {profile.gender === 'kadin' ? 'K' : 'E'}</p>
-                                        <div className="flex flex-wrap gap-1.5 mt-3">
-                                            {profile.vip_level > 0 && <span className="text-[9px] font-black uppercase text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20 flex items-center gap-1"><Crown size={10} /> VIP{profile.vip_level}</span>}
-                                            {profile.role === 'operator' && <span className="text-[9px] font-black uppercase text-purple-300 bg-purple-500/10 px-2 py-0.5 rounded-md border border-purple-500/10">SİSTEM PROFİLİ</span>}
-                                        </div>
+                                    <div className="absolute bottom-2.5 left-3 right-3">
+                                        <h4 className="text-sm font-black text-white leading-tight truncate">
+                                            {profile.name}{profile.age ? `, ${profile.age}` : ''}
+                                        </h4>
+                                        <p className="text-[11px] font-semibold text-slate-300/85 truncate mt-0.5">
+                                            {profile.category || 'Vitrinde'} • {profile.gender === 'kadin' ? 'Kadın' : 'Erkek'}
+                                            {profile.city ? ` • ${profile.city}` : ''}
+                                        </p>
                                     </div>
                                 </div>
 
-                                <div className="p-4 flex items-center justify-between">
-                                    <div className="flex gap-1.5 text-white">
-                                        <button 
-                                            title="Zimmetle"
+                                <div className="px-2.5 py-2 bg-[#060813]/90 border-t border-white/[0.05] flex items-center justify-between gap-1">
+                                    <div className="flex items-center gap-1">
+                                        <button
+                                            type="button"
+                                            title="Personele Zimmetle"
                                             onClick={() => {
                                                 setSelectedProfile(profile);
                                                 setShowAssignModal(true);
                                             }}
-                                            className="p-2.5 bg-white/5 hover:bg-blue-600/10 text-slate-400 hover:text-blue-500 rounded-xl border border-white/5 transition-all outline-none"
+                                            className="p-1.5 bg-white/[0.04] hover:bg-rose-500/15 text-slate-400 hover:text-rose-200 rounded-lg border border-white/[0.06] transition cursor-pointer"
                                         >
-                                            <Users2 size={18} />
+                                            <Users2 size={14} />
                                         </button>
                                         <button
+                                            type="button"
+                                            title="Profili Düzenle"
                                             onClick={() => handleEdit(profile)}
-                                            className="p-2.5 bg-white/5 hover:bg-amber-500/10 text-slate-400 hover:text-amber-500 rounded-xl border border-white/5 transition-all"
+                                            className="p-1.5 bg-white/[0.04] hover:bg-amber-500/15 text-slate-400 hover:text-amber-300 rounded-lg border border-white/[0.06] transition cursor-pointer"
                                         >
-                                            <Edit3 size={18} />
+                                            <Edit3 size={14} />
                                         </button>
                                     </div>
                                     <button
+                                        type="button"
+                                        title="Profili Sil"
                                         onClick={() => handleDelete(profile.id)}
-                                        className="p-2.5 bg-white/5 hover:bg-rose-500 text-slate-400 hover:text-white rounded-xl border border-white/5 transition-all shadow-lg active:scale-95"
+                                        className="p-1.5 bg-white/[0.04] hover:bg-rose-500/25 text-slate-400 hover:text-rose-300 rounded-lg border border-white/[0.06] transition cursor-pointer"
                                     >
-                                        <Trash2 size={18} />
+                                        <Trash2 size={14} />
                                     </button>
                                 </div>
                             </div>
                         </div>
-                    ))
-                    }
+                        );
+                    })}
 
                     <button
-                        onClick={() => setShowAddForm(true)}
-                        className="group relative h-full min-h-[400px]"
+                        type="button"
+                        onClick={() => {
+                            setEditingId(null);
+                            setShowAddForm(true);
+                        }}
+                        className="group relative min-h-[240px] cursor-pointer"
                     >
-                        <div className="absolute inset-0 border-4 border-dashed border-white/5 group-hover:border-purple-500/30 rounded-[30px] transition-all flex flex-col items-center justify-center p-8 text-center bg-white/[0.02] group-hover:bg-purple-500/5">
-                            <div className="w-16 h-16 rounded-full bg-slate-800 flex items-center justify-center text-slate-500 group-hover:bg-purple-600 group-hover:text-white transition-all shadow-2xl mb-4 group-hover:scale-110">
-                                <Plus size={32} />
+                        <div className="absolute inset-0 border-2 border-dashed border-white/[0.08] group-hover:border-rose-400/35 rounded-2xl transition-all flex flex-col items-center justify-center p-4 text-center bg-white/[0.015] group-hover:bg-rose-500/[0.04]">
+                            <div className="w-11 h-11 rounded-2xl bg-[#0d1020] border border-white/[0.07] flex items-center justify-center text-slate-400 group-hover:bg-gradient-to-r group-hover:from-rose-500 group-hover:to-fuchsia-600 group-hover:text-white transition-all mb-2.5 group-hover:scale-105">
+                                <Plus size={20} />
                             </div>
-                            <p className="font-black text-slate-500 group-hover:text-white transition-colors uppercase tracking-widest">Profil Ekle</p>
-                            <p className="text-sm text-slate-600 mt-2 font-medium">Yeni bir operatör veya vitrin profili oluşturun.</p>
+                            <p className="text-xs font-black text-slate-300 group-hover:text-white transition-colors uppercase tracking-wider">Profil Ekle</p>
+                            <p className="text-[11px] text-slate-500 mt-1 font-medium leading-snug">Yeni operatör veya vitrin profili</p>
                         </div>
                     </button>
-                </div >
+                </div>
             )}
 
             {/* Assignment Modal */}
             {showAssignModal && selectedProfile && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-                    <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-md" onClick={() => setShowAssignModal(false)} />
-                    <div className="bg-[#0f172a] border border-white/10 w-full max-w-sm rounded-[40px] shadow-2xl relative z-10 overflow-hidden animate-in zoom-in-95 duration-300">
-                        <div className="p-8 border-b border-white/5">
-                            <h3 className="text-xl font-black text-white tracking-tighter">Profil Zimmetleme</h3>
-                            <p className="text-slate-500 text-[11px] font-black uppercase tracking-widest mt-1">Avatar: {selectedProfile.name}</p>
+                    <div className="absolute inset-0 bg-[#05060f]/80 backdrop-blur-md" onClick={() => setShowAssignModal(false)} />
+                    <div className="bg-[#090b16] border border-white/[0.08] w-full max-w-sm rounded-3xl shadow-2xl relative z-10 overflow-hidden animate-in zoom-in-95 duration-300">
+                        <div className="p-6 border-b border-white/[0.06]">
+                            <h3 className="text-lg font-black text-white tracking-tight">Profil Zimmetleme</h3>
+                            <p className="text-rose-300/80 text-[11px] font-black uppercase tracking-widest mt-1">Profil: {selectedProfile.name}</p>
                         </div>
-                        <div className="p-8 space-y-4">
+                        <div className="p-6 space-y-4">
                             <p className="text-xs text-slate-400 font-medium">Bu profili yönetmesi için bir personel seçin. Sadece bu personel bu profil üzerinden mesajlara cevap verebilecektir.</p>
                             
                             <div className="space-y-2 max-h-60 overflow-y-auto custom-scrollbar pr-2">

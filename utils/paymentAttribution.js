@@ -44,6 +44,32 @@ const PAYMENT_ATTRIBUTION_SELECT = `
     attr.attr_manager_email
 `;
 
+const AUTOMATED_SENDER_SOURCES = "('auto_message', 'ai', 'locked_promo', 'first_buyer_promise', 'numara_hook', 'top_buyer_nudge')";
+
+/**
+ * Prioritizes active staff messages within 2 hours of purchase (or any message the user replied to)
+ * ahead of unanswered automated messages so background promos/auto-messages do not steal staff attribution.
+ */
+function buildAttributionOrderBy(userIdExpr, paymentTimeExpr) {
+    return `
+        CASE
+            WHEN (
+                (m.sent_by_staff_id IS NOT NULL OR COALESCE(m.sender_source, 'staff') NOT IN ${AUTOMATED_SENDER_SOURCES})
+                AND m.created_at >= ${paymentTimeExpr} - INTERVAL '2 hours'
+            ) OR EXISTS (
+                SELECT 1
+                FROM messages um
+                WHERE um.chat_id = m.chat_id
+                  AND um.sender_id::text = ${userIdExpr}
+                  AND um.created_at >= m.created_at
+                  AND um.created_at <= ${paymentTimeExpr}
+            ) THEN 0
+            ELSE 1
+        END ASC,
+        m.created_at DESC
+    `;
+}
+
 const PAYMENT_ATTRIBUTION_LATERAL_SQL = `
     LEFT JOIN LATERAL (
         SELECT
@@ -70,7 +96,7 @@ const PAYMENT_ATTRIBUTION_LATERAL_SQL = `
         WHERE c.user_id::text = p.user_id::text
           AND m.sender_id::text <> p.user_id::text
           AND m.created_at <= COALESCE(p.created_at, NOW())
-        ORDER BY m.created_at DESC
+        ORDER BY ${buildAttributionOrderBy('p.user_id::text', 'COALESCE(p.created_at, NOW())')}
         LIMIT 1
     ) attr ON true
 `;
@@ -109,7 +135,7 @@ async function getLastPurchaseAttribution(userId, beforeDate = null) {
              WHERE c.user_id::text = $1::text
                AND m.sender_id::text <> $1::text
                AND m.created_at <= COALESCE($2::timestamptz, NOW())
-             ORDER BY m.created_at DESC
+             ORDER BY ${buildAttributionOrderBy('$1::text', 'COALESCE($2::timestamptz, NOW())')}
              LIMIT 1`,
             [String(userId), beforeDate ? new Date(beforeDate) : null]
         );

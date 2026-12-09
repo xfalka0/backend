@@ -60,6 +60,13 @@ export default function ModeratorDashboard() {
         yesterdayNet: 0,
         todayOrders: 0,
         todayDeltaPct: null,
+        moderatorSharePct: 50,
+        todayModeratorShare: 0,
+        yesterdayModeratorShare: 0,
+        baseReceivable: 6800,
+        earnedSinceCutoff: 0,
+        paidAmount: 0,
+        totalModeratorBalance: 6800,
         dailyTarget: 0,
         sales7d: [],
         contentReminder: { postsToday: 0, storiesToday: 0, profilesToday: 0, totalActiveProfiles: 0 },
@@ -227,6 +234,11 @@ export default function ModeratorDashboard() {
 
     const todayNet = Number(overview.todayNet || 0);
     const grossToday = Number(overview.grossToday || 0);
+    const todayModeratorShare = Number(overview.todayModeratorShare || 0);
+    const baseReceivable = Number(overview.baseReceivable ?? 6800);
+    const earnedSinceCutoff = Number(overview.earnedSinceCutoff || 0);
+    const paidAmount = Number(overview.paidAmount || 0);
+    const totalModeratorBalance = Number(overview.totalModeratorBalance ?? 6800);
     const dailyTarget = Number(overview.dailyTarget || 0);
     const benchmarkVal = dailyTarget > 0 ? dailyTarget : Math.max(1, Number(overview.yesterdayNet || 0));
     const goalProgressPct = benchmarkVal > 0 ? Math.min(100, Math.round((todayNet / benchmarkVal) * 100)) : 0;
@@ -293,7 +305,7 @@ export default function ModeratorDashboard() {
 
             {/* 4 Primary KPI Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                {/* 1. Bugünkü Net Gelir + Brüt + Düne % Fark + Hedef İlerleme Çubuğu */}
+                {/* 1. Bugünkü Moderatör Kazancı (%35 Net -> %50 Pay) & Toplam Alacak (₺6.800 Dahil) */}
                 <button
                     type="button"
                     onClick={() => navigate('/payments')}
@@ -305,22 +317,38 @@ export default function ModeratorDashboard() {
                         </div>
                         <DeltaBadge pct={overview.todayDeltaPct} suffix="düne göre" />
                     </div>
-                    <div className="mt-3.5">
-                        <div className="flex items-center gap-2">
-                            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">Bugünkü Net Gelir</p>
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 text-[9px] font-black">-%35 Net</span>
+                    <div className="mt-3">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-500">Bugünkü Kazancınız</p>
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 text-[9px] font-black">-%35 Net • %50 Pay</span>
                         </div>
-                        <p className="text-3xl font-black text-white tracking-tight mt-1">
-                            ₺{todayNet.toLocaleString('tr-TR')}
+                        <p className="text-3xl font-black text-white tracking-tight mt-0.5">
+                            ₺{todayModeratorShare.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                        </p>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                            Brüt: <strong className="text-slate-200">₺{grossToday.toLocaleString('tr-TR')}</strong> • Net: <strong className="text-emerald-300">₺{todayNet.toLocaleString('tr-TR')}</strong>
+                        </p>
+                    </div>
+
+                    {/* Total Receivable Highlight (6800 TL + New Accruals) */}
+                    <div className="mt-3 p-2.5 rounded-xl bg-gradient-to-r from-emerald-500/[0.12] via-[#060813] to-rose-500/[0.08] border border-emerald-400/25">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-black uppercase tracking-wider text-emerald-300">Toplam Kazancınız</span>
+                            <span className="text-base font-black text-white">
+                                ₺{totalModeratorBalance.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                            </span>
+                        </div>
+                        <p className="text-[10px] text-slate-400 mt-0.5 truncate">
+                            ₺{baseReceivable.toLocaleString('tr-TR')} alacak + ₺{earnedSinceCutoff.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} yeni pay{paidAmount > 0 ? ` - ₺${paidAmount.toLocaleString('tr-TR')} ödenen` : ''}
                         </p>
                     </div>
 
                     {/* Daily Goal Progress Bar */}
-                    <div className="mt-3 space-y-1">
+                    <div className="mt-2.5 space-y-1">
                         <div className="flex items-center justify-between text-[10px] font-bold">
                             <span className="text-slate-400">
                                 {dailyTarget > 0
-                                    ? `Günlük Hedef: ₺${dailyTarget.toLocaleString('tr-TR')}`
+                                    ? `Günlük Hedef (Net): ₺${dailyTarget.toLocaleString('tr-TR')}`
                                     : `Dünkü Net: ₺${Number(overview.yesterdayNet || 0).toLocaleString('tr-TR')}`}
                             </span>
                             <span className="text-emerald-300 font-black">%{goalProgressPct}</span>
@@ -331,16 +359,6 @@ export default function ModeratorDashboard() {
                                 style={{ width: `${goalProgressPct}%` }}
                             />
                         </div>
-                    </div>
-
-                    <div className="mt-3 pt-2.5 border-t border-white/[0.05] flex items-center justify-between text-xs">
-                        <span className="text-slate-400 font-semibold">
-                            Brüt: <strong className="text-emerald-300">₺{grossToday.toLocaleString('tr-TR')}</strong>
-                            <span className="text-slate-500 ml-1">({overview.todayOrders || 0} alım)</span>
-                        </span>
-                        <span className="text-[11px] font-black text-emerald-400 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform">
-                            Ödemeler <ArrowUpRight size={13} />
-                        </span>
                     </div>
                 </button>
 

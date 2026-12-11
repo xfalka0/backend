@@ -226,11 +226,10 @@ router.get('/admin/regulars', authenticateToken, authorizeRole('admin', 'super_a
             ) lm ON true
             ORDER BY
                 CASE
-                    WHEN (lm.sender_id IS NOT NULL AND lm.sender_id::text = c.user_id::text)
-                      OR EXISTS (
-                          SELECT 1 FROM messages um
-                          WHERE um.chat_id = c.id AND um.sender_id = c.user_id AND um.is_read = false
-                      )
+                    WHEN EXISTS (
+                        SELECT 1 FROM messages um
+                        WHERE um.chat_id = c.id AND um.sender_id = c.user_id AND um.is_read = false
+                    )
                     THEN 0
                     ELSE 1
                 END ASC,
@@ -572,15 +571,14 @@ router.get('/admin', authenticateToken, authorizeRole('admin', 'super_admin', 'o
         await ensureRegularCustomersSchema();
         let query = ADMIN_CHAT_SELECT;
         const params = [];
-        // Unanswered customer messages (last message from user OR unread user messages) always appear first on page 1
+        // Unread customer messages appear first on page 1; once read, chats sort purely by newest message timestamp
         query += ` WHERE EXISTS (SELECT 1 FROM messages m WHERE m.chat_id = c.id) `;
         query += ` ORDER BY
             CASE
-                WHEN (lm.sender_id IS NOT NULL AND lm.sender_id::text = c.user_id::text)
-                  OR EXISTS (
-                      SELECT 1 FROM messages um
-                      WHERE um.chat_id = c.id AND um.sender_id = c.user_id AND um.is_read = false
-                  )
+                WHEN EXISTS (
+                    SELECT 1 FROM messages um
+                    WHERE um.chat_id = c.id AND um.sender_id = c.user_id AND um.is_read = false
+                )
                 THEN 0
                 ELSE 1
             END ASC,

@@ -144,7 +144,7 @@ export default function StaffDashboard() {
         try {
             const res = await axios.get(
                 `${API_URL}/api/admin/staff/overview${forceRefresh ? '?refresh=1' : ''}`,
-                { headers: { Authorization: `Bearer ${token}` } }
+                { headers: { Authorization: `Bearer ${token}` }, timeout: 12000 }
             );
             if (res?.data) {
                 setOverviewError('');

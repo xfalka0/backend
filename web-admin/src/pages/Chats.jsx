@@ -70,9 +70,9 @@ const getChatSortTimeMs = (chat) => {
 const sortAdminChatsPriority = (list) => {
     if (!Array.isArray(list)) return [];
     return [...list].sort((a, b) => {
-        const aUnanswered = isChatUnanswered(a) ? 0 : 1;
-        const bUnanswered = isChatUnanswered(b) ? 0 : 1;
-        if (aUnanswered !== bUnanswered) return aUnanswered - bUnanswered;
+        const aUnread = Number(a?.unread_count || 0) > 0 ? 0 : 1;
+        const bUnread = Number(b?.unread_count || 0) > 0 ? 0 : 1;
+        if (aUnread !== bUnread) return aUnread - bUnread;
         return getChatSortTimeMs(b) - getChatSortTimeMs(a);
     });
 };

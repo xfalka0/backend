@@ -74,9 +74,12 @@ async function ensureStaffLedgerSchema(database) {
                 [DEFAULT_ANNOUNCEMENT_TITLE, DEFAULT_ANNOUNCEMENT_TEXT, JSON.stringify(DEFAULT_COIN_GUIDE)]
             );
 
-            await database.query(
-                'CREATE INDEX IF NOT EXISTS idx_messages_sent_by_staff_created ON messages (sent_by_staff_id, created_at DESC) WHERE sent_by_staff_id IS NOT NULL'
-            ).catch(() => {});
+            // Create index asynchronously without holding schemaEnsurePromise or blocking requests
+            setImmediate(() => {
+                database.query(
+                    'CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_messages_sent_by_staff_created ON messages (sent_by_staff_id, created_at DESC) WHERE sent_by_staff_id IS NOT NULL'
+                ).catch(() => {});
+            });
         })().catch((err) => {
             schemaEnsurePromise = null;
             throw err;
@@ -346,16 +349,29 @@ async function getStaffOverviewStats(database, reqUser) {
                     INTERVAL '1 day'
                 )::date AS day
             ),
+            staff_customers AS (
+                SELECT DISTINCT c.user_id::text AS uid
+                FROM messages ms
+                JOIN chats c ON c.id = ms.chat_id
+                WHERE ms.sent_by_staff_id IS NOT NULL
+                  AND (
+                      ms.sent_by_staff_id = $1::text
+                      OR ($2::text <> '' AND ms.sent_by_staff_id IN (
+                          SELECT id::text FROM users WHERE LOWER(COALESCE(email, '')) = $2::text
+                      ))
+                  )
+            ),
             p_day_agg AS (
                 SELECT ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE 'Europe/Istanbul')::date AS day,
                        COUNT(*)::int AS day_orders,
                        COALESCE(SUM(p.amount), 0)::numeric(12,2) AS day_gross
                 FROM payments p
+                JOIN staff_customers sc ON sc.uid = p.user_id::text
                 ${PAYMENT_ATTRIBUTION_LATERAL_SQL}
                 WHERE COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')
                   AND p.created_at >= (((date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') - INTERVAL '7 days') AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'UTC')
                   AND (
-                      attr.attr_staff_id::text = $1::text
+                      attr.attr_staff_id = $1::text
                       OR ($2::text <> '' AND LOWER(COALESCE(attr.attr_staff_email, '')) = $2::text)
                   )
                 GROUP BY 1
@@ -370,7 +386,19 @@ async function getStaffOverviewStats(database, reqUser) {
             [staffId, staffEmail]
         ),
         database.query(
-            `SELECT
+            `WITH staff_customers AS (
+                SELECT DISTINCT c.user_id::text AS uid
+                FROM messages ms
+                JOIN chats c ON c.id = ms.chat_id
+                WHERE ms.sent_by_staff_id IS NOT NULL
+                  AND (
+                      ms.sent_by_staff_id = $1::text
+                      OR ($2::text <> '' AND ms.sent_by_staff_id IN (
+                          SELECT id::text FROM users WHERE LOWER(COALESCE(email, '')) = $2::text
+                      ))
+                  )
+            )
+            SELECT
                 p.id,
                 p.amount,
                 p.coin_amount,
@@ -383,12 +411,13 @@ async function getStaffOverviewStats(database, reqUser) {
                 attr.attr_message_content,
                 attr.attr_message_type
              FROM payments p
+             JOIN staff_customers sc ON sc.uid = p.user_id::text
              LEFT JOIN users u ON p.user_id::text = u.id::text
              LEFT JOIN coin_packages cp ON p.package_id = cp.id
              ${PAYMENT_ATTRIBUTION_LATERAL_SQL}
              WHERE COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')
                AND (
-                   attr.attr_staff_id::text = $1::text
+                   attr.attr_staff_id = $1::text
                    OR ($2::text <> '' AND LOWER(COALESCE(attr.attr_staff_email, '')) = $2::text)
                )
              ORDER BY p.created_at DESC
@@ -403,7 +432,7 @@ async function getStaffOverviewStats(database, reqUser) {
                 SELECT m.id, m.chat_id, m.created_at
                 FROM messages m
                 CROSS JOIN bounds b
-                WHERE m.sent_by_staff_id::text = $1::text
+                WHERE m.sent_by_staff_id = $1::text
                   AND m.created_at >= b.today_start
             ),
             reply_gaps AS (
@@ -429,13 +458,11 @@ async function getStaffOverviewStats(database, reqUser) {
             [staffId]
         ).catch(() => ({ rows: [{ messages_today: 0, chats_replied_today: 0, avg_reply_sec: 0 }] })),
         database.query(
-            `SELECT COUNT(*)::int AS unanswered_count
-             FROM chats c
-             LEFT JOIN LATERAL (
-                 SELECT sender_id FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1
-             ) lm ON true
-             WHERE (lm.sender_id IS NOT NULL AND lm.sender_id::text = c.user_id::text)
-                OR EXISTS (SELECT 1 FROM messages um WHERE um.chat_id = c.id AND um.sender_id = c.user_id AND um.is_read = false)`
+            `SELECT COUNT(DISTINCT m.chat_id)::int AS unanswered_count
+             FROM messages m
+             JOIN chats c ON c.id = m.chat_id
+             WHERE m.is_read = false
+               AND m.sender_id = c.user_id`
         ).catch(() => ({ rows: [{ unanswered_count: 0 }] })),
     ]);
 

@@ -1763,6 +1763,7 @@ app.get('/api/discovery', authenticateToken, async (req, res) => {
         const panelActive = isPanelActive();
         const onlineSocketIds = getOnlineSocketUserIds();
         const liveOnlineSql = `(u.id::text = ANY($5::text[]) OR ($6::boolean AND (u.role = 'operator' OR o.user_id IS NOT NULL OR u.gender = 'coin_bayisi')))`;
+        let usesLiveOnlineSql = false;
 
         let whereClause = `WHERE (LOWER(u.gender) = LOWER($1) OR u.gender = 'coin_bayisi' OR (LOWER($1) = 'kadin' AND LOWER(u.gender) IN ('kadin', 'kadın', 'female')) OR (LOWER($1) = 'erkek' AND LOWER(u.gender) IN ('erkek', 'male'))) AND u.role NOT IN ('admin', 'super_admin', 'moderator', 'staff') AND (u.gender_confirmed_at IS NOT NULL OR u.role = 'operator' OR u.gender = 'coin_bayisi') AND u.id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = $2 UNION SELECT blocker_id FROM blocks WHERE blocked_id = $2)`;
 
@@ -1773,9 +1774,11 @@ app.get('/api/discovery', authenticateToken, async (req, res) => {
             orderByClause = 'ORDER BY u.vip_level DESC, o.rating DESC NULLS LAST, u.created_at DESC, u.id DESC';
         } else if (tab === 'Çevrimiçi') {
             whereClause += ` AND ${liveOnlineSql}`;
+            usesLiveOnlineSql = true;
             orderByClause = 'ORDER BY o.last_active_at DESC NULLS LAST, u.vip_level DESC, u.created_at DESC, u.id DESC';
         } else {
             // "Önerilen" or Default: Online -> New User (3 Days) -> Boosted -> VIP levels
+            usesLiveOnlineSql = true;
             orderByClause = `ORDER BY ${liveOnlineSql} DESC, (u.created_at >= NOW() - INTERVAL '3 days') DESC, COALESCE(active_boosts.val, FALSE) DESC, u.vip_level DESC, (coalesce(cardinality(o.photos), 0) > 0) DESC, u.created_at DESC, u.id DESC`;
         }
 
@@ -1827,7 +1830,9 @@ app.get('/api/discovery', authenticateToken, async (req, res) => {
             LIMIT $3 OFFSET $4
         `;
 
-        const queryParams = [targetGender, userId, limitNum, offset, onlineSocketIds, panelActive];
+        const queryParams = usesLiveOnlineSql
+            ? [targetGender, userId, limitNum, offset, onlineSocketIds, panelActive]
+            : [targetGender, userId, limitNum, offset];
         const startTime = Date.now();
         const result = await db.query(query, queryParams);
         const duration = Date.now() - startTime;
@@ -2891,7 +2896,7 @@ app.put('/api/admin/reports/:id', authenticateToken, authorizeRole('admin', 'sup
 });
 
 // QUICK REPLIES API
-app.get('/api/admin/quick-replies', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator', 'operator'), async (req, res) => {
+app.get('/api/admin/quick-replies', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator', 'operator', 'staff'), async (req, res) => {
     try {
         const result = await db.query('SELECT * FROM quick_replies ORDER BY created_at DESC');
         res.json(result.rows);
@@ -2939,7 +2944,7 @@ app.delete('/api/admin/quick-replies/:id', authenticateToken, authorizeRole('adm
 });
 
 // VOICE MESSAGES API
-app.get('/api/admin/voice-messages', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator', 'operator'), async (req, res) => {
+app.get('/api/admin/voice-messages', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator', 'operator', 'staff'), async (req, res) => {
     try {
         const result = await db.query('SELECT * FROM voice_messages ORDER BY created_at DESC');
         res.json(result.rows);

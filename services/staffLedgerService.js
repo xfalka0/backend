@@ -6,7 +6,8 @@ const DEFAULT_COIN_GUIDE = [
     { label: 'Sesli Mesaj', coins: 30, desc: 'Ses kaydı gönderimi / dinleme' },
     { label: 'Fotoğraf Gönderimi', coins: 50, desc: 'Sohbet içi normal fotoğraf' },
     { label: 'Video Gönderimi', coins: 100, desc: 'Sohbet içi video mesaj' },
-    { label: 'Kilitli Fotoğraf', coins: 200, desc: 'Özel kilitli içerik açılışı (200+ coin)' },
+    { label: 'Sesli Arama', coins: 200, desc: 'Sesli arama başlatma (Premium gerekir)' },
+    { label: 'Görüntülü Arama', coins: 300, desc: 'Görüntülü arama başlatma (Premium gerekir)' },
     { label: 'Konum Paylaşımı', coins: 400, desc: 'Sohbet içi konum gönderimi' },
 ];
 
@@ -73,6 +74,27 @@ async function ensureStaffLedgerSchema(database) {
                  ON CONFLICT (id) DO NOTHING`,
                 [DEFAULT_ANNOUNCEMENT_TITLE, DEFAULT_ANNOUNCEMENT_TEXT, JSON.stringify(DEFAULT_COIN_GUIDE)]
             );
+
+            // Replace legacy "Kilitli Fotoğraf" coin guide entry with voice/video call rates when present
+            const guideRow = await database.query('SELECT coin_guide FROM staff_panel_settings WHERE id = 1 LIMIT 1');
+            const curGuide = guideRow.rows[0]?.coin_guide;
+            if (Array.isArray(curGuide) && curGuide.some((item) => String(item?.label || '').toLowerCase() === 'kilitli fotoğraf')) {
+                const updatedGuide = [];
+                for (const item of curGuide) {
+                    if (String(item?.label || '').toLowerCase() === 'kilitli fotoğraf') {
+                        updatedGuide.push(
+                            { label: 'Sesli Arama', coins: 200, desc: 'Sesli arama başlatma (Premium gerekir)' },
+                            { label: 'Görüntülü Arama', coins: 300, desc: 'Görüntülü arama başlatma (Premium gerekir)' }
+                        );
+                    } else {
+                        updatedGuide.push(item);
+                    }
+                }
+                await database.query(
+                    'UPDATE staff_panel_settings SET coin_guide = $1::jsonb, updated_at = NOW() WHERE id = 1',
+                    [JSON.stringify(updatedGuide)]
+                );
+            }
 
             // Create index asynchronously without holding schemaEnsurePromise or blocking requests
             setImmediate(() => {

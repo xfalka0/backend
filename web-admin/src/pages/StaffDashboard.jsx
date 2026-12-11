@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
     Wallet,
     MessageSquare,
@@ -124,11 +125,11 @@ export default function StaffDashboard() {
 
     useEffect(() => {
         if (!showIntro) return undefined;
-        const fadeTimer = setTimeout(() => setIntroFading(true), 3400);
+        const fadeTimer = setTimeout(() => setIntroFading(true), 3700);
         const closeTimer = setTimeout(() => {
             setShowIntro(false);
             setIntroFading(false);
-        }, 4300);
+        }, 4550);
         return () => {
             clearTimeout(fadeTimer);
             clearTimeout(closeTimer);
@@ -191,33 +192,34 @@ export default function StaffDashboard() {
 
     const staffName = user?.display_name || user?.username || 'Personel';
 
-    const welcomeOverlay = showIntro ? (
+    const welcomeOverlay = showIntro ? createPortal(
         <div
             onClick={dismissIntro}
-            className={`fixed inset-0 z-[100] flex items-center justify-center bg-[#05060f]/95 backdrop-blur-2xl cursor-pointer transition-all duration-1000 ease-out ${introFading ? 'opacity-0 scale-[1.015] pointer-events-none' : 'opacity-100 scale-100'}`}
+            className={`fixed inset-0 z-[100] flex items-center justify-center bg-[#05060f] cursor-pointer transition-all duration-700 ease-out ${introFading ? 'opacity-0 scale-[1.015] pointer-events-none' : 'opacity-100 scale-100'}`}
         >
             <div className="relative text-center px-6 py-10 max-w-3xl">
                 <div className="absolute -inset-28 bg-gradient-to-tr from-rose-500/18 via-fuchsia-500/14 to-emerald-400/10 blur-[100px] rounded-full pointer-events-none animate-soft-glow" />
                 <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-28 bg-white/10 blur-[70px] rounded-full pointer-events-none animate-soft-glow" />
 
-                <p className="relative text-[11px] font-bold uppercase tracking-[0.42em] text-rose-300/80 animate-soft-rise-1">
+                <p className="relative text-[11px] font-bold uppercase tracking-[0.42em] text-rose-300/80 staff-intro-eyebrow">
                     Fiora Personel
                 </p>
 
-                <h1 className="relative mt-4 py-2 text-3xl sm:text-5xl font-black leading-[1.3] tracking-tight sm:whitespace-nowrap text-transparent bg-clip-text soft-shimmer-text opacity-0 drop-shadow-[0_0_28px_rgba(244,114,182,0.28)]">
+                <h1 className="relative mt-4 py-2 text-3xl sm:text-5xl font-black leading-[1.3] tracking-tight sm:whitespace-nowrap text-transparent bg-clip-text staff-intro-title drop-shadow-[0_0_28px_rgba(244,114,182,0.28)]">
                     İyi Mesailer, {staffName}
                 </h1>
 
                 <div className="relative mx-auto mt-5 h-px w-52 bg-gradient-to-r from-transparent via-rose-400/65 to-transparent shadow-[0_0_14px_rgba(244,63,94,0.65)] animate-soft-line" />
 
-                <p className="relative mt-4 text-sm font-medium text-slate-400 animate-soft-rise-3">
+                <p className="relative mt-4 text-sm font-medium text-slate-400 staff-intro-subtitle">
                     Kişisel kazancınız, hedefleriniz ve günlük rehberiniz hazır.
                 </p>
                 <p className="relative mt-8 text-[10px] font-bold uppercase tracking-[0.28em] text-slate-600 animate-soft-rise-4">
                     Geçmek için tıklayın
                 </p>
             </div>
-        </div>
+        </div>,
+        document.body
     ) : null;
 
     if (loading) {
@@ -315,47 +317,75 @@ export default function StaffDashboard() {
                 </div>
             </div>
 
-            {/* 4 Primary KPI Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                {/* 1. Bugünkü Kazancınız & Toplam Alacak */}
-                <div className="premium-card animate-card-in p-5 flex flex-col bg-gradient-to-br from-emerald-500/[0.08] via-[#090b16] to-[#090b16]">
-                    <div className="flex items-start justify-between gap-2">
-                        <div className="p-3 rounded-2xl bg-emerald-500/15 text-emerald-400 border border-emerald-400/25">
-                            <Wallet size={20} />
+            {/* Bugünkü Kazancınız - Büyük Özet Kartı */}
+            <div className="premium-card animate-card-in p-6 sm:p-7 bg-gradient-to-br from-emerald-500/[0.11] via-[#090b16] to-fuchsia-500/[0.06] border-emerald-400/20">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                        <div className="p-3.5 rounded-2xl bg-emerald-500/15 text-emerald-400 border border-emerald-400/30 shadow-[0_0_24px_rgba(16,185,129,0.18)]">
+                            <Wallet size={24} />
                         </div>
-                        <DeltaBadge pct={data.todayDeltaPct} suffix="düne göre" />
+                        <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <p className="text-xs font-black uppercase tracking-[0.2em] text-emerald-300">Bugünkü Kazancınız</p>
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 text-[10px] font-black">
+                                    %{sharePct} Pay
+                                </span>
+                            </div>
+                            <p className="text-xs text-slate-400 mt-0.5">{data.todayOrders || 0} tamamlanan alımdan gelen bugünkü payınız</p>
+                        </div>
                     </div>
-                    <div className="mt-3">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-500">Bugünkü Kazancınız</p>
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[9px] font-black">
-                                -%35 Net • %{sharePct} Pay
-                            </span>
+                    <DeltaBadge pct={data.todayDeltaPct} suffix="düne göre" />
+                </div>
+
+                <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                    <div className="lg:col-span-7 flex flex-col justify-between">
+                        <div>
+                            <p className="text-4xl sm:text-5xl font-black text-white tracking-tight">
+                                ₺{todayShare.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                            </p>
                         </div>
-                        <p className="text-3xl font-black text-white tracking-tight mt-0.5">
-                            ₺{todayShare.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
-                        </p>
-                        <p className="text-[11px] text-slate-400 mt-0.5">
-                            Brüt: <strong className="text-slate-200">₺{grossToday.toLocaleString('tr-TR')}</strong> • Net: <strong className="text-emerald-300">₺{todayNet.toLocaleString('tr-TR')}</strong> <span className="text-slate-500">({data.todayOrders || 0} alım)</span>
-                        </p>
+                        <div className="mt-5 grid grid-cols-3 gap-3">
+                            <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
+                                <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 block">Brüt Satış</span>
+                                <span className="text-base sm:text-lg font-black text-slate-100 mt-0.5 block">
+                                    ₺{grossToday.toLocaleString('tr-TR')}
+                                </span>
+                            </div>
+                            <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
+                                <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 block">Net Tutar</span>
+                                <span className="text-base sm:text-lg font-black text-emerald-300 mt-0.5 block">
+                                    ₺{todayNet.toLocaleString('tr-TR')}
+                                </span>
+                            </div>
+                            <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
+                                <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 block">Alım Adedi</span>
+                                <span className="text-base sm:text-lg font-black text-rose-300 mt-0.5 block">
+                                    {data.todayOrders || 0} alım
+                                </span>
+                            </div>
+                        </div>
                     </div>
 
-                    <div className="mt-3 p-2.5 rounded-xl bg-gradient-to-r from-emerald-500/[0.12] via-[#060813] to-rose-500/[0.08] border border-emerald-400/25">
+                    <div className="lg:col-span-5 p-5 rounded-2xl bg-gradient-to-br from-emerald-500/[0.13] via-[#060813] to-rose-500/[0.09] border border-emerald-400/25 flex flex-col justify-between">
                         <div className="flex items-center justify-between gap-2">
-                            <span className="text-[10px] font-black uppercase tracking-wider text-emerald-300">Toplam Bekleyen Alacak</span>
-                            <span className="text-base font-black text-white">
-                                ₺{totalBalance.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
-                            </span>
+                            <span className="text-[11px] font-black uppercase tracking-[0.18em] text-emerald-300">Toplam Bekleyen Alacak</span>
+                            <span className="px-2 py-0.5 rounded-full bg-white/[0.06] text-[10px] font-bold text-slate-300">Güncel Bakiye</span>
                         </div>
-                        <p className="text-[10px] text-slate-400 mt-0.5 truncate">
+                        <p className="text-3xl sm:text-4xl font-black text-white tracking-tight mt-2">
+                            ₺{totalBalance.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                        </p>
+                        <p className="text-xs text-slate-400 mt-2">
                             {baseReceivable > 0 ? `₺${baseReceivable.toLocaleString('tr-TR')} sabit + ` : ''}
                             ₺{earnedSinceCutoff.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} biriken
                             {paidAmount > 0 ? ` - ₺${paidAmount.toLocaleString('tr-TR')} ödenen` : ''}
                         </p>
                     </div>
                 </div>
+            </div>
 
-                {/* 2. Dünkü Kazancınız */}
+            {/* 3 Secondary KPI Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {/* 1. Dünkü Kazancınız */}
                 <div style={{ animationDelay: '60ms' }} className="premium-card animate-card-in p-5 flex flex-col">
                     <div className="flex items-start justify-between gap-2">
                         <div className="p-3 rounded-2xl bg-sky-500/10 text-sky-400 border border-sky-400/20">
@@ -514,7 +544,7 @@ export default function StaffDashboard() {
                                 <YAxis stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v) => `₺${v}`} />
                                 <Tooltip
                                     contentStyle={{ backgroundColor: '#090b16', borderColor: 'rgba(244,63,94,0.28)', borderRadius: 16, fontSize: 12 }}
-                                    formatter={(val) => [`₺${Number(val || 0).toLocaleString('tr-TR', { maximumFractionDigits: 2 })}`, chartMetric === 'share' ? `Payım (%${sharePct})` : 'Net (-%35)']}
+                                    formatter={(val) => [`₺${Number(val || 0).toLocaleString('tr-TR', { maximumFractionDigits: 2 })}`, chartMetric === 'share' ? `Payım (%${sharePct})` : 'Net TL']}
                                     labelFormatter={(lbl) => `Tarih: ${lbl}`}
                                 />
                                 <Area
@@ -575,7 +605,7 @@ export default function StaffDashboard() {
                     <div className="flex items-center justify-between mb-4">
                         <div>
                             <h3 className="text-base font-black text-white">Sizin Üzerinizden Gelen Son Alımlar</h3>
-                            <p className="text-xs text-slate-400 mt-0.5">Brüt tutardan -%35 kesinti sonrası Net'in %{sharePct} payı hesaplanır.</p>
+                            <p className="text-xs text-slate-400 mt-0.5">Satışlardan doğan %{sharePct} personel payınız burada listelenir.</p>
                         </div>
                         <span className="text-xs font-black text-emerald-300">{recentPayments.length} kayıt</span>
                     </div>

@@ -52,13 +52,8 @@ const formatMessagePreview = (msg) => {
 };
 
 const isChatUnanswered = (chat) => {
-    if (!chat) return false;
-    const isLastFromUser = Boolean(
-        chat.last_message_sender_id &&
-        chat.user_id &&
-        chat.last_message_sender_id.toString() === chat.user_id.toString()
-    );
-    return isLastFromUser || Number(chat.unread_count || 0) > 0;
+    if (!chat || !chat.last_message_sender_id || !chat.user_id) return false;
+    return chat.last_message_sender_id.toString() === chat.user_id.toString();
 };
 
 const getChatSortTimeMs = (chat) => {
@@ -69,12 +64,7 @@ const getChatSortTimeMs = (chat) => {
 
 const sortAdminChatsPriority = (list) => {
     if (!Array.isArray(list)) return [];
-    return [...list].sort((a, b) => {
-        const aUnread = Number(a?.unread_count || 0) > 0 ? 0 : 1;
-        const bUnread = Number(b?.unread_count || 0) > 0 ? 0 : 1;
-        if (aUnread !== bUnread) return aUnread - bUnread;
-        return getChatSortTimeMs(b) - getChatSortTimeMs(a);
-    });
+    return [...list].sort((a, b) => getChatSortTimeMs(b) - getChatSortTimeMs(a));
 };
 
 const getWaitingTime = (chat) => {
@@ -909,6 +899,18 @@ const Chats = () => {
         };
 
         setMessages((prev) => [...prev, optimisticMsg]);
+        setChats((prev) => sortAdminChatsPriority(prev.map((c) => (
+            c.id == currentChatId
+                ? {
+                    ...c,
+                    last_message: trimmed,
+                    last_message_sender_id: selectedChat.operator_id,
+                    last_message_at: optimisticMsg.created_at,
+                    last_message_time: optimisticMsg.created_at,
+                    unread_count: 0,
+                }
+                : c
+        ))));
         setInput('');
 
         if (autoJump) {

@@ -139,6 +139,11 @@
     animation: soft-glow-breathe 4.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+@keyframes soft-center-reveal {
+    0% { opacity: 0; transform: scale(0.96); filter: blur(6px); }
+    100% { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+
 .animate-soft-rise-1 {
     opacity: 0;
     animation: soft-text-rise 1.6s cubic-bezier(0.22, 1, 0.36, 1) 0.2s forwards;
@@ -147,6 +152,36 @@
 .animate-soft-rise-3 {
     opacity: 0;
     animation: soft-text-rise 1.6s cubic-bezier(0.22, 1, 0.36, 1) 1.7s forwards;
+}
+
+.animate-soft-rise-4 {
+    opacity: 0;
+    animation: soft-center-reveal 1.2s cubic-bezier(0.22, 1, 0.36, 1) 2.25s forwards;
+}
+
+.staff-intro-eyebrow {
+    opacity: 0;
+    animation: soft-center-reveal 1.1s cubic-bezier(0.22, 1, 0.36, 1) 0.15s forwards;
+}
+
+.staff-intro-title {
+    opacity: 0;
+    background-image: linear-gradient(
+        110deg,
+        #cbd5e1 0%,
+        #f8fafc 35%,
+        #fbcfe8 50%,
+        #f8fafc 65%,
+        #94a3b8 100%
+    );
+    background-size: 240% 100%;
+    animation: soft-center-reveal 1.45s cubic-bezier(0.22, 1, 0.36, 1) 0.45s forwards,
+               soft-light-sweep 3.8s ease-in-out 0.75s infinite;
+}
+
+.staff-intro-subtitle {
+    opacity: 0;
+    animation: soft-center-reveal 1.15s cubic-bezier(0.22, 1, 0.36, 1) 1.55s forwards;
 }
 
 .animate-soft-line {
@@ -171,8 +206,8 @@
 
 /* Route / Panel Smooth Entrance & Card Cascade */
 @keyframes page-view-enter {
-    0% { opacity: 0; translate: 0 10px; }
-    100% { opacity: 1; translate: 0 0; }
+    0% { opacity: 0; }
+    100% { opacity: 1; }
 }
 
 @keyframes card-pop-in {

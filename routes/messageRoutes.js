@@ -114,6 +114,12 @@ router.post('/', authenticateToken, async (req, res) => {
         await client.query('UPDATE chats SET last_message_at = NOW(), last_message = $2 WHERE id = $1', [chatId, content]);
         const chatMetaRes = await client.query('SELECT user_id, operator_id FROM chats WHERE id = $1', [chatId]);
         const chatMeta = chatMetaRes.rows[0] || null;
+        if (isManagement && chatMeta?.user_id && String(finalSenderId) !== String(chatMeta.user_id)) {
+            await client.query(
+                'UPDATE messages SET is_read = true WHERE chat_id = $1 AND sender_id = $2 AND is_read = false',
+                [chatId, chatMeta.user_id]
+            );
+        }
         await client.query('COMMIT');
 
         const io = req.app.get('io');

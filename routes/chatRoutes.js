@@ -46,6 +46,22 @@ async function ensureRegularCustomersSchema() {
     return regularCustomersSchemaPromise;
 }
 
+const ADMIN_UNREAD_COUNT_SQL = `
+    CASE
+        WHEN lm.sender_id = c.user_id THEN (
+            SELECT COUNT(*)::int FROM messages um
+            WHERE um.chat_id = c.id
+              AND um.sender_id = c.user_id
+              AND um.is_read = false
+              AND um.created_at > COALESCE(
+                  (SELECT MAX(om.created_at) FROM messages om WHERE om.chat_id = c.id AND om.sender_id != c.user_id),
+                  '-infinity'::timestamptz
+              )
+        )
+        ELSE 0
+    END as unread_count
+`;
+
 const ADMIN_CHAT_SELECT = `
     SELECT c.*, 
         COALESCE(c.user_notes, c.notes, '') as user_notes,
@@ -83,7 +99,7 @@ const ADMIN_CHAT_SELECT = `
         lm.content_type as last_message_type,
         lm.sender_id as last_message_sender_id,
         lm.created_at as last_message_time,
-        (SELECT COUNT(*)::int FROM messages WHERE chat_id = c.id AND sender_id = c.user_id AND is_read = false) as unread_count,
+        ${ADMIN_UNREAD_COUNT_SQL},
         EXISTS (SELECT 1 FROM regular_customer_chats rc WHERE rc.chat_id = c.id) as is_regular_customer
     FROM chats c
     LEFT JOIN users u ON c.user_id = u.id
@@ -211,7 +227,7 @@ router.get('/admin/regulars', authenticateToken, authorizeRole('admin', 'super_a
                 lm.content_type as last_message_type,
                 lm.sender_id as last_message_sender_id,
                 lm.created_at as last_message_time,
-                (SELECT COUNT(*)::int FROM messages WHERE chat_id = c.id AND sender_id = c.user_id AND is_read = false) as unread_count,
+                ${ADMIN_UNREAD_COUNT_SQL},
                 TRUE as is_regular_customer
             FROM regular_customer_chats rc
             JOIN chats c ON c.id = rc.chat_id
@@ -224,16 +240,7 @@ router.get('/admin/regulars', authenticateToken, authorizeRole('admin', 'super_a
                 ORDER BY created_at DESC
                 LIMIT 1
             ) lm ON true
-            ORDER BY
-                CASE
-                    WHEN EXISTS (
-                        SELECT 1 FROM messages um
-                        WHERE um.chat_id = c.id AND um.sender_id = c.user_id AND um.is_read = false
-                    )
-                    THEN 0
-                    ELSE 1
-                END ASC,
-                COALESCE(lm.created_at, c.last_message_at, rc.created_at) DESC NULLS LAST
+            ORDER BY COALESCE(lm.created_at, c.last_message_at, rc.created_at) DESC NULLS LAST
         `);
         res.json(result.rows.map((row) => sanitizeAdminChatRow(row, req)));
     } catch (err) {
@@ -493,6 +500,10 @@ router.post('/admin/compose/send', authenticateToken, authorizeRole('admin', 'su
         const savedMsg = msgRes.rows[0];
 
         await db.query(
+            'UPDATE messages SET is_read = true WHERE chat_id = $1 AND sender_id = $2 AND is_read = false',
+            [chatId, targetUser.id]
+        );
+        await db.query(
             'UPDATE chats SET last_message = $1, last_message_at = NOW() WHERE id = $2',
             [messageText, chatId]
         );
@@ -571,18 +582,9 @@ router.get('/admin', authenticateToken, authorizeRole('admin', 'super_admin', 'o
         await ensureRegularCustomersSchema();
         let query = ADMIN_CHAT_SELECT;
         const params = [];
-        // Unread customer messages appear first on page 1; once read, chats sort purely by newest message timestamp
+        // Keep newest messages strictly at the top across all chats
         query += ` WHERE EXISTS (SELECT 1 FROM messages m WHERE m.chat_id = c.id) `;
-        query += ` ORDER BY
-            CASE
-                WHEN EXISTS (
-                    SELECT 1 FROM messages um
-                    WHERE um.chat_id = c.id AND um.sender_id = c.user_id AND um.is_read = false
-                )
-                THEN 0
-                ELSE 1
-            END ASC,
-            COALESCE(lm.created_at, c.last_message_at) DESC NULLS LAST
+        query += ` ORDER BY COALESCE(lm.created_at, c.last_message_at) DESC NULLS LAST
             LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
         params.push(limit, offset);
 
@@ -673,9 +675,19 @@ router.post('/', async (req, res) => {
 // MARK AS READ
 router.put('/:chatId/read', async (req, res) => {
     const { chatId } = req.params;
-    const { userId } = req.body;
+    const { userId } = req.body || {};
     try {
-        await db.query('UPDATE messages SET is_read = true WHERE chat_id = $1 AND sender_id != $2 AND is_read = false', [chatId, userId]);
+        if (userId !== undefined && userId !== null && String(userId).trim() !== '') {
+            await db.query('UPDATE messages SET is_read = true WHERE chat_id = $1 AND sender_id != $2 AND is_read = false', [chatId, userId]);
+        } else {
+            // Fallback when operator_id is null on legacy chats: mark incoming customer messages as read
+            await db.query(
+                `UPDATE messages m SET is_read = true
+                 FROM chats c
+                 WHERE m.chat_id = c.id AND m.chat_id = $1 AND m.sender_id = c.user_id AND m.is_read = false`,
+                [chatId]
+            );
+        }
         res.json({ success: true });
     } catch (err) {
         res.status(500).json({ error: err.message });

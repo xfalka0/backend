@@ -849,6 +849,13 @@ function initializeSockets(io) {
                 else if (type === 'audio') lastMsgPreview = '🎤 Ses Kaydı';
                 else if (type === 'location') lastMsgPreview = '📍 Konum';
 
+                if (chatRes.rows.length > 0 && chatRes.rows[0].user_id && String(finalSenderId) !== String(chatRes.rows[0].user_id)) {
+                    await client.query(
+                        'UPDATE messages SET is_read = true WHERE chat_id = $1 AND sender_id = $2 AND is_read = false',
+                        [chatId, chatRes.rows[0].user_id]
+                    );
+                }
+
                 await client.query('UPDATE chats SET last_message_at = NOW(), last_message = $2 WHERE id = $1', [chatId, lastMsgPreview]);
 
                 // Award Family XP if this is a gift

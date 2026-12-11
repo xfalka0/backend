@@ -1,6 +1,7 @@
 const db = require('../db');
 const { sanitizeUser } = require('../utils/helpers');
 const { getActiveCustomerIds } = require('../utils/autoMessageSystem');
+const { getOnlineCustomerSocketUserIds } = require('../utils/presenceManager');
 const { isUserPremiumActive } = require('../utils/vipUtils');
 const {
     ensureMessageAttributionColumns,
@@ -52,6 +53,64 @@ function parseDateRange(startStr, endStr) {
     return start <= end ? { start, end } : { start: end, end: start };
 }
 
+function sanitizeAvatarList(rows, req) {
+    return (rows || []).map((row) => {
+        const cleaned = sanitizeUser({ avatar_url: row.avatar_url || row.user_avatar }, req);
+        const av = cleaned ? cleaned.avatar_url : (row.avatar_url || row.user_avatar);
+        return row.user_avatar !== undefined
+            ? { ...row, user_avatar: av }
+            : { ...row, avatar_url: av };
+    });
+}
+
+function resolveOnlineCustomerIds() {
+    const merged = new Set([
+        ...getOnlineCustomerSocketUserIds(),
+        ...getActiveCustomerIds(),
+    ]);
+    return Array.from(merged);
+}
+
+/**
+ * Shared real-time Live Activity & Funnel Radar query (used by both full overview and /api/admin/live-pulse).
+ */
+async function getLivePulseStats(req) {
+    const onlineIds = resolveOnlineCustomerIds();
+    const [hotZeroCoinRes, signalCountsRes] = await Promise.all([
+        db.query(`
+            SELECT u.id, u.username, u.display_name, u.email, u.avatar_url, u.balance, u.city, u.age,
+                   u.last_login_at, u.created_at,
+                   (u.id::text = ANY($1::text[])) AS is_online,
+                   COALESCE((SELECT COUNT(*) FROM payments p WHERE p.user_id::text = u.id::text AND COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')), 0)::int AS pay_count,
+                   (SELECT c.id FROM chats c WHERE c.user_id = u.id ORDER BY c.last_message_at DESC NULLS LAST LIMIT 1) AS last_chat_id
+            FROM users u
+            WHERE u.role = 'user'
+              AND COALESCE(u.account_status, 'active') = 'active'
+              AND u.balance <= 10
+              AND (u.id::text = ANY($1::text[]) OR COALESCE(u.last_login_at, u.created_at) >= NOW() - INTERVAL '12 hours')
+            ORDER BY (u.id::text = ANY($1::text[])) DESC, COALESCE(u.last_login_at, u.created_at) DESC
+            LIMIT 15
+        `, [onlineIds]),
+        db.query(`
+            SELECT
+                (SELECT COUNT(DISTINCT user_id)::int FROM activities WHERE action_type = 'free_messages_exhausted' AND created_at >= NOW() - INTERVAL '24 hours') AS exhausted_24h,
+                (SELECT COUNT(DISTINCT user_id)::int FROM activities WHERE action_type = 'push_unregistered' AND created_at >= NOW() - INTERVAL '24 hours') AS push_unreg_24h,
+                (SELECT COUNT(*)::int FROM users WHERE role = 'user' AND COALESCE(ai_hook_sent, false) = true) AS ai_hooks_total,
+                (SELECT COUNT(*)::int FROM users u WHERE u.role = 'user' AND COALESCE(u.ai_hook_sent, false) = true AND EXISTS (SELECT 1 FROM payments p WHERE p.user_id::text = u.id::text AND COALESCE(p.status, 'completed') IN ('completed', 'completed_vip'))) AS ai_hooks_paid
+        `),
+    ]);
+    const sig = signalCountsRes.rows[0] || {};
+    return {
+        liveOnlineCount: onlineIds.length,
+        hotZeroCoinUsers: sanitizeAvatarList(hotZeroCoinRes.rows, req),
+        exhausted24h: sig.exhausted_24h || 0,
+        pushUnregistered24h: sig.push_unreg_24h || 0,
+        aiHooksTotal: sig.ai_hooks_total || 0,
+        aiHooksPaid: sig.ai_hooks_paid || 0,
+        aiHookConversionPct: sig.ai_hooks_total > 0 ? Number(((sig.ai_hooks_paid / sig.ai_hooks_total) * 100).toFixed(1)) : 0,
+    };
+}
+
 /**
  * Computes full executive overview metrics for the redesigned Admin Dashboard.
  */
@@ -79,7 +138,7 @@ async function getDashboardOverviewStats(req) {
 
 async function computeDashboardOverviewStats(req) {
     await Promise.all([ensureMessageAttributionColumns(), ensureStatsIndexes()]);
-    const activeIds = getActiveCustomerIds();
+    const activeIds = resolveOnlineCustomerIds();
 
     const [
         revSummaryRes,
@@ -93,10 +152,9 @@ async function computeDashboardOverviewStats(req) {
         peakHoursRegRes,
         peakHoursPayRes,
         recentPaymentsRes,
-        hotZeroCoinRes,
+        livePulseData,
         loyalBuyersRes,
         expiringPremiumRes,
-        signalCountsRes,
         newUsersPeriodsRes,
         newUsersTodayListRes,
         newUsersYesterdayListRes,
@@ -317,20 +375,8 @@ async function computeDashboardOverviewStats(req) {
             LIMIT 15
         `),
 
-        // 12. Hot 0-coin active / recently active users
-        db.query(`
-            SELECT u.id, u.username, u.display_name, u.email, u.avatar_url, u.balance, u.city, u.age,
-                   u.last_login_at, u.created_at,
-                   COALESCE((SELECT COUNT(*) FROM payments p WHERE p.user_id::text = u.id::text AND COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')), 0)::int AS pay_count,
-                   (SELECT c.id FROM chats c WHERE c.user_id = u.id ORDER BY c.last_message_at DESC NULLS LAST LIMIT 1) AS last_chat_id
-            FROM users u
-            WHERE u.role = 'user'
-              AND COALESCE(u.account_status, 'active') = 'active'
-              AND u.balance <= 10
-              AND (u.id::text = ANY($1::text[]) OR COALESCE(u.last_login_at, u.created_at) >= NOW() - INTERVAL '12 hours')
-            ORDER BY (u.id::text = ANY($1::text[])) DESC, COALESCE(u.last_login_at, u.created_at) DESC
-            LIMIT 15
-        `, [activeIds]),
+        // 12. Live Activity & Funnel Radar (shared query helper)
+        getLivePulseStats(req),
 
         // 13. Ek Öneri 2: Top loyal / repeat buyers
         db.query(`
@@ -358,15 +404,6 @@ async function computeDashboardOverviewStats(req) {
               AND COALESCE(premium_expire_date, vip_expire_date) BETWEEN NOW() AND NOW() + INTERVAL '7 days'
             ORDER BY expires_at ASC
             LIMIT 10
-        `),
-
-        // 15. Funnel & uninstall signals (24h & total)
-        db.query(`
-            SELECT
-                (SELECT COUNT(DISTINCT user_id)::int FROM activities WHERE action_type = 'free_messages_exhausted' AND created_at >= NOW() - INTERVAL '24 hours') AS exhausted_24h,
-                (SELECT COUNT(DISTINCT user_id)::int FROM activities WHERE action_type = 'push_unregistered' AND created_at >= NOW() - INTERVAL '24 hours') AS push_unreg_24h,
-                (SELECT COUNT(*)::int FROM users WHERE role = 'user' AND COALESCE(ai_hook_sent, false) = true) AS ai_hooks_total,
-                (SELECT COUNT(*)::int FROM users u WHERE u.role = 'user' AND COALESCE(u.ai_hook_sent, false) = true AND EXISTS (SELECT 1 FROM payments p WHERE p.user_id::text = u.id::text AND COALESCE(p.status, 'completed') IN ('completed', 'completed_vip'))) AS ai_hooks_paid
         `),
 
         // 16. New users periods summary + conversion % per period (filtered to prev_month_start..now + single pay JOIN)
@@ -641,7 +678,6 @@ async function computeDashboardOverviewStats(req) {
     const usr = userSummaryRes.rows[0];
     const f = funnelRes.rows[0];
     const sp = speedRes.rows[0];
-    const sig = signalCountsRes.rows[0];
     const np = newUsersPeriodsRes.rows[0];
     const ta = todayActivityRes.rows[0] || {};
     const ya = yesterdayActivityRes.rows[0] || {};
@@ -809,15 +845,7 @@ async function computeDashboardOverviewStats(req) {
             arppu: payingUsersNum > 0 ? Number((netTotalRevNum / payingUsersNum).toFixed(2)) : 0,
             avgOrderValue: rev.total_orders > 0 ? Number((netTotalRevNum / rev.total_orders).toFixed(2)) : 0
         },
-        livePulse: {
-            liveOnlineCount: activeIds.length,
-            hotZeroCoinUsers: sanitizeAvatars(hotZeroCoinRes.rows),
-            exhausted24h: sig.exhausted_24h || 0,
-            pushUnregistered24h: sig.push_unreg_24h || 0,
-            aiHooksTotal: sig.ai_hooks_total || 0,
-            aiHooksPaid: sig.ai_hooks_paid || 0,
-            aiHookConversionPct: sig.ai_hooks_total > 0 ? Number(((sig.ai_hooks_paid / sig.ai_hooks_total) * 100).toFixed(1)) : 0
-        },
+        livePulse: livePulseData,
         funnel: {
             all: f ? {
                 registered: f.all_registered,
@@ -1095,5 +1123,6 @@ async function getDashboardRangeStats(req) {
 
 module.exports = {
     getDashboardOverviewStats,
-    getDashboardRangeStats
+    getDashboardRangeStats,
+    getLivePulseStats
 };

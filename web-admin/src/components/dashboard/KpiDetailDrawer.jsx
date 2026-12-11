@@ -374,9 +374,15 @@ export default function KpiDetailDrawer({ openTab, initialRange, onClose, stats 
                                 {(pulse.hotZeroCoinUsers || []).map((hu) => (
                                     <div key={hu.id} className="p-3.5 rounded-2xl bg-slate-900/80 border border-white/10 flex items-center justify-between gap-3">
                                         <div className="flex items-center gap-3 min-w-0">
-                                            <img src={hu.avatar_url || 'https://via.placeholder.com/100'} alt="" className="w-10 h-10 rounded-xl object-cover border border-white/10" />
+                                            <div className="relative shrink-0">
+                                                <img src={hu.avatar_url || 'https://via.placeholder.com/100'} alt="" className="w-10 h-10 rounded-xl object-cover border border-white/10" />
+                                                {hu.is_online && <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-slate-900" title="Şu an çevrimiçi" />}
+                                            </div>
                                             <div className="min-w-0">
-                                                <p className="text-sm font-bold text-white truncate">{hu.display_name || hu.username}</p>
+                                                <div className="flex items-center gap-1.5 min-w-0">
+                                                    <p className="text-sm font-bold text-white truncate">{hu.display_name || hu.username}</p>
+                                                    {hu.is_online && <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[9px] font-black shrink-0">Online</span>}
+                                                </div>
                                                 <p className="text-[11px] text-slate-400 truncate">
                                                     {hu.city || 'Şehir yok'} • 🪙 {hu.balance} Coin • {hu.pay_count > 0 ? `${hu.pay_count} eski alım` : 'Hiç almadı'}
                                                 </p>
@@ -384,8 +390,8 @@ export default function KpiDetailDrawer({ openTab, initialRange, onClose, stats 
                                         </div>
                                         <button
                                             type="button"
-                                            onClick={() => { onClose(); navigate(hu.last_chat_id ? '/chats' : '/users'); }}
-                                            className="px-3 py-2 rounded-xl bg-fuchsia-600/25 hover:bg-fuchsia-600/40 border border-fuchsia-500/40 text-xs font-black text-fuchsia-200 flex items-center gap-1 shrink-0"
+                                            onClick={() => { onClose(); navigate(hu.last_chat_id ? `/chats?chatId=${hu.last_chat_id}` : '/users'); }}
+                                            className="px-3 py-2 rounded-xl bg-fuchsia-600/25 hover:bg-fuchsia-600/40 border border-fuchsia-500/40 text-xs font-black text-fuchsia-200 flex items-center gap-1 shrink-0 cursor-pointer"
                                         >
                                             İncele <ArrowUpRight size={14} />
                                         </button>

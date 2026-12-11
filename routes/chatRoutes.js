@@ -79,15 +79,22 @@ const ADMIN_CHAT_SELECT = `
         op.bio as operator_bio,
         op.interests as operator_interests,
         op.managed_by as managed_by_id,
-        (SELECT content FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message,
-        (SELECT content_type FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message_type,
-        (SELECT sender_id FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message_sender_id,
-        (SELECT created_at FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message_time,
+        lm.content as last_message,
+        lm.content_type as last_message_type,
+        lm.sender_id as last_message_sender_id,
+        lm.created_at as last_message_time,
         (SELECT COUNT(*)::int FROM messages WHERE chat_id = c.id AND sender_id = c.user_id AND is_read = false) as unread_count,
         EXISTS (SELECT 1 FROM regular_customer_chats rc WHERE rc.chat_id = c.id) as is_regular_customer
     FROM chats c
     LEFT JOIN users u ON c.user_id = u.id
     LEFT JOIN users op ON c.operator_id = op.id
+    LEFT JOIN LATERAL (
+        SELECT content, content_type, sender_id, created_at
+        FROM messages
+        WHERE chat_id = c.id
+        ORDER BY created_at DESC
+        LIMIT 1
+    ) lm ON true
 `;
 
 function sanitizeAdminChatRow(row, req) {
@@ -200,17 +207,34 @@ router.get('/admin/regulars', authenticateToken, authorizeRole('admin', 'super_a
                 op.bio as operator_bio,
                 op.interests as operator_interests,
                 op.managed_by as managed_by_id,
-                (SELECT content FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message,
-                (SELECT content_type FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message_type,
-                (SELECT sender_id FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message_sender_id,
-                (SELECT created_at FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message_time,
+                lm.content as last_message,
+                lm.content_type as last_message_type,
+                lm.sender_id as last_message_sender_id,
+                lm.created_at as last_message_time,
                 (SELECT COUNT(*)::int FROM messages WHERE chat_id = c.id AND sender_id = c.user_id AND is_read = false) as unread_count,
                 TRUE as is_regular_customer
             FROM regular_customer_chats rc
             JOIN chats c ON c.id = rc.chat_id
             LEFT JOIN users u ON c.user_id = u.id
             LEFT JOIN users op ON c.operator_id = op.id
-            ORDER BY COALESCE(c.last_message_at, rc.created_at) DESC
+            LEFT JOIN LATERAL (
+                SELECT content, content_type, sender_id, created_at
+                FROM messages
+                WHERE chat_id = c.id
+                ORDER BY created_at DESC
+                LIMIT 1
+            ) lm ON true
+            ORDER BY
+                CASE
+                    WHEN (lm.sender_id IS NOT NULL AND lm.sender_id::text = c.user_id::text)
+                      OR EXISTS (
+                          SELECT 1 FROM messages um
+                          WHERE um.chat_id = c.id AND um.sender_id = c.user_id AND um.is_read = false
+                      )
+                    THEN 0
+                    ELSE 1
+                END ASC,
+                COALESCE(lm.created_at, c.last_message_at, rc.created_at) DESC NULLS LAST
         `);
         res.json(result.rows.map((row) => sanitizeAdminChatRow(row, req)));
     } catch (err) {
@@ -548,9 +572,20 @@ router.get('/admin', authenticateToken, authorizeRole('admin', 'super_admin', 'o
         await ensureRegularCustomersSchema();
         let query = ADMIN_CHAT_SELECT;
         const params = [];
-        // All staff, operators, moderators and admins see all chats that have messages
+        // Unanswered customer messages (last message from user OR unread user messages) always appear first on page 1
         query += ` WHERE EXISTS (SELECT 1 FROM messages m WHERE m.chat_id = c.id) `;
-        query += ` ORDER BY c.last_message_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
+        query += ` ORDER BY
+            CASE
+                WHEN (lm.sender_id IS NOT NULL AND lm.sender_id::text = c.user_id::text)
+                  OR EXISTS (
+                      SELECT 1 FROM messages um
+                      WHERE um.chat_id = c.id AND um.sender_id = c.user_id AND um.is_read = false
+                  )
+                THEN 0
+                ELSE 1
+            END ASC,
+            COALESCE(lm.created_at, c.last_message_at) DESC NULLS LAST
+            LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
         params.push(limit, offset);
 
         const result = await db.query(query, params);

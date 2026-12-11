@@ -3,6 +3,7 @@ const PANEL_FALLBACK_ROLES = new Set(['admin', 'super_admin', 'moderator', 'staf
 const PANEL_HEARTBEAT_TTL_MS = 120 * 1000;
 
 const onlineUserSockets = new Map(); // userIdStr -> Set<socketId>
+const onlineCustomerSockets = new Map(); // customer (role === 'user') userIdStr -> Set<socketId>
 const panelSockets = new Map(); // socketId -> { userId: string, role: string, lastSeenAt: number }
 
 function normalizeRole(role) {
@@ -46,6 +47,14 @@ function isUserSocketOnline(userId) {
 function getOnlineSocketUserIds() {
     const ids = [];
     for (const [uid, set] of onlineUserSockets.entries()) {
+        if (set && set.size > 0) ids.push(uid);
+    }
+    return ids;
+}
+
+function getOnlineCustomerSocketUserIds() {
+    const ids = [];
+    for (const [uid, set] of onlineCustomerSockets.entries()) {
         if (set && set.size > 0) ids.push(uid);
     }
     return ids;
@@ -108,6 +117,7 @@ function registerSocketConnection(io, socket) {
     if (!socket) return;
 
     const userId = socket.user?.id ? String(socket.user.id) : null;
+    const isCustomer = normalizeRole(socket.user?.role) === 'user';
     if (userId) {
         let userSet = onlineUserSockets.get(userId);
         const wasOnline = Boolean(userSet && userSet.size > 0);
@@ -116,8 +126,16 @@ function registerSocketConnection(io, socket) {
             onlineUserSockets.set(userId, userSet);
         }
         userSet.add(socket.id);
+        if (isCustomer) {
+            let custSet = onlineCustomerSockets.get(userId);
+            if (!custSet) {
+                custSet = new Set();
+                onlineCustomerSockets.set(userId, custSet);
+            }
+            custSet.add(socket.id);
+        }
         if (io && !wasOnline) {
-            io.emit('user_presence_changed', { userId, is_online: true });
+            io.emit('user_presence_changed', { userId, is_online: true, role: normalizeRole(socket.user?.role) });
         }
     }
 
@@ -141,13 +159,20 @@ function registerSocketConnection(io, socket) {
         markPanelSocketInactive(io, socket.id);
 
         if (userId) {
+            if (isCustomer) {
+                const custSet = onlineCustomerSockets.get(userId);
+                if (custSet) {
+                    custSet.delete(socket.id);
+                    if (custSet.size === 0) onlineCustomerSockets.delete(userId);
+                }
+            }
             const userSet = onlineUserSockets.get(userId);
             if (userSet) {
                 userSet.delete(socket.id);
                 if (userSet.size === 0) {
                     onlineUserSockets.delete(userId);
                     if (io) {
-                        io.emit('user_presence_changed', { userId, is_online: false });
+                        io.emit('user_presence_changed', { userId, is_online: false, role: normalizeRole(socket.user?.role) });
                     }
                 }
             }
@@ -157,6 +182,7 @@ function registerSocketConnection(io, socket) {
 
 function _resetPresenceForTests() {
     onlineUserSockets.clear();
+    onlineCustomerSockets.clear();
     panelSockets.clear();
 }
 
@@ -167,6 +193,7 @@ module.exports = {
     isPanelActive,
     isUserSocketOnline,
     getOnlineSocketUserIds,
+    getOnlineCustomerSocketUserIds,
     isProfileOnline,
     registerSocketConnection,
     markPanelSocketActive,

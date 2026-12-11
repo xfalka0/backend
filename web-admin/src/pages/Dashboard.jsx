@@ -108,23 +108,73 @@ export default function Dashboard() {
         }
     };
 
+    const fetchLivePulse = async () => {
+        if (isOperator) return;
+        try {
+            const token = localStorage.getItem('token');
+            if (!token) return;
+            const res = await axios.get(`${API_URL}/api/admin/live-pulse`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            if (res?.data) {
+                setStats((prev) => (prev ? { ...prev, livePulse: res.data } : prev));
+            }
+        } catch (err) {
+            // Silent transient retry on next tick/event
+        }
+    };
+
     useEffect(() => {
         fetchDashboard();
 
         const socket = io(SOCKET_URL, {
-            auth: { token: localStorage.getItem('token') },
+            auth: { token: localStorage.getItem('token'), client: 'web-admin' },
             transports: ['websocket', 'polling']
         });
 
+        let pulseTimer = null;
+        const schedulePulseRefresh = (delayMs = 500) => {
+            if (isOperator) return;
+            clearTimeout(pulseTimer);
+            pulseTimer = setTimeout(() => {
+                fetchLivePulse();
+            }, delayMs);
+        };
+
         socket.on('new_activity', (newActivity) => {
             setActivities((prev) => [newActivity, ...prev].slice(0, 20));
+            if (['free_messages_exhausted', 'push_unregistered', 'register', 'login'].includes(newActivity?.action_type)) {
+                schedulePulseRefresh(400);
+            }
+        });
+
+        socket.on('user_presence_changed', (payload) => {
+            if (!payload?.role || payload.role === 'user') {
+                schedulePulseRefresh(350);
+            }
+        });
+
+        socket.on('admin_balance_update', () => {
+            schedulePulseRefresh(450);
         });
 
         socket.on('new_payment', () => {
             if (!isOperator) fetchDashboard();
         });
 
-        return () => socket.disconnect();
+        const intervalId = !isOperator
+            ? setInterval(() => {
+                if (document.visibilityState === 'visible') {
+                    fetchLivePulse();
+                }
+            }, 10000)
+            : null;
+
+        return () => {
+            clearTimeout(pulseTimer);
+            if (intervalId) clearInterval(intervalId);
+            socket.disconnect();
+        };
     }, [isOperator]);
 
     const fetchCustomNewUsers = async () => {
@@ -723,16 +773,22 @@ export default function Dashboard() {
                         {rightTab === 'hot' && (pulse.hotZeroCoinUsers || []).map((hu) => (
                             <div key={hu.id} className="p-3 rounded-2xl bg-slate-900/70 border border-white/5 flex items-center justify-between gap-3">
                                 <div className="flex items-center gap-3 min-w-0">
-                                    <img src={hu.avatar_url || 'https://via.placeholder.com/80'} alt="" className="w-10 h-10 rounded-xl object-cover border border-amber-500/30 shrink-0" />
+                                    <div className="relative shrink-0">
+                                        <img src={hu.avatar_url || 'https://via.placeholder.com/80'} alt="" className="w-10 h-10 rounded-xl object-cover border border-amber-500/30" />
+                                        {hu.is_online && <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-[#090b16]" title="Şu an çevrimiçi" />}
+                                    </div>
                                     <div className="min-w-0">
-                                        <p className="text-xs font-black text-white truncate">{hu.display_name || hu.username}</p>
+                                        <div className="flex items-center gap-1.5 min-w-0">
+                                            <p className="text-xs font-black text-white truncate">{hu.display_name || hu.username}</p>
+                                            {hu.is_online && <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[9px] font-black shrink-0">Online</span>}
+                                        </div>
                                         <p className="text-[11px] text-slate-400 truncate">{hu.city || 'Şehir yok'} • 🪙 {hu.balance} Coin • {hu.pay_count > 0 ? `${hu.pay_count} alım` : 'Yeni'}</p>
                                     </div>
                                 </div>
                                 <button
                                     type="button"
-                                    onClick={() => navigate(hu.last_chat_id ? '/chats' : '/users')}
-                                    className="px-2.5 py-1.5 rounded-xl bg-amber-500/20 border border-amber-500/30 text-amber-300 text-[11px] font-black shrink-0"
+                                    onClick={() => navigate(hu.last_chat_id ? `/chats?chatId=${hu.last_chat_id}` : '/users')}
+                                    className="px-2.5 py-1.5 rounded-xl bg-amber-500/20 border border-amber-500/30 text-amber-300 text-[11px] font-black shrink-0 cursor-pointer"
                                 >
                                     Sohbet →
                                 </button>

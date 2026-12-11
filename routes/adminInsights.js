@@ -18,9 +18,29 @@ const {
     runDailySummaryJob,
 } = require('../services/dailySummaryEmailService');
 const { getAiStatus } = require('../services/aiChatService');
-const { ensureMessageAttributionColumns, PAYMENT_ATTRIBUTION_LATERAL_SQL } = require('../utils/paymentAttribution');
+const { getLivePulseStats } = require('../services/adminStatsService');
+const {
+    getStaffPanelSettings,
+    updateStaffPanelSettings,
+    ensureStaffLedger,
+    queryStaffAttributionTotals,
+    getStaffOverviewStats,
+    listAllStaffWithEarnings,
+    updateStaffLedgerRecord,
+} = require('../services/staffLedgerService');
 
 const adminOnly = [authenticateToken, authorizeRole('admin', 'super_admin')];
+
+// 0) Real-time Live Activity & Funnel Radar (uncached lightweight pulse)
+router.get('/live-pulse', ...adminOnly, async (req, res) => {
+    try {
+        const pulse = await getLivePulseStats(req);
+        res.json(pulse);
+    } catch (err) {
+        console.error('[LIVE PULSE ERROR]:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
 
 // 1) Retention + 8-week Cohort (fixes legacy /api/admin/analytics/retention)
 router.get('/analytics/retention', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
@@ -98,105 +118,11 @@ router.get('/subscriptions/overview', authenticateToken, authorizeRole('admin', 
     }
 });
 
-let modLedgerEnsuredPromise = null;
-
-async function ensureModeratorEarningsLedger(database, reqUser) {
-    if (!modLedgerEnsuredPromise) {
-        modLedgerEnsuredPromise = (async () => {
-            await database.query(`
-                CREATE TABLE IF NOT EXISTS moderator_earnings_ledger (
-                    id SERIAL PRIMARY KEY,
-                    moderator_id VARCHAR(64),
-                    base_receivable NUMERIC(12,2) NOT NULL DEFAULT 0.00,
-                    paid_amount NUMERIC(12,2) NOT NULL DEFAULT 0.00,
-                    share_pct NUMERIC(5,2) NOT NULL DEFAULT 50.00,
-                    accrual_start_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-                )
-            `);
-            await database.query('ALTER TABLE moderator_earnings_ledger ADD COLUMN IF NOT EXISTS moderator_id VARCHAR(64)');
-            await database.query('ALTER TABLE moderator_earnings_ledger ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()');
-            await database.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_mod_ledger_mod_id ON moderator_earnings_ledger (moderator_id) WHERE moderator_id IS NOT NULL');
-
-            // Legacy table compatibility: attach sequence if `id` lacks a DEFAULT
-            const idColRes = await database.query(
-                `SELECT data_type, column_default
-                 FROM information_schema.columns
-                 WHERE table_schema = 'public'
-                   AND table_name = 'moderator_earnings_ledger'
-                   AND column_name = 'id'
-                 LIMIT 1`
-            );
-            const idCol = idColRes.rows[0];
-            if (idCol && !idCol.column_default && ['integer', 'bigint', 'smallint'].includes(idCol.data_type)) {
-                await database.query('CREATE SEQUENCE IF NOT EXISTS moderator_earnings_ledger_id_seq');
-                await database.query(`SELECT setval('moderator_earnings_ledger_id_seq', COALESCE((SELECT MAX(id) FROM moderator_earnings_ledger), 0) + 1, false)`);
-                await database.query(`ALTER TABLE moderator_earnings_ledger ALTER COLUMN id SET DEFAULT nextval('moderator_earnings_ledger_id_seq')`);
-            }
-        })().catch((err) => {
-            modLedgerEnsuredPromise = null;
-            throw err;
-        });
-    }
-    await modLedgerEnsuredPromise;
-
-    const modId = String(reqUser?.id || '1');
-    const existing = await database.query(
-        'SELECT base_receivable, paid_amount, share_pct, accrual_start_at, updated_at FROM moderator_earnings_ledger WHERE moderator_id = $1 LIMIT 1',
-        [modId]
-    );
-    if (existing.rows.length > 0) return existing.rows[0];
-
-    const uname = `${reqUser?.username || ''} ${reqUser?.email || ''} ${reqUser?.display_name || ''}`.toLowerCase();
-    const initialBase = uname.includes('caglar') ? 6800.00 : 0.00;
-
-    const idMetaRes = await database.query(
-        `SELECT data_type, column_default
-         FROM information_schema.columns
-         WHERE table_schema = 'public'
-           AND table_name = 'moderator_earnings_ledger'
-           AND column_name = 'id'
-         LIMIT 1`
-    );
-    const idMeta = idMetaRes.rows[0];
-    const needsExplicitId = idMeta && !idMeta.column_default && !['integer', 'bigint', 'smallint'].includes(idMeta.data_type);
-
-    const inserted = needsExplicitId
-        ? await database.query(
-            `INSERT INTO moderator_earnings_ledger (id, moderator_id, base_receivable, paid_amount, share_pct, accrual_start_at, updated_at)
-             VALUES (
-                 $3,
-                 $1,
-                 $2,
-                 0.00,
-                 50.00,
-                 (date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul'),
-                 (date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')
-             )
-             ON CONFLICT (moderator_id) WHERE moderator_id IS NOT NULL DO UPDATE SET updated_at = moderator_earnings_ledger.updated_at
-             RETURNING base_receivable, paid_amount, share_pct, accrual_start_at, updated_at`,
-            [modId, initialBase, idMeta.data_type === 'uuid' ? crypto.randomUUID() : modId]
-        )
-        : await database.query(
-            `INSERT INTO moderator_earnings_ledger (moderator_id, base_receivable, paid_amount, share_pct, accrual_start_at, updated_at)
-             VALUES (
-                 $1,
-                 $2,
-                 0.00,
-                 50.00,
-                 (date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul'),
-                 (date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')
-             )
-             ON CONFLICT (moderator_id) WHERE moderator_id IS NOT NULL DO UPDATE SET updated_at = moderator_earnings_ledger.updated_at
-             RETURNING base_receivable, paid_amount, share_pct, accrual_start_at, updated_at`,
-            [modId, initialBase]
-        );
-    return inserted.rows[0];
-}
-
 const MOD_OVERVIEW_CACHE_TTL_MS = 5000;
 const modOverviewCache = new Map();
 const modOverviewInFlight = new Map();
+const staffOverviewCache = new Map();
+const staffOverviewInFlight = new Map();
 
 // 3.5) Moderatör Genel Bakış (Moderatörün kendi getirdiği ödemelerden %35 kesinti sonrası Net'in %50 payı + mevcut alacak)
 router.get('/moderator/overview', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
@@ -216,14 +142,13 @@ router.get('/moderator/overview', authenticateToken, authorizeRole('admin', 'sup
         }
 
         const task = (async () => {
-            await ensureMessageAttributionColumns();
             const [ledger, schema] = await Promise.all([
-                ensureModeratorEarningsLedger(db, req.user),
+                ensureStaffLedger(db, req.user, 50),
                 getSchemaAvailability(db),
             ]);
 
             const [
-                modRevRes,
+                modTotals,
                 platformRevRes,
                 sales7dRes,
                 targetRes,
@@ -232,42 +157,7 @@ router.get('/moderator/overview', authenticateToken, authorizeRole('admin', 'sup
                 storiesRes,
                 profilesRes,
             ] = await Promise.all([
-                // Calculate ONLY payments attributed to this moderator (filtered to relevant window before LATERAL join)
-                db.query(
-                    `WITH bounds AS (
-                        SELECT
-                            (date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul') AS today_start,
-                            ((date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') - INTERVAL '1 day') AT TIME ZONE 'Europe/Istanbul') AS yesterday_start
-                    ),
-                    eff AS (
-                        SELECT
-                            b.today_start,
-                            b.yesterday_start,
-                            CASE
-                                WHEN $4::numeric = 0
-                                 AND $2::timestamptz > b.today_start
-                                 AND ($5::timestamptz IS NULL OR ABS(EXTRACT(EPOCH FROM ($5::timestamptz - $2::timestamptz))) < 5)
-                                THEN b.today_start
-                                ELSE $2::timestamptz
-                            END AS accrual_from
-                        FROM bounds b
-                    )
-                    SELECT
-                        COALESCE(SUM(CASE WHEN p.created_at >= e.today_start THEN p.amount ELSE 0 END), 0)::numeric(12,2) AS mod_gross_today,
-                        COUNT(*) FILTER (WHERE p.created_at >= e.today_start)::int AS mod_orders_today,
-                        COALESCE(SUM(CASE WHEN p.created_at >= e.yesterday_start AND p.created_at < e.today_start THEN p.amount ELSE 0 END), 0)::numeric(12,2) AS mod_gross_yesterday,
-                        COALESCE(SUM(CASE WHEN p.created_at >= e.accrual_from THEN p.amount ELSE 0 END), 0)::numeric(12,2) AS mod_gross_since
-                    FROM payments p
-                    CROSS JOIN eff e
-                    ${PAYMENT_ATTRIBUTION_LATERAL_SQL}
-                    WHERE COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')
-                      AND p.created_at >= LEAST(e.yesterday_start, e.accrual_from)
-                      AND (
-                          attr.attr_staff_id::text = $1::text
-                          OR ($3::text <> '' AND LOWER(COALESCE(attr.attr_staff_email, '')) = $3::text)
-                      )`,
-                    [moderatorId, ledger.accrual_start_at, staffEmail, Number(ledger.paid_amount || 0), ledger.updated_at || null]
-                ),
+                queryStaffAttributionTotals(db, { staffId: moderatorId, staffEmail, ledger }),
                 // Platform-wide today & yesterday total gross/net (matches Admin Dashboard bounds)
                 db.query(`
                     WITH bounds AS (
@@ -342,29 +232,20 @@ router.get('/moderator/overview', authenticateToken, authorizeRole('admin', 'sup
                 `).catch(() => ({ rows: [{ total_active: 0, added_today: 0 }] })),
             ]);
 
-            const mr = modRevRes.rows[0] || {};
-            const grossToday = Number(mr.mod_gross_today || 0);
-            const grossYesterday = Number(mr.mod_gross_yesterday || 0);
-            const todayOrders = Number(mr.mod_orders_today || 0);
-
-            const todayNet = Number((grossToday * 0.65).toFixed(2));
-            const yesterdayNet = Number((grossYesterday * 0.65).toFixed(2));
-
-            const sharePct = Number(ledger.share_pct || 50);
-            const shareRate = sharePct / 100;
-
-            const todayModeratorShare = Number((todayNet * shareRate).toFixed(2));
-            const yesterdayModeratorShare = Number((yesterdayNet * shareRate).toFixed(2));
-            const todayDeltaPct = yesterdayModeratorShare > 0
-                ? Number((((todayModeratorShare - yesterdayModeratorShare) / yesterdayModeratorShare) * 100).toFixed(1))
-                : (todayModeratorShare > 0 ? 100 : 0);
-
-            const grossSince = Number(mr.mod_gross_since || 0);
-            const netSince = Number((grossSince * 0.65).toFixed(2));
-            const earnedSinceCutoff = Number((netSince * shareRate).toFixed(2));
-            const baseReceivable = Number(ledger.base_receivable || 0);
-            const paidAmount = Number(ledger.paid_amount || 0);
-            const totalModeratorBalance = Math.max(0, Number((baseReceivable + earnedSinceCutoff - paidAmount).toFixed(2)));
+            const {
+                grossToday,
+                todayNet,
+                yesterdayNet,
+                todayOrders,
+                todayDeltaPct,
+                sharePct,
+                todayShare: todayModeratorShare,
+                yesterdayShare: yesterdayModeratorShare,
+                baseReceivable,
+                earnedSinceCutoff,
+                paidAmount,
+                totalBalance: totalModeratorBalance,
+            } = modTotals;
 
             const pr = platformRevRes.rows[0] || {};
             const platformTodayGross = Number(Number(pr.site_gross_today || 0).toFixed(2));
@@ -455,27 +336,95 @@ router.get('/moderator/overview', authenticateToken, authorizeRole('admin', 'sup
 // Admin can adjust/record payout on moderator receivable ledger
 router.put('/moderator/ledger', ...adminOnly, async (req, res) => {
     try {
-        const { moderator_id, base_receivable, add_paid_amount, reset_accrual } = req.body || {};
+        const { moderator_id } = req.body || {};
         const targetModId = String(moderator_id || req.user?.id || '1');
-        const cur = await ensureModeratorEarningsLedger(db, { id: targetModId, username: '' });
-
-        const nextBase = base_receivable !== undefined ? Math.max(0, Number(base_receivable) || 0) : Number(cur.base_receivable || 0);
-        const nextPaid = add_paid_amount !== undefined
-            ? Math.max(0, Number(cur.paid_amount || 0) + (Number(add_paid_amount) || 0))
-            : Number(cur.paid_amount || 0);
-
-        const upd = await db.query(
-            `UPDATE moderator_earnings_ledger
-             SET base_receivable = $1,
-                 paid_amount = $2,
-                 accrual_start_at = CASE WHEN $3 THEN NOW() ELSE accrual_start_at END,
-                 updated_at = CASE WHEN $3 THEN NOW() + INTERVAL '10 seconds' ELSE NOW() END
-             WHERE moderator_id = $4
-             RETURNING *`,
-            [nextBase, nextPaid, Boolean(reset_accrual), targetModId]
-        );
+        const updated = await updateStaffLedgerRecord(db, targetModId, req.body);
         modOverviewCache.delete(targetModId);
-        res.json(upd.rows[0]);
+        staffOverviewCache.delete(targetModId);
+        res.json(updated);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// 3.6) Personel Genel Bakış (Yalnızca giriş yapan personelin kendi satışları, komisyonu, hedefleri ve coin rehberi)
+router.get('/staff/overview', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator', 'staff', 'operator'), async (req, res) => {
+    try {
+        const staffId = String(req.user?.id || '');
+        const bypassCache = req.query.refresh === '1' || req.query.refresh === 'true';
+        const nowMs = Date.now();
+        const cached = !bypassCache ? staffOverviewCache.get(staffId) : null;
+        if (cached && cached.expiresAt > nowMs) {
+            return res.json(cached.data);
+        }
+
+        if (!bypassCache && staffOverviewInFlight.has(staffId)) {
+            const payload = await staffOverviewInFlight.get(staffId);
+            return res.json(payload);
+        }
+
+        const task = (async () => {
+            const payload = await getStaffOverviewStats(db, req.user);
+            staffOverviewCache.set(staffId, {
+                data: payload,
+                expiresAt: Date.now() + MOD_OVERVIEW_CACHE_TTL_MS,
+            });
+            return payload;
+        })();
+
+        staffOverviewInFlight.set(staffId, task);
+        try {
+            const payload = await task;
+            res.json(payload);
+        } finally {
+            staffOverviewInFlight.delete(staffId);
+        }
+    } catch (err) {
+        console.error('[STAFF OVERVIEW ERROR]:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Admin: Get & update global Staff Panel Settings (default %, targets, announcement, coin guide)
+router.get('/staff/settings', ...adminOnly, async (req, res) => {
+    try {
+        const settings = await getStaffPanelSettings(db);
+        res.json(settings);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+router.put('/staff/settings', ...adminOnly, async (req, res) => {
+    try {
+        const settings = await updateStaffPanelSettings(db, req.body);
+        staffOverviewCache.clear();
+        modOverviewCache.clear();
+        res.json(settings);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Admin: List all staff/moderators with their commission %, today earnings, and pending balance
+router.get('/staff/earnings', ...adminOnly, async (req, res) => {
+    try {
+        const list = await listAllStaffWithEarnings(db);
+        res.json(list);
+    } catch (err) {
+        console.error('[STAFF EARNINGS LIST ERROR]:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Admin: Update a specific staff/moderator's commission rate %, base receivable, or payout
+router.put('/staff/ledger/:staffId', ...adminOnly, async (req, res) => {
+    try {
+        const targetId = String(req.params.staffId || '');
+        const updated = await updateStaffLedgerRecord(db, targetId, req.body);
+        staffOverviewCache.delete(targetId);
+        modOverviewCache.delete(targetId);
+        res.json(updated);
     } catch (err) {
         res.status(500).json({ error: err.message });
     }

@@ -51,14 +51,38 @@ const formatMessagePreview = (msg) => {
     return msg;
 };
 
+const isChatUnanswered = (chat) => {
+    if (!chat) return false;
+    const isLastFromUser = Boolean(
+        chat.last_message_sender_id &&
+        chat.user_id &&
+        chat.last_message_sender_id.toString() === chat.user_id.toString()
+    );
+    return isLastFromUser || Number(chat.unread_count || 0) > 0;
+};
+
+const getChatSortTimeMs = (chat) => {
+    const raw = chat?.last_message_time || chat?.last_message_at;
+    const ts = raw ? new Date(raw).getTime() : 0;
+    return Number.isNaN(ts) ? 0 : ts;
+};
+
+const sortAdminChatsPriority = (list) => {
+    if (!Array.isArray(list)) return [];
+    return [...list].sort((a, b) => {
+        const aUnanswered = isChatUnanswered(a) ? 0 : 1;
+        const bUnanswered = isChatUnanswered(b) ? 0 : 1;
+        if (aUnanswered !== bUnanswered) return aUnanswered - bUnanswered;
+        return getChatSortTimeMs(b) - getChatSortTimeMs(a);
+    });
+};
+
 const getWaitingTime = (chat) => {
     if (!chat) return null;
     const msgTime = chat.last_message_time || chat.last_message_at;
     if (!msgTime) return null;
 
-    const isUserSender = (chat.last_message_sender_id && chat.user_id && chat.last_message_sender_id.toString() === chat.user_id.toString()) || (chat.unread_count > 0);
-
-    if (!isUserSender) {
+    if (!isChatUnanswered(chat)) {
         return null;
     }
 
@@ -425,7 +449,7 @@ const Chats = () => {
                 if (chatListRef.current && chatListRef.current.scrollTop > 0) {
                     pendingChatListScrollRef.current = chatListRef.current.scrollTop;
                 }
-                setChats(prev => prev.map(c => {
+                setChats(prev => sortAdminChatsPriority(prev.map(c => {
                     if (c.id != msg.chat_id) return c;
                     const nextAiCount = msg.sender_source === 'ai'
                         ? Math.min(5, Number(c.user_ai_messages_count || 0) + 1)
@@ -435,10 +459,11 @@ const Chats = () => {
                         last_message: msg.content ?? c.last_message,
                         last_message_sender_id: msg.sender_id,
                         last_message_at: msg.created_at || c.last_message_at,
+                        last_message_time: msg.created_at || c.last_message_time,
                         user_ai_messages_count: nextAiCount,
                         unread_count: 0
                     };
-                }));
+                })));
                 if (msg.sender_source === 'ai') {
                     setSelectedChat(prev => (prev && prev.id == msg.chat_id)
                         ? { ...prev, user_ai_messages_count: Math.min(5, Number(prev.user_ai_messages_count || 0) + 1) }
@@ -647,13 +672,13 @@ const Chats = () => {
                 setChats(prev => {
                     const existingIds = new Set(prev.map(c => c.id));
                     const newChats = res.data.filter(c => !existingIds.has(c.id));
-                    return [...prev, ...newChats];
+                    return sortAdminChatsPriority([...prev, ...newChats]);
                 });
             } else {
                 if (list && currentScroll > 0) {
                     pendingChatListScrollRef.current = currentScroll;
                 }
-                setChats(res.data);
+                setChats(sortAdminChatsPriority(res.data));
                 // Auto-restore last selected chat on desktop reload only; on phones start on the Sohbetler list
                 const isDesktop = !isPhoneDevice();
                 const lastChatId = localStorage.getItem('fiva_admin_last_chat_id');
@@ -752,7 +777,7 @@ const Chats = () => {
                 if (chatListRef.current && chatListRef.current.scrollTop > 0) {
                     pendingChatListScrollRef.current = chatListRef.current.scrollTop;
                 }
-                setChats(prev => prev.map(c => c.id === chat.id ? { ...c, unread_count: 0 } : c));
+                setChats(prev => sortAdminChatsPriority(prev.map(c => c.id === chat.id ? { ...c, unread_count: 0 } : c)));
             }
         } catch (err) {
             console.error('Error fetching messages:', err);
@@ -1588,7 +1613,10 @@ const Chats = () => {
                     <div className="flex items-center gap-1.5 min-w-0 flex-1 flex-nowrap">
                         <button
                             type="button"
-                            onClick={() => setSidebarTab('chats')}
+                            onClick={() => {
+                                setSidebarTab('chats');
+                                setChatPage(0);
+                            }}
                             className={`flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border text-[11px] font-black tracking-wide whitespace-nowrap flex items-center justify-center gap-1 transition cursor-pointer ${
                                 sidebarTab === 'chats'
                                     ? 'bg-gradient-to-r from-rose-500/[0.16] via-fuchsia-500/[0.08] to-transparent border-rose-400/30 text-white shadow'
@@ -1809,9 +1837,24 @@ const Chats = () => {
                                 >
                                     ‹ Önceki
                                 </button>
-                                <span className="text-[11px] font-bold text-slate-400 tabular-nums">
-                                    Sayfa {safeChatPage + 1} · {safeChatPage * CHATS_PER_PAGE + 1}–{Math.min((safeChatPage + 1) * CHATS_PER_PAGE, chats.length)}
-                                </span>
+                                <div className="flex items-center gap-1.5">
+                                    <span className="text-[11px] font-bold text-slate-400 tabular-nums">
+                                        Sayfa {safeChatPage + 1} · {safeChatPage * CHATS_PER_PAGE + 1}–{Math.min((safeChatPage + 1) * CHATS_PER_PAGE, chats.length)}
+                                    </span>
+                                    {safeChatPage > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setChatPage(0);
+                                                if (chatListRef.current) chatListRef.current.scrollTop = 0;
+                                            }}
+                                            className="px-1.5 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-[10px] font-black text-rose-200 transition cursor-pointer"
+                                            title="En yeni cevaplanmamış mesajlara (1. sayfaya) dön"
+                                        >
+                                            1. Sayfa
+                                        </button>
+                                    )}
+                                </div>
                                 <button
                                     type="button"
                                     disabled={safeChatPage >= maxChatPage && !(chats.length >= 50 && hasMoreServerChats)}
@@ -2924,9 +2967,10 @@ const Chats = () => {
                     if (!chat) return;
                     setChats((prev) => {
                         const filtered = prev.filter((c) => String(c.id) !== String(chat.id));
-                        return [chat, ...filtered];
+                        return sortAdminChatsPriority([chat, ...filtered]);
                     });
                     setSidebarTab('chats');
+                    setChatPage(0);
                     fetchMessages(chat);
                 }}
             />

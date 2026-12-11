@@ -2228,84 +2228,6 @@ app.get('/admin/*', (req, res) => {
 // Helper: Log Activity & Emit Socket Event
 // --- REST API ROUTES ---
 
-// GET USER PROFILE
-app.get('/api/users/:id', async (req, res) => {
-    try {
-        const result = await db.query('SELECT * FROM users WHERE id::text = $1::text', [req.params.id]);
-        if (result.rows.length === 0) return res.status(404).json({ error: 'User not found' });
-        
-        // Fetch follower counts and gifts
-        const [following, followers, gifts] = await Promise.all([
-            db.query('SELECT COUNT(*) FROM favorites WHERE user_id::text = $1::text', [req.params.id]),
-            db.query('SELECT COUNT(*) FROM favorites WHERE target_user_id::text = $1::text', [req.params.id]),
-            db.query(`
-                SELECT COUNT(*) FROM messages m 
-                JOIN chats c ON m.chat_id = c.id 
-                WHERE ((c.user_id::text = $1::text AND m.sender_id::text <> c.user_id::text) 
-                    OR (c.operator_id::text = $1::text AND m.sender_id::text <> c.operator_id::text)) 
-                  AND m.gift_id IS NOT NULL
-            `, [req.params.id]).catch(() => ({ rows: [{ count: 0 }] }))
-        ]);
-        
-        let userData = result.rows[0];
-        userData.followers_count = parseInt(followers.rows[0]?.count || 0, 10);
-        userData.following_count = parseInt(following.rows[0]?.count || 0, 10);
-        userData.gifts_count = parseInt(gifts.rows[0]?.count || 0, 10);
-
-        const sanitized = sanitizeUser(userData, req);
-        
-        // Check if requester is owner or admin (via optional token)
-        let isOwnerOrAdmin = false;
-        try {
-            const authHeader = req.headers['authorization'];
-            const token = authHeader && authHeader.split(' ')[1];
-            if (token) {
-                const decoded = jwt.verify(token, JWT_SECRET);
-                if (decoded && (decoded.id?.toString() === req.params.id.toString() || decoded.role === 'admin' || decoded.role === 'super_admin')) {
-                    isOwnerOrAdmin = true;
-                }
-            }
-        } catch (_) {}
-
-        if (!isOwnerOrAdmin) {
-            delete sanitized.email;
-            delete sanitized.phone;
-            delete sanitized.fcm_token;
-            delete sanitized.device_token;
-            delete sanitized.balance;
-            delete sanitized.coin_balance;
-            delete sanitized.diamond_balance;
-        }
-
-        res.json(sanitized);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// GET USER ALBUM
-app.get('/api/users/:id/album', async (req, res) => {
-    try {
-        const { id } = req.params;
-        const result = await db.query('SELECT photos FROM users WHERE id = $1', [id]);
-        
-        if (result.rows.length === 0) {
-            return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
-        }
-
-        const photos = result.rows[0].photos || [];
-        
-        // Use sanitizeUser to rewrite URLs (photos array handling is inside)
-        const dummyUser = { photos };
-        const sanitized = sanitizeUser(dummyUser, req);
-        
-        res.json(sanitized.photos);
-    } catch (err) {
-        console.error('[ALBUM FETCH ERROR]:', err.message);
-        res.status(500).json({ error: err.message });
-    }
-});
-
 // SYNC ALBUMS (One-time migration to move approved photos to users table)
 app.get('/api/admin/sync-albums', async (req, res) => {
     try {
@@ -2328,66 +2250,6 @@ app.get('/api/admin/sync-albums', async (req, res) => {
         }
         
         res.json({ success: true, migrated_count: count });
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// UPDATE USER PROFILE
-app.put('/api/users/:id', authenticateToken, async (req, res) => {
-    const { id } = req.params;
-
-    // Authorization check: User can update own profile, Admins can update any
-    if (req.user.id.toString() !== id.toString() && req.user.role !== 'admin' && req.user.role !== 'super_admin') {
-        return res.status(403).json({ error: 'Yetkisiz işlem. Başkasının profilini güncelleyemezsiniz.' });
-    }
-    const { name, display_name, age, gender, bio, job, edu } = req.body;
-
-    if (age !== undefined && age !== null && age !== '') {
-        const ageCheck = validateAge(age);
-        if (!ageCheck.valid) return res.status(400).json({ error: ageCheck.error });
-    }
-
-    // Check text for phone numbers / forbidden words
-    const nameToCheck = name || display_name;
-    if (nameToCheck) {
-        const check = checkProfileText(nameToCheck);
-        if (!check.safe) {
-            return res.status(400).json({ error: `Adınızda uygunsuz içerik tespit edildi: ${check.reason}` });
-        }
-    }
-    if (bio) {
-        const check = checkProfileText(bio);
-        if (!check.safe) {
-            return res.status(400).json({ error: check.reason });
-        }
-    }
-    if (req.body?.avatar_url && req.user.role !== 'admin' && req.user.role !== 'super_admin') {
-        const photoCheck = await checkPhotoSecurity(req.body.avatar_url);
-        if (!photoCheck.safe) {
-            return res.status(400).json({ error: photoCheck.reason || 'Uygunsuz profil fotoğrafı tespit edildi.' });
-        }
-    }
-
-    // Synchronize name and display_name
-    const finalName = name || display_name;
-    const finalDisplayName = display_name || name;
-
-    try {
-        const result = await db.query(
-            `UPDATE users 
-             SET display_name = COALESCE($1, display_name),
-                 name = COALESCE($2, name),
-                 age = COALESCE($3::INTEGER, age),
-                 bio = COALESCE($4, bio),
-                 job = COALESCE($5, job),
-                 edu = COALESCE($6, edu)
-             WHERE id = $7 RETURNING *`,
-            [finalDisplayName || null, finalName || null, age ? parseInt(age) : null, bio || null, job || null, edu || null, id]
-        );
-
-        if (result.rows.length === 0) return res.status(404).json({ error: 'User not found' });
-        res.json(sanitizeUser(result.rows[0], req));
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
@@ -2940,76 +2802,11 @@ app.get('/api/admin/activities', authenticateToken, authorizeRole('admin', 'supe
     }
 });
 
-// GET ADMIN PAYMENTS
-app.get('/api/admin/payments', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
-    try {
-        const query = `
-            SELECT t.*, u.username as user_name, u.email 
-            FROM transactions t
-            LEFT JOIN users u ON t.user_id = u.id
-            ORDER BY t.created_at DESC
-            LIMIT 100
-        `;
-        const result = await db.query(query);
-        res.json(result.rows);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
 // GET ALL STAFF (Admins, Moderators, Operators)
 app.get('/api/admin/staff', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
     try {
         const result = await db.query("SELECT id, username, email, role, created_at FROM users WHERE role IN ('admin', 'moderator', 'operator', 'staff') ORDER BY created_at DESC");
         res.json(result.rows);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// COIN PACKAGES API
-app.get('/api/admin/packages', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
-    try {
-        const result = await db.query('SELECT * FROM coin_packages ORDER BY price ASC');
-        res.json(result.rows);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
-app.post('/api/admin/packages', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
-    const { name, coins, price, is_popular, revenuecat_id, description, is_active } = req.body;
-    try {
-        const result = await db.query(
-            'INSERT INTO coin_packages (name, coins, price, is_popular, revenuecat_id, description, is_active) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *',
-            [name, coins, price, is_popular || false, revenuecat_id, description, is_active !== false]
-        );
-        res.status(201).json(result.rows[0]);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
-app.put('/api/admin/packages/:id', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
-    const { id } = req.params;
-    const { name, coins, price, is_popular, revenuecat_id, description, is_active } = req.body;
-    try {
-        const result = await db.query(
-            'UPDATE coin_packages SET name = $1, coins = $2, price = $3, is_popular = $4, revenuecat_id = $5, description = $6, is_active = $7 WHERE id = $8 RETURNING *',
-            [name, coins, price, is_popular, revenuecat_id, description, is_active, id]
-        );
-        if (result.rows.length === 0) return res.status(404).json({ error: 'Paket bulunamadı.' });
-        res.json(result.rows[0]);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
-app.delete('/api/admin/packages/:id', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
-    const { id } = req.params;
-    try {
-        await db.query('DELETE FROM coin_packages WHERE id = $1', [id]);
-        res.json({ success: true });
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
@@ -3406,23 +3203,6 @@ app.post('/api/admin/users/:id/balance', authenticateToken, authorizeRole('admin
 
 
 
-// GET ADMIN ACTIVITIES
-app.get('/api/admin/activities', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
-    try {
-        const query = `
-            SELECT a.*, u.username as user_name, u.avatar_url as user_avatar 
-            FROM activities a
-            LEFT JOIN users u ON a.user_id = u.id
-            ORDER BY a.created_at DESC
-            LIMIT 20
-        `;
-        const result = await db.query(query);
-        res.json(result.rows);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
 // GET PERSONAL STATS (For Operators and Staff)
 app.get('/api/admin/my-stats', authenticateToken, async (req, res) => {
     try {
@@ -3526,122 +3306,6 @@ app.put('/api/admin/users/:id/role', authenticateToken, authorizeRole('admin', '
 
 // --- OPERATOR MANAGEMENT (Admin Panel) ---
 
-// CREATE OPERATOR
-app.post('/api/operators', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
-    const { name, gender, bio, avatar_url, photos, age, category, job, relationship, zodiac, vip_level, interests, city } = req.body;
-
-    try {
-        await db.query('BEGIN');
-        
-        // Ensure dummy username/email are unique
-        const uniqueId = Date.now() + '-' + Math.round(Math.random() * 1e9);
-        const username = `op_${name ? name.toLowerCase().replace(/\s+/g, '_') : 'unnamed'}_${uniqueId}`;
-        const email = `${username}@fiva.admin`;
-        const dummyPassword = await bcrypt.hash('op_pass_123!', 10);
-
-        // Name to Gender prediction if not set
-        let finalGender = gender;
-        if (!finalGender) {
-            const nameLower = (name || '').toLowerCase();
-            const MALE_NAMES_ARRAY = ['ahmet', 'mehmet', 'ali', 'can', 'burak', 'emre', 'mustafa', 'murat', 'hasan', 'huseyin'];
-            const isMale = MALE_NAMES_ARRAY.some(m => nameLower.includes(m));
-            finalGender = isMale ? 'erkek' : 'kadin';
-        }
-
-        const randomBoy = (finalGender === 'kadin') ? String(Math.floor(Math.random() * (170 - 155 + 1)) + 155) : '175';
-        
-        const CITIES = ['İstanbul', 'Ankara', 'İzmir', 'Bursa', 'Antalya', 'Adana', 'Kocaeli', 'Gaziantep', 'Eskişehir', 'Muğla', 'Trabzon', 'Samsun', 'Aydın', 'Denizli', 'Balkesir', 'Mersin', 'Kayseri', 'Sakarya'];
-        const randomCity = CITIES[Math.floor(Math.random() * CITIES.length)];
-
-        // 1. Create User Profile
-        const userResult = await db.query(
-            `INSERT INTO users (username, email, password, password_hash, role, display_name, name, gender, age, avatar_url, job, relationship, zodiac, interests, vip_level, boy, city, account_status)
-             VALUES ($1, $2, $3, $3, $4, $5, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'active') RETURNING id`,
-            [username, email, dummyPassword, 'operator', name, finalGender, parseInt(age) || 18, avatar_url, job || null, relationship || null, zodiac || null, interests || '[]', parseInt(vip_level) || 0, randomBoy, randomCity]
-        );
-        const userId = userResult.rows[0].id;
-
-        // 2. Create Operator Profile
-        const opResult = await db.query(
-            `INSERT INTO operators (user_id, category, bio, photos, is_online, rating) VALUES ($1, $2, $3, $4, true, 5.0) RETURNING *`,
-            [userId, category || 'Genel', bio || 'Merhaba!', photos || []]
-        );
-
-        await db.query('COMMIT');
-        console.log(`[ADMIN] Created new operator profile: ${name} (User ID: ${userId})`);
-        res.status(201).json({ ...opResult.rows[0], id: userId, name });
-    } catch (err) {
-        await db.query('ROLLBACK');
-        console.error("[ADMIN] Error creating operator profile:", err.message);
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// UPDATE OPERATOR
-app.put('/api/operators/:id', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
-    const { id } = req.params; // Expecting user_id
-    const { name, gender, bio, avatar_url, photos, age, category, job, relationship, zodiac, vip_level, interests, city } = req.body;
-
-    try {
-        await db.query('BEGIN');
-
-        // 1. Update User Record
-        const userUpdate = await db.query(
-            `UPDATE users SET 
-                display_name = COALESCE($1, display_name),
-                name = COALESCE($1, name),
-                gender = COALESCE($2, gender),
-                age = COALESCE($3, age),
-                avatar_url = COALESCE($4, avatar_url),
-                job = COALESCE($5, job),
-                relationship = COALESCE($6, relationship),
-                zodiac = COALESCE($7, zodiac),
-                interests = COALESCE($8, interests),
-                vip_level = COALESCE($9, vip_level),
-                city = COALESCE($10, city)
-             WHERE id = $11 RETURNING id`,
-            [name, gender, isNaN(parseInt(age)) ? null : parseInt(age), avatar_url, job, relationship, zodiac, interests, isNaN(parseInt(vip_level)) ? null : parseInt(vip_level), city, id]
-        );
-        console.log("UPDATE PARAMS:", [name, gender, isNaN(parseInt(age)) ? null : parseInt(age), avatar_url, job, relationship, zodiac, interests, isNaN(parseInt(vip_level)) ? null : parseInt(vip_level), city, id]);
-
-        if (userUpdate.rows.length === 0) {
-            await db.query('ROLLBACK');
-            return res.status(404).json({ error: 'Operatör bulunamadı (User ID eşleşmedi).' });
-        }
-
-        // 2. Update Operator Record
-        await db.query(
-            `UPDATE operators SET 
-                category = COALESCE($1, category),
-                bio = COALESCE($2, bio),
-                photos = COALESCE($3, photos)
-             WHERE user_id = $4`,
-            [category, bio, photos, id]
-        );
-
-        await db.query('COMMIT');
-        console.log(`[ADMIN] Updated operator profile for ${id}`);
-        res.json({ success: true, message: 'Profil güncellendi.' });
-    } catch (err) {
-        await db.query('ROLLBACK');
-        console.error("[ADMIN] Error updating operator profile:", err.message);
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// DELETE OPERATOR (Soft Delete)
-app.delete('/api/operators/:id', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
-    const { id } = req.params; // Use user_id
-    try {
-        console.log(`[ADMIN] Hard deleting operator profile for ${id}`);
-        await db.query("DELETE FROM users WHERE id = $1", [id]);
-        res.json({ success: true, message: 'Operatör tamamen silindi.' });
-    } catch (err) {
-        console.error('[ADMIN] Delete Operator Error:', err.message);
-        res.status(500).json({ error: 'Silme işlemi başarısız.', details: err.message });
-    }
-});
-
 // ASSIGN PROFILE TO PERSONNEL (Zimmetleme)
 app.post('/api/admin/operators/:id/assign', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     const { id } = req.params; // Profile ID (female profile)
@@ -3654,134 +3318,6 @@ app.post('/api/admin/operators/:id/assign', authenticateToken, authorizeRole('ad
         console.log(`[ADMIN] Assigned profile ${id} to personnel ${personnelId}`);
         res.json({ success: true, message: 'Profil başarıyla personelde zimmetlendi.' });
     } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// DELETE USER (Self or Admin)
-app.delete('/api/users/:id', authenticateToken, async (req, res) => {
-    const { id } = req.params;
-
-    // Check permissions: users can delete themselves, admins can delete anyone
-    // Note: req.user.id is from token. Ensure type matches (string vs number)
-    // Loose equality check or toString() is safer.
-    const requestorId = req.user.id.toString();
-    const targetId = id.toString();
-
-    if (requestorId !== targetId && req.user.role !== 'admin' && req.user.role !== 'super_admin') {
-        return res.status(403).json({ error: 'Yetkisiz işlem. Başkasının hesabını silemezsiniz.' });
-    }
-
-    try {
-        await db.query('BEGIN');
-
-        console.log(`[SOFT_DELETE] Marking user ${id} as deleted`);
-
-        console.log(`[SOFT_DELETE] Anonymizing user ${id} and marking as deleted`);
-
-        const result = await db.query(
-            `UPDATE users 
-             SET account_status = 'deleted', 
-                 is_active = FALSE,
-                 display_name = 'Silinmiş Hesap',
-                 name = 'Silinmiş Hesap',
-                 bio = NULL,
-                 email = NULL,
-                 phone = NULL,
-                 avatar_url = NULL,
-                 deleted_at = NOW()
-             WHERE id = $1 RETURNING id`,
-            [id]
-        );
-
-        if (result.rowCount === 0) {
-            await db.query('ROLLBACK');
-            return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
-        }
-
-        // Clean up favorites and blocks to detach user gracefully
-        await db.query('DELETE FROM favorites WHERE user_id = $1 OR target_user_id = $1', [id]);
-        await db.query('DELETE FROM blocks WHERE blocker_id = $1 OR blocked_id = $1', [id]);
-
-        await db.query('COMMIT');
-        console.log(`[SOFT_DELETE] User ${id} marked as deleted and anonymized successfully.`);
-        res.json({ success: true, message: 'Hesap başarıyla silindi (Soft Delete).' });
-    } catch (err) {
-        await db.query('ROLLBACK');
-        console.error('Soft Delete User Error:', err.message);
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// UPDATE USER PROFILE
-app.put('/api/users/:id/profile', authenticateToken, async (req, res) => {
-    const { id } = req.params;
-    const { name, bio, job, relationship, zodiac, interests, age, edu, boy, kilo, city } = req.body;
-
-    if (age !== undefined && age !== null && age !== '') {
-        const ageCheck = validateAge(age);
-        if (!ageCheck.valid) return res.status(400).json({ error: ageCheck.error });
-    }
-
-    // Authorization check: User can update own profile, Admins can update any
-    if (req.user.id.toString() !== id.toString() && req.user.role !== 'admin' && req.user.role !== 'super_admin') {
-        return res.status(403).json({ error: 'Yetkisiz işlem.' });
-    }
-
-    // Check text for phone numbers / forbidden words
-    if (name) {
-        const check = checkProfileText(name);
-        if (!check.safe) {
-            return res.status(400).json({ error: `Adınızda uygunsuz içerik tespit edildi: ${check.reason}` });
-        }
-    }
-    if (bio) {
-        const check = checkProfileText(bio);
-        if (!check.safe) {
-            return res.status(400).json({ error: check.reason });
-        }
-    }
-    if (req.body?.avatar_url && req.user.role !== 'admin' && req.user.role !== 'super_admin') {
-        const photoCheck = await checkPhotoSecurity(req.body.avatar_url);
-        if (!photoCheck.safe) {
-            return res.status(400).json({ error: photoCheck.reason || 'Uygunsuz profil fotoğrafı tespit edildi.' });
-        }
-    }
-
-    try {
-        console.log("Profile update req.body:", req.body);
-        console.log("Profile update params:", [name, bio, job, relationship, zodiac, interests, age, edu, boy, kilo, city, id]);
-        const result = await db.query(
-            `UPDATE users 
-             SET display_name = COALESCE($1, display_name), 
-                 name = COALESCE($1, name),
-                 bio = COALESCE($2, bio), 
-                 job = COALESCE($3, job), 
-                 relationship = COALESCE($4, relationship), 
-                 zodiac = COALESCE($5, zodiac), 
-                 interests = COALESCE($6, interests),
-                 age = COALESCE($7, age),
-                 edu = COALESCE($8, edu),
-                 boy = COALESCE($9, boy),
-                 kilo = COALESCE($10, kilo),
-                 city = COALESCE($11, city)
-             WHERE id = $12 
-             RETURNING *`,
-            [name, bio, job, relationship, zodiac, interests, age, edu, boy, kilo, city, id]
-        );
-
-        if (result.rows.length === 0) {
-            return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
-        }
-
-        // Also update operators table bio if user is an operator
-        if (req.user.role === 'operator') {
-            await db.query('UPDATE operators SET bio = COALESCE($1, bio) WHERE user_id = $2', [bio, id]);
-        }
-
-        res.json(sanitizeUser(result.rows[0], req));
-    } catch (err) {
-        console.error('Update Profile Error:', err.message);
         res.status(500).json({ error: err.message });
     }
 });
@@ -3827,18 +3363,6 @@ app.post('/api/report', authenticateToken, async (req, res) => {
     } catch (err) {
         console.error('Report Error:', err);
         res.status(500).json({ error: 'Şikayet iletilirken bir hata oluştu.' });
-    }
-});
-
-// UPDATE PUSH TOKEN
-app.post('/api/users/push-token', authenticateToken, async (req, res) => {
-    const { pushToken } = req.body;
-    const userId = req.user.id;
-    try {
-        await db.query('UPDATE users SET push_token = $1 WHERE id = $2', [pushToken, userId]);
-        res.json({ success: true, message: 'Push token güncellendi.' });
-    } catch (err) {
-        res.status(500).json({ error: err.message });
     }
 });
 
@@ -4124,280 +3648,6 @@ app.post('/api/purchase', authenticateToken, async (req, res) => {
     }
 });
 
-// INTERNAL ENDPOINT FOR FAKE MESSAGES (To persist them in chat history)
-app.post('/api/messages/internal-fake', async (req, res) => {
-    const { userId, operatorId, content } = req.body;
-    if (!userId || !operatorId || !content) return res.status(400).json({ error: 'Missing parameters' });
-
-    try {
-        let chatId;
-        // 1. Check if chat exists
-        const chatCheck = await db.query(
-            'SELECT id FROM chats WHERE user_id = $1 AND operator_id = $2',
-            [userId, operatorId]
-        );
-
-        if (chatCheck.rows.length === 0) {
-            // 2. First time! Create chat
-            const newChat = await db.query(
-                'INSERT INTO chats (user_id, operator_id, last_message_at) VALUES ($1, $2, NOW()) RETURNING id',
-                [userId, operatorId]
-            );
-            chatId = newChat.rows[0].id;
-        } else {
-            // Persistent Limit: If chat already exists, we never send a "fake" message again.
-            // This ensures only the first ever automated message arrives.
-            return res.json({ success: true, message: 'Already connected, skipping fake message.' });
-        }
-
-        // 2. Insert message
-        await ensureMessageAttributionColumns();
-        const result = await db.query(
-            'INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source) VALUES ($1, $2, $3, $4, $5) RETURNING *',
-            [chatId, operatorId, content, 'text', 'auto_message']
-        );
-
-        // 3. Update chat last message preview
-        await db.query(
-            'UPDATE chats SET last_message_at = NOW(), last_message = $2 WHERE id = $1',
-            [chatId, content]
-        );
-
-        // 4. Emit to user if online (using io.to(userId))
-        io.emit('new_message', {
-            ...result.rows[0],
-            chat_id: chatId.toString()
-        });
-
-        res.json({ success: true, message: result.rows[0], chatId });
-    } catch (err) {
-        console.error('[FAKE MSG] Error:', err.message);
-        res.status(500).json({ error: err.message });
-    }
-});
-
-
-// GET CHATS FOR USER
-app.get('/api/users/:userId/chats', async (req, res) => {
-    const { userId } = req.params;
-    console.log(`GET /api/users/${userId}/chats requested`);
-    try {
-        const simpleQuery = `
-            SELECT 
-                c.id,
-                c.operator_id, 
-                c.user_id,
-                c.last_message_at,
-                (SELECT content FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message,
-                (SELECT content_type FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message_type,
-                (SELECT COUNT(*)::int FROM messages WHERE chat_id = c.id AND sender_id != $1 AND is_read = false) as unread_count,
-                COALESCE(u.display_name, u.username, 'Bilinmeyen Kullanıcı') as name, 
-                COALESCE(u.avatar_url, 'https://via.placeholder.com/150') as avatar_url,
-                u.vip_level,
-                u.is_verified,
-                u.gender,
-                u.id as partner_id,
-                u.role as partner_role,
-                (o.user_id IS NOT NULL) as is_operator
-            FROM chats c
-            LEFT JOIN users u ON u.id = CASE WHEN c.user_id = $1 THEN c.operator_id ELSE c.user_id END
-            LEFT JOIN operators o ON u.id::text = o.user_id::text
-            WHERE (c.user_id = $1 OR c.operator_id = $1)
-              AND CASE WHEN c.user_id = $1 THEN c.operator_id ELSE c.user_id END NOT IN (
-                  SELECT blocked_id FROM blocks WHERE blocker_id = $1
-                  UNION
-                  SELECT blocker_id FROM blocks WHERE blocked_id = $1
-              )
-            ORDER BY COALESCE((SELECT MAX(created_at) FROM messages WHERE chat_id = c.id), c.last_message_at) DESC
-        `;
-
-        const result = await db.query(simpleQuery, [userId]);
-        const processedRows = result.rows.map(row => ({
-            ...sanitizeUser(row, req),
-            is_online: isProfileOnline({
-                id: row.partner_id,
-                role: row.partner_role,
-                gender: row.gender,
-                is_operator: row.is_operator,
-            }),
-        }));
-        console.log(`GET /api/users/${userId}/chats - Found ${processedRows.length} chats`);
-        res.json(processedRows);
-    } catch (err) {
-        console.error("Get User Chats Error:", err.message);
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// GET TOTAL UNREAD COUNT FOR USER
-app.get('/api/users/:userId/unread-count', async (req, res) => {
-    const { userId } = req.params;
-    try {
-        const query = `
-            SELECT COUNT(*)::int as total_unread
-            FROM messages m
-            JOIN chats c ON m.chat_id = c.id
-            WHERE (c.user_id = $1 OR c.operator_id = $1)
-            AND m.sender_id != $1 
-            AND m.is_read = false
-        `;
-        const result = await db.query(query, [userId]);
-        res.json({ count: result.rows[0].total_unread || 0 });
-    } catch (err) {
-        console.error("Get Unread Count Error:", err.message);
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// CREATE OR GET CHAT
-app.post('/api/chats', async (req, res) => {
-    const { userId, operatorId } = req.body;
-    try {
-        const existingChat = await db.query(
-            'SELECT * FROM chats WHERE user_id = $1 AND operator_id = $2',
-            [userId, operatorId]
-        );
-        if (existingChat.rows.length > 0) return res.json(existingChat.rows[0]);
-        const newChat = await db.query(
-            'INSERT INTO chats (user_id, operator_id, last_message_at) VALUES ($1, $2, NOW()) RETURNING *',
-            [userId, operatorId]
-        );
-        res.json(newChat.rows[0]);
-    } catch (err) {
-        console.error('Create Chat Error:', err.message);
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// GET CHATS FOR ADMIN / OPERATORS (PERSONNEL)
-app.get('/api/chats/admin', authenticateToken, authorizeRole('admin', 'super_admin', 'operator', 'moderator', 'staff'), async (req, res) => {
-    try {
-        console.log(`[ADMIN] Fetching chats for ${req.user.role}: ${req.user.id}`);
-        
-        // Base query - Get all chats joined with profile managers
-        let query = `
-            SELECT 
-                c.*, 
-                COALESCE(u.display_name, u.username, 'Bilinmeyen Kullanıcı') as user_name, 
-                u.email as user_email,
-                u.avatar_url as user_avatar,
-                u.balance as user_balance,
-                u.vip_level,
-                u.is_premium as user_is_premium_flag,
-                u.premium_expire_date as user_premium_expire_date,
-                u.vip_expire_date as user_vip_expire_date,
-                u.age,
-                u.gender,
-                u.job,
-                u.interests as user_interests,
-                u.bio as user_bio,
-                COALESCE(c.user_notes, c.notes, '') as user_notes,
-                COALESCE(c.notes, c.user_notes, '') as notes,
-                u.city as user_city,
-                COALESCE(op.display_name, op.username, 'Bilinmeyen Operatör') as operator_name, 
-                op.avatar_url as operator_avatar,
-                op.city as operator_city,
-                op.age as operator_age,
-                op.gender as operator_gender,
-                op.job as operator_job,
-                op.bio as operator_bio,
-                op.interests as operator_interests,
-                COALESCE(c.operator_notes, op.admin_notes, '') as operator_notes,
-                op.managed_by as managed_by_id, -- Who manages this profile
-                (SELECT content FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message,
-                (SELECT content_type FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message_type,
-                (SELECT sender_id FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message_sender_id,
-                (SELECT created_at FROM messages WHERE chat_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message_time,
-                (SELECT COUNT(*)::int FROM messages WHERE chat_id = c.id AND sender_id = c.user_id AND is_read = false) as unread_count
-            FROM chats c
-            LEFT JOIN users u ON c.user_id = u.id
-            LEFT JOIN users op ON c.operator_id = op.id
-        `;
-
-        const params = [];
-
-        // All staff, operators, moderators and admins see all chats that have messages
-        query += ` WHERE EXISTS (SELECT 1 FROM messages m WHERE m.chat_id = c.id) `;
-
-        query += ` ORDER BY c.last_message_at DESC `;
-        
-        const result = await db.query(query, params);
-        console.log(`GET /api/chats/admin - Found ${result.rows.length} chats.`);
-
-        const sanitizedRows = result.rows.map(row => {
-            // Sanitize both user and operator avatars
-            const userPart = sanitizeUser({ avatar_url: row.user_avatar, display_name: row.user_name }, req);
-            const operatorPart = sanitizeUser({ avatar_url: row.operator_avatar, display_name: row.operator_name }, req);
-            const userIsPremium = isUserPremiumActive({
-                role: 'user',
-                is_premium: row.user_is_premium_flag,
-                premium_expire_date: row.user_premium_expire_date,
-                vip_expire_date: row.user_vip_expire_date
-            });
-            return {
-                ...row,
-                user_is_premium: userIsPremium,
-                user_avatar: userPart ? userPart.avatar_url : row.user_avatar,
-                operator_avatar: operatorPart ? operatorPart.avatar_url : row.operator_avatar
-            };
-        });
-
-        res.json(sanitizedRows);
-    } catch (err) {
-        console.error('GET /api/chats/admin - ERROR:', err.message);
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// GET CHAT NOTES (Per-chat, user-operator isolated)
-app.get('/api/chats/:chatId/notes', authenticateToken, authorizeRole('admin', 'super_admin', 'operator', 'moderator', 'staff'), async (req, res) => {
-    try {
-        const { chatId } = req.params;
-        const result = await db.query(
-            `SELECT c.id, 
-                    COALESCE(c.user_notes, c.notes, '') as user_notes,
-                    COALESCE(c.notes, c.user_notes, '') as notes,
-                    COALESCE(c.operator_notes, '') as operator_notes
-             FROM chats c WHERE c.id = $1`,
-            [chatId]
-        );
-        if (result.rows.length === 0) {
-            return res.status(404).json({ error: 'Sohbet bulunamadı.' });
-        }
-        res.json(result.rows[0]);
-    } catch (err) {
-        console.error('GET /api/chats/:chatId/notes ERROR:', err.message);
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// SAVE CHAT NOTES (Per-chat, user-operator isolated)
-app.post('/api/chats/:chatId/notes', authenticateToken, authorizeRole('admin', 'super_admin', 'operator', 'moderator', 'staff'), async (req, res) => {
-    try {
-        const { chatId } = req.params;
-        const { notes, type } = req.body;
-        const notesVal = typeof notes === 'string' ? notes : (req.body.userNotes || req.body.operatorNotes || '');
-
-        if (type === 'operator') {
-            await db.query(
-                "UPDATE chats SET operator_notes = $1 WHERE id = $2",
-                [notesVal, chatId]
-            );
-            return res.json({ success: true, operator_notes: notesVal });
-        } else {
-            // default is user/chat note for this specific chat
-            await db.query(
-                "UPDATE chats SET notes = $1, user_notes = $1 WHERE id = $2",
-                [notesVal, chatId]
-            );
-            return res.json({ success: true, user_notes: notesVal, notes: notesVal });
-        }
-    } catch (err) {
-        console.error('POST /api/chats/:chatId/notes ERROR:', err.message);
-        res.status(500).json({ error: err.message });
-    }
-});
-
 // SAVE USER ADMIN NOTES
 app.post('/api/admin/users/:userId/notes', authenticateToken, authorizeRole('admin', 'super_admin', 'operator', 'moderator', 'staff'), async (req, res) => {
     try {
@@ -4412,11 +3662,6 @@ app.post('/api/admin/users/:userId/notes', authenticateToken, authorizeRole('adm
 });
 
 // --- AGENCY ROUTING MANAGED EXCLUSIVELY VIA ROUTES/AGENCY.JS ---
-// DEBUG PAYOUT TRACKER
-let payoutLogs = [];
-app.get('/api/debug/payout-logs', (req, res) => {
-    res.json(payoutLogs.slice(-50).reverse()); // Show last 50 logs
-});
 
 // FINAL DATABASE MIGRATION FOR DECIMAL SUPPORT (Temporarily unprotected for easy access)
 app.get('/api/admin/fix-database-final', async (req, res) => {
@@ -4561,67 +3806,6 @@ app.get('/api/public/packages', async (req, res) => {
     }
 });
 
-// MARK MESSAGES AS READ
-app.put('/api/chats/:chatId/read', async (req, res) => {
-    const { chatId } = req.params;
-    const { userId } = req.body;
-
-    try {
-        await db.query(
-            'UPDATE messages SET is_read = true WHERE chat_id = $1 AND sender_id != $2 AND is_read = false',
-            [chatId, userId]
-        );
-        res.json({ success: true });
-    } catch (err) {
-        console.error('Mark Read Error:', err.message);
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// GET MESSAGES FOR A CHAT
-app.get('/api/messages/:chatId', async (req, res) => {
-    const { chatId } = req.params;
-    const limit = parseInt(req.query.limit) || 50;
-    const offset = parseInt(req.query.offset) || 0;
-
-    try {
-        // Fetch latest messages using DESC limit/offset, then flip back to ASC for display
-        const query = `
-            SELECT * FROM (
-                SELECT m.*, 
-                       COALESCE(u.display_name, u.username, 'Bilinmeyen Kullanıcı') as sender_name,
-                       st.email as staff_email,
-                       st.username as staff_username,
-                       COALESCE(NULLIF(st.email, ''), NULLIF(st.username, ''), st.display_name) as staff_name,
-                       g.name as gift_name, 
-                       g.cost as gift_cost, 
-                       g.icon_url as gift_icon,
-                       un.expires_at as nobility_expires_at, 
-                       nt.key as nobility_key, 
-                       nt.name as nobility_name, 
-                       nt.level as nobility_level, 
-                       nt.badge_url as nobility_badge_url, 
-                       nt.name_color as nobility_name_color
-                FROM messages m
-                LEFT JOIN users u ON m.sender_id = u.id
-                LEFT JOIN users st ON m.sent_by_staff_id IS NOT NULL AND m.sent_by_staff_id::text = st.id::text
-                LEFT JOIN gifts g ON m.gift_id = g.id
-                LEFT JOIN user_nobility un ON u.id = un.user_id AND un.is_active = TRUE AND un.expires_at > NOW()
-                LEFT JOIN nobility_titles nt ON un.title_id = nt.id
-                WHERE m.chat_id = $1
-                ORDER BY m.created_at DESC
-                LIMIT $2 OFFSET $3
-            ) sub
-            ORDER BY created_at ASC
-        `;
-        const result = await db.query(query, [chatId, limit, offset]);
-        res.json(result.rows);
-    } catch (err) {
-        console.error('Fetch Messages Error:', err.message);
-        res.status(500).json({ error: err.message });
-    }
-});
-
 // DEBUG: Temporary endpoint to update gender
 app.post('/api/debug/update-gender', async (req, res) => {
     const { email, gender } = req.body;
@@ -4632,30 +3816,6 @@ app.post('/api/debug/update-gender', async (req, res) => {
         );
         res.json({ success: true, user: result.rows[0] });
     } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// SEND MESSAGE VIA HTTP (for automated messages)
-app.post('/api/messages', async (req, res) => {
-    const { chatId, senderId, content, type } = req.body;
-    try {
-        console.log(`[MESSAGE] Sending message to chat ${chatId} from sender ${senderId}`);
-        const result = await db.query(
-            'INSERT INTO messages (chat_id, sender_id, content, content_type) VALUES ($1, $2, $3, $4) RETURNING *',
-            [chatId, senderId, content, type || 'text']
-        );
-        const savedMsg = result.rows[0];
-
-        // Update last message in chat
-        await db.query('UPDATE chats SET last_message_at = NOW(), last_message = $2 WHERE id = $1', [chatId, content]);
-
-        // Broadcast via socket if room is active
-        io.to(chatId).emit('receive_message', savedMsg);
-
-        res.json(savedMsg);
-    } catch (err) {
-        console.error('HTTP Send Message Error:', err.message);
         res.status(500).json({ error: err.message });
     }
 });
@@ -5418,7 +4578,6 @@ const getDetailedOperatorStats = async (req, res) => {
 };
 
 app.get('/api/operator/my-stats', authenticateToken, getDetailedOperatorStats);
-app.get('/api/operators/my/stats', authenticateToken, getDetailedOperatorStats);
 
 app.post('/api/operators/my/claim-mission', authenticateToken, async (req, res) => {
     if (!AGENCY_SYSTEM_ENABLED) {
@@ -5613,48 +4772,6 @@ app.get('/api/admin/payout-requests', authenticateToken, authorizeRole('admin', 
             : await db.query(query);
 
         res.json(result.rows);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// COMPATIBILITY ENDPOINT FOR WEB ADMIN WITHDRAWALS.JSX LIST
-app.get('/api/operators/admin/withdrawals/list', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
-    try {
-        const statusFilter = req.query.status;
-        let query = `
-            SELECT p.id, p.operator_id, p.diamond_amount as amount, p.try_amount as cash_amount, 
-                   p.iban, p.full_name as account_holder, p.status, p.admin_note as rejection_reason, p.created_at,
-                   u.username, u.display_name
-            FROM payouts p
-            LEFT JOIN users u ON p.operator_id::text = u.id::text OR p.user_id::text = u.id::text
-        `;
-
-        if (statusFilter && statusFilter !== 'all') {
-            const mappedStatus = statusFilter === 'processed' ? 'paid' : statusFilter;
-            query += ` WHERE p.status = '${mappedStatus}' OR p.status = '${statusFilter}'`;
-        }
-
-        query += ` ORDER BY p.created_at DESC`;
-        const result = await db.query(query);
-        res.json(result.rows);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// COMPATIBILITY ENDPOINT FOR WEB ADMIN WITHDRAWALS.JSX SUMMARY
-app.get('/api/operators/payouts/summary', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
-    try {
-        const pendingRes = await db.query("SELECT COALESCE(SUM(diamond_amount), 0) as total FROM payouts WHERE status = 'pending'");
-        const paidRes = await db.query("SELECT COALESCE(SUM(diamond_amount), 0) as total FROM payouts WHERE status = 'paid' OR status = 'processed' OR status = 'approved'");
-        const balanceRes = await db.query("SELECT COALESCE(SUM(pending_balance), 0) as total FROM operators");
-
-        res.json({
-            total_pending_payouts: parseFloat(pendingRes.rows[0].total || 0),
-            total_paid: parseFloat(paidRes.rows[0].total || 0),
-            total_operator_balances: parseFloat(balanceRes.rows[0].total || 0)
-        });
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
@@ -6009,95 +5126,6 @@ app.post('/api/admin/operators/:id/payout', authenticateToken, authorizeRole('ad
 // Global agency payout stats are handled in routes/agency.js under /api/admin/payouts/summary
 
 // --- VIP PROGRESSION SYSTEM ---
-
-// VIP XP PURCHASE ENDPOINT
-// User spends coins to gain VIP XP (1 coin = 1 XP)
-app.post('/api/vip/purchase-xp', authenticateToken, async (req, res) => {
-    const { coins } = req.body;
-    const userId = req.user.id;
-
-    try {
-        // Validate input
-        if (!coins || coins <= 0) {
-            return res.status(400).json({ error: 'Geçersiz coin miktarı.' });
-        }
-
-        // Get user's current balance and vip_xp
-        const userResult = await db.query('SELECT balance, vip_xp FROM users WHERE id = $1', [userId]);
-        if (userResult.rows.length === 0) {
-            return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
-        }
-
-        const user = userResult.rows[0];
-        const currentBalance = user.balance || 0;
-        const currentVipXp = user.vip_xp || 0;
-
-        // Check if user has enough coins
-        if (currentBalance < coins) {
-            return res.status(400).json({
-                error: 'Yetersiz bakiye.',
-                required: coins,
-                available: currentBalance
-            });
-        }
-
-        // Calculate new values
-        const newBalance = currentBalance - coins;
-        const newVipXp = currentVipXp + coins; // 1:1 conversion
-        const oldVipLevel = getVipLevel(currentVipXp);
-        const newVipLevel = getVipLevel(newVipXp);
-        const leveledUp = newVipLevel > oldVipLevel;
-
-        // Update user
-        await db.query(
-            'UPDATE users SET balance = $1, vip_xp = $2, vip_level = $3 WHERE id = $4',
-            [newBalance, newVipXp, newVipLevel, userId]
-        );
-
-        // Log activity
-        logActivity(io, userId, 'vip_xp_purchase', `${coins} coin harcayarak ${coins} VIP XP kazandı.`);
-
-        // Get progress info
-        const progress = getVipProgress(newVipXp);
-
-        res.json({
-            success: true,
-            coinsSpent: coins,
-            newBalance,
-            newVipXp,
-            oldVipLevel,
-            newVipLevel,
-            leveledUp,
-            progress
-        });
-
-    } catch (err) {
-        console.error('VIP XP Purchase Error:', err.message);
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// GET VIP PROGRESS
-// Returns user's current VIP level and progress to next level
-app.get('/api/vip/progress', authenticateToken, async (req, res) => {
-    const userId = req.user.id;
-
-    try {
-        const userResult = await db.query('SELECT vip_xp FROM users WHERE id = $1', [userId]);
-        if (userResult.rows.length === 0) {
-            return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
-        }
-
-        const vipXp = userResult.rows[0].vip_xp || 0;
-        const progress = getVipProgress(vipXp);
-
-        res.json(progress);
-
-    } catch (err) {
-        console.error('VIP Progress Error:', err.message);
-        res.status(500).json({ error: err.message });
-    }
-});
 
 // --- SOCKET.IO REAL-TIME CHAT ---
 
@@ -6477,43 +5505,6 @@ app.get('/api/admin/analytics/top-buyers', authenticateToken, authorizeRole('adm
     }
 });
 
-// 3. Retention & Stats
-app.get('/api/admin/analytics/retention', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
-    try {
-        const totalUsers = await db.query('SELECT COUNT(*) FROM users');
-        const activeUsers = await db.query("SELECT COUNT(*) FROM users WHERE last_login > NOW() - interval '30 days'");
-        const dau = await db.query("SELECT COUNT(*) FROM users WHERE last_login > NOW() - interval '1 day'");
-        const wau = await db.query("SELECT COUNT(*) FROM users WHERE last_login > NOW() - interval '7 days'");
-        
-        const signups = await db.query(`
-            SELECT DATE_TRUNC('day', created_at) as date, COUNT(*) as count 
-            FROM users 
-            WHERE created_at > NOW() - interval '14 days'
-            GROUP BY date ORDER BY date DESC
-        `);
-
-        const atRisk = await db.query(`
-            SELECT id, username, display_name, balance, last_login
-            FROM users 
-            WHERE last_login BETWEEN NOW() - interval '30 days' AND NOW() - interval '7 days'
-            AND role = 'user'
-            ORDER BY last_login DESC LIMIT 20
-        `);
-
-        res.json({
-            total_users: parseInt(totalUsers.rows[0].count),
-            active_users: parseInt(activeUsers.rows[0].count),
-            dau: parseInt(dau.rows[0].count),
-            wau: parseInt(wau.rows[0].count),
-            daily_signups: signups.rows,
-            at_risk_users: atRisk.rows,
-            retention_rate: Math.round((parseInt(wau.rows[0].count) / Math.max(1, parseInt(activeUsers.rows[0].count))) * 100)
-        });
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
 // 4. Notifications History
 app.get('/api/admin/notifications/history', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
     try {
@@ -6755,123 +5746,6 @@ app.get('/api/keep-alive', (req, res) => {
     res.json({ status: 'alive', timestamp: new Date().toISOString() });
 });
 
-// --- MISSING MOBILE ROUTES (404 FIXES) ---
-
-// 1. Hi Message Route (Optimized with Coin Deduction)
-app.post('/api/messages/send-hi', authenticateToken, async (req, res) => {
-    const { operatorId, receiverId, content, message } = req.body;
-    const finalSenderId = req.user.id; // Enforce sender from authenticated token
-    const finalReceiverId = operatorId || receiverId;
-    const finalContent = content || message || 'Merhaba 👋';
-    const HI_COST = 10;
-
-    if (!finalReceiverId) {
-        return res.status(400).json({ error: 'Missing receiver ID' });
-    }
-
-    try {
-        await db.query('BEGIN');
-
-        // Check balance
-        const userRes = await db.query('SELECT balance FROM users WHERE id = $1', [finalSenderId]);
-        if (userRes.rows.length === 0) {
-            await db.query('ROLLBACK');
-            return res.status(404).json({ error: 'User not found' });
-        }
-
-        const currentBalance = userRes.rows[0].balance;
-        if (currentBalance < HI_COST) {
-            await db.query('ROLLBACK');
-            logFreeMessagesExhausted(req.app.get('io'), finalSenderId, { channel: 'send_hi', balance: currentBalance, required: HI_COST }).catch(() => {});
-            onUserBalanceDepleted({ io: req.app.get('io'), userId: finalSenderId }).catch(() => {});
-            return res.status(400).json({ error: 'Yetersiz bakiye. Hi mesajı göndermek için 10 Coin gereklidir.', insufficientFunds: true });
-        }
-
-        // Find or create chat
-        let chatRes = await db.query(
-            'SELECT id FROM chats WHERE (user_id = $1 AND operator_id = $2) OR (user_id = $2 AND operator_id = $1)',
-            [finalSenderId, finalReceiverId]
-        );
-
-        let chatId;
-        if (chatRes.rows.length === 0) {
-            const newChat = await db.query(
-                'INSERT INTO chats (user_id, operator_id, last_message_at) VALUES ($1, $2, NOW()) RETURNING id',
-                [finalSenderId, finalReceiverId]
-            );
-            chatId = newChat.rows[0].id;
-        } else {
-            chatId = chatRes.rows[0].id;
-        }
-
-        // Deduct coins
-        await db.query('UPDATE users SET balance = balance - $1 WHERE id = $2', [HI_COST, finalSenderId]);
-
-        // Insert message
-        const msgResult = await db.query(
-            'INSERT INTO messages (chat_id, sender_id, content, content_type) VALUES ($1, $2, $3, $4) RETURNING *',
-            [chatId, finalSenderId, finalContent, 'text']
-        );
-
-        // Update chat
-        await db.query('UPDATE chats SET last_message_at = NOW(), last_message = $2 WHERE id = $1', [chatId, finalContent]);
-
-        await db.query('COMMIT');
-        if ((currentBalance - HI_COST) < 10) {
-            onUserBalanceDepleted({ io: req.app.get('io'), userId: finalSenderId }).catch(() => {});
-        }
-
-        // Trigger push notification (non-blocking)
-        try {
-            const senderRes = await db.query('SELECT display_name FROM users WHERE id = $1', [finalSenderId]);
-            const senderName = senderRes.rows[0]?.display_name || 'Bir kullanıcı';
-            await sendPushNotification(finalReceiverId, {
-                title: 'Yeni Mesaj!',
-                body: `${senderName}: ${finalContent}`,
-                data: { chatId: chatId.toString(), type: 'message' }
-            });
-        } catch (pushErr) {
-            console.error('[HI_PUSH_ERROR]', pushErr.message);
-        }
-
-        res.json({
-            success: true,
-            message: 'Hi sent!',
-            chatId,
-            newBalance: currentBalance - HI_COST,
-            sentMessage: msgResult.rows[0]
-        });
-    } catch (err) {
-        await db.query('ROLLBACK');
-        console.error('Hi Message Error:', err.message);
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// 1.5 Get Fresh User Balance (with auto-claim for pending anonymous purchases)
-app.get('/api/users/balance', authenticateToken, async (req, res) => {
-    try {
-        const userId = req.user.id;
-
-        // Auto-claim any unassigned anonymous purchase from the last 15 minutes inside a real transaction
-        try {
-            await autoClaimPendingWebhookPurchase(db, userId, req.app.get('io'));
-        } catch (claimErr) {
-            console.error('[AUTO-CLAIM ERROR]', claimErr.message);
-        }
-
-        const result = await db.query('SELECT balance, vip_level, vip_xp FROM users WHERE id = $1', [userId]);
-        if (result.rows.length === 0) return res.status(404).json({ error: 'User not found' });
-        res.json({
-            balance: result.rows[0].balance,
-            vip_level: result.rows[0].vip_level,
-            vip_xp: result.rows[0].vip_xp
-        });
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
 // 2. Boost Status Route
 app.get('/api/boost/status', authenticateToken, async (req, res) => {
     const userId = req.user.id;
@@ -6884,16 +5758,6 @@ app.get('/api/boost/status', authenticateToken, async (req, res) => {
             is_boosted: result.rows.length > 0,
             boost: result.rows[0] || null
         });
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// 3. Fallback Fetch offerings (RevenueCat fallback)
-app.get('/api/offerings', async (req, res) => {
-    try {
-        const result = await db.query('SELECT * FROM coin_packages WHERE is_active = true ORDER BY price ASC');
-        res.json(result.rows);
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
@@ -6962,23 +5826,7 @@ const startPinger = () => {
 };
 
 
-// --- PRIVACY POLICY ROUTES ---
-app.get('/privacy.html', (req, res) => {
-    const rootPrivacyPath = path.join(__dirname, 'privacy.html');
-    const adminPrivacyPath = path.join(__dirname, 'public', 'admin', 'privacy.html');
-    const distPrivacyPath = path.join(__dirname, 'web-admin', 'dist', 'privacy.html');
-
-    if (fs.existsSync(rootPrivacyPath)) {
-        res.sendFile(rootPrivacyPath);
-    } else if (fs.existsSync(adminPrivacyPath)) {
-        res.sendFile(adminPrivacyPath);
-    } else if (fs.existsSync(distPrivacyPath)) {
-        res.sendFile(distPrivacyPath);
-    } else {
-        res.status(404).send('Privacy Policy Not Found (System checked root, admin, and dist)');
-    }
-});
-
+// --- PRIVACY POLICY REDIRECT ---
 app.get('/privacy', (req, res) => {
     res.redirect('/privacy.html');
 });

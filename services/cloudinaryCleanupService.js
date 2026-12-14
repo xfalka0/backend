@@ -1,4 +1,5 @@
 const cloudinary = require('cloudinary').v2;
+const { isR2Url, extractR2KeyFromUrl, deleteR2ObjectByUrl } = require('./r2StorageService');
 
 const PROTECTED_URL_SOURCES = [
     { name: 'users.avatar_url', sql: "SELECT avatar_url AS val FROM users WHERE avatar_url ILIKE '%cloudinary%'" },
@@ -111,7 +112,22 @@ async function isCloudinaryPublicIdReferenced(database, publicId) {
 }
 
 async function deleteCloudinaryUrlIfUnused(database, rawUrl) {
-    if (!rawUrl || !String(rawUrl).includes('cloudinary')) return { deleted: false, reason: 'not_cloudinary' };
+    if (!rawUrl || typeof rawUrl !== 'string') return { deleted: false, reason: 'invalid_url' };
+
+    if (isR2Url(rawUrl)) {
+        const key = extractR2KeyFromUrl(rawUrl);
+        if (!key) return { deleted: false, reason: 'invalid_r2_url' };
+        const stillUsed = await isCloudinaryPublicIdReferenced(database, key);
+        if (stillUsed) return { deleted: false, reason: 'still_referenced' };
+        try {
+            return await deleteR2ObjectByUrl(rawUrl);
+        } catch (err) {
+            console.warn('[R2_CLEANUP] Delete error:', key, err.message);
+            return { deleted: false, reason: err.message };
+        }
+    }
+
+    if (!rawUrl.includes('cloudinary')) return { deleted: false, reason: 'not_cloudinary' };
     if (!ensureCloudinaryConfigured()) return { deleted: false, reason: 'cloudinary_unconfigured' };
 
     const ref = parseCloudinaryAssetRef(rawUrl);
@@ -147,7 +163,7 @@ async function cleanupExpiredMediaAndRejectedPhotos(database, { minRejectedAgeHo
         );
         deletedStories = expiredRes.rowCount || 0;
         for (const row of expiredRes.rows) {
-            if (row.image_url && row.image_url.includes('cloudinary')) {
+            if (row.image_url && (row.image_url.includes('cloudinary') || isR2Url(row.image_url))) {
                 const delRes = await deleteCloudinaryUrlIfUnused(database, row.image_url);
                 if (delRes.deleted) destroyedCloudinaryAssets++;
             }
@@ -173,7 +189,7 @@ async function cleanupExpiredMediaAndRejectedPhotos(database, { minRejectedAgeHo
             );
         deletedRejectedPhotos = rejRes.rowCount || 0;
         for (const row of rejRes.rows) {
-            if (row.url && row.url.includes('cloudinary')) {
+            if (row.url && (row.url.includes('cloudinary') || isR2Url(row.url))) {
                 const delRes = await deleteCloudinaryUrlIfUnused(database, row.url);
                 if (delRes.deleted) destroyedCloudinaryAssets++;
             }

@@ -201,7 +201,7 @@ export default function HomeScreen({ navigation, route }) {
     const [showFilterModal, setShowFilterModal] = useState(false);
     const [showMatchModal, setShowMatchModal] = useState(false);
     const [destinyTodayCount, setDestinyTodayCount] = useState(0);
-    const [gemGameEnabled, setGemGameEnabled] = useState(false);
+    const [minesGameEnabled, setMinesGameEnabled] = useState(false);
     const [showGenderConfirm, setShowGenderConfirm] = useState(() => needsGenderConfirmation(initialUser));
     const prevNeedsConfirmRef = useRef(needsGenderConfirmation(initialUser));
 
@@ -358,10 +358,10 @@ export default function HomeScreen({ navigation, route }) {
                             }
                         }).catch(() => {});
 
-                        axios.get(`${API_URL}/games/gems/config`, { timeout: 5000 })
+                        axios.get(`${API_URL}/games/mines/config`, { timeout: 5000 })
                             .then(res => {
                                 if (isFocusedRef.current && typeof res.data?.enabled === 'boolean') {
-                                    setGemGameEnabled(res.data.enabled);
+                                    setMinesGameEnabled(res.data.enabled);
                                 }
                             }).catch(() => {});
 
@@ -791,32 +791,32 @@ export default function HomeScreen({ navigation, route }) {
                 />
             </View>
 
-            {gemGameEnabled && (
+            {minesGameEnabled && (
                 <TouchableOpacity
                     activeOpacity={0.86}
                     style={styles.partyBannerWrapper}
-                    onPress={() => navigation.navigate('GemGame', { user: userRef.current })}
+                    onPress={() => navigation.navigate('MinesGame', { user: userRef.current })}
                 >
                     <LinearGradient
-                        colors={['#43182A', '#2D101D']}
+                        colors={['#3A1626', '#210E17']}
                         start={{ x: 0, y: 0 }}
                         end={{ x: 1, y: 0 }}
-                        style={[styles.partyBanner, { borderColor: 'rgba(255, 176, 32, 0.32)' }]}
+                        style={[styles.partyBanner, { borderColor: 'rgba(52, 211, 153, 0.35)' }]}
                     >
                         <View style={styles.partyBannerLeft}>
                             <LinearGradient
-                                colors={['#FFB020', '#E83E50']}
+                                colors={['#10B981', '#059669']}
                                 style={styles.partyIconCircle}
                             >
                                 <Ionicons name="diamond" size={20} color="#FFFFFF" />
                             </LinearGradient>
                             <View style={styles.partyTextContainer}>
-                                <Text style={styles.partyTitle}>Fiora Hazine • Taş Patlat</Text>
-                                <Text style={styles.partySubtitle}>Taşları eşleştir, 50x’e kadar coin çarpanı yakala!</Text>
+                                <Text style={styles.partyTitle}>Mayın Tarlası • Fiora Mines</Text>
+                                <Text style={styles.partySubtitle}>Elmasları aç, çarpanı katla, istediğin an bozdur!</Text>
                             </View>
                         </View>
-                        <View style={[styles.partyBadge, { backgroundColor: '#FFB020', borderColor: 'rgba(255,255,255,0.4)' }]}>
-                            <Text style={[styles.partyBadgeText, { color: '#240E18' }]}>Oyna</Text>
+                        <View style={[styles.partyBadge, { backgroundColor: '#10B981', borderColor: 'rgba(255,255,255,0.4)' }]}>
+                            <Text style={[styles.partyBadgeText, { color: '#FFFFFF' }]}>Oyna</Text>
                         </View>
                     </LinearGradient>
                 </TouchableOpacity>
@@ -904,7 +904,7 @@ export default function HomeScreen({ navigation, route }) {
                 </TouchableOpacity>
             </View>
         </View>
-    ), [theme, showSearch, searchText, activeTab, currentFilters, destinyTodayCount, gemGameEnabled]);
+    ), [theme, showSearch, searchText, activeTab, currentFilters, destinyTodayCount, minesGameEnabled]);
 
 
     const userGender = getProfileGender(user);

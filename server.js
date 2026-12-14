@@ -96,6 +96,108 @@ const {
     startCloudinaryCleanupScheduler,
 } = require('./services/cloudinaryCleanupService');
 const {
+    isR2Configured,
+    getR2PublicOrigin,
+    isR2Url,
+    uploadFileToR2,
+} = require('./services/r2StorageService');
+
+async function uploadMediaWithCloudFallback({
+    file,
+    folder = 'dating_app_media',
+    req = null,
+    forceCloudinaryResourceType = null,
+    useLegacyCloudinaryOpts = false,
+}) {
+    const filePath = file.path;
+    const ext = path.extname(file.originalname || file.filename || '').toLowerCase();
+    const isImage = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic'].includes(ext) || Boolean(file.mimetype?.startsWith('image/'));
+    const isAudioOrVideo = ['.mp3', '.m4a', '.aac', '.wav', '.ogg', '.mp4', '.mov', '.webm', '.mkv', '.avi', '.m4v', '.3gp'].includes(ext)
+        || Boolean(file.mimetype?.startsWith('audio/'))
+        || Boolean(file.mimetype?.startsWith('video/'));
+
+    // 1. Primary: Cloudflare R2 (zero egress, sharp optimization built in)
+    if (isR2Configured()) {
+        try {
+            const r2Res = await uploadFileToR2({
+                filePath,
+                originalName: file.originalname || file.filename,
+                mimeType: file.mimetype || '',
+                folder,
+                optimizeImages: isImage,
+            });
+            if (fs.existsSync(filePath)) {
+                try { fs.unlinkSync(filePath); } catch (_) {}
+            }
+            console.log('[UPLOAD] R2 Success:', r2Res.url);
+            return { url: r2Res.url, relativePath: '', provider: 'r2' };
+        } catch (r2Err) {
+            console.error('[UPLOAD] R2 FAILED:', r2Err.message);
+        }
+    }
+
+    // 2. Fallback: Cloudinary (when configured)
+    const cloudConfig = cloudinary.config();
+    if (cloudConfig.cloud_name && cloudConfig.api_key && cloudConfig.api_secret) {
+        try {
+            const uploadOptions = useLegacyCloudinaryOpts
+                ? {
+                    folder,
+                    use_filename: true,
+                    unique_filename: false,
+                    resource_type: forceCloudinaryResourceType || 'auto',
+                }
+                : {
+                    folder,
+                    resource_type: forceCloudinaryResourceType || (isAudioOrVideo ? 'video' : 'auto'),
+                    timeout: 120000,
+                };
+
+            if (isImage) {
+                uploadOptions.transformation = [
+                    { width: 1280, height: 1280, crop: 'limit', quality: 'auto:good' }
+                ];
+            }
+
+            const cloudResult = (file.size > 15 * 1024 * 1024)
+                ? await new Promise((resolve, reject) => {
+                    cloudinary.uploader.upload_large(
+                        filePath,
+                        { ...uploadOptions, chunk_size: 6000000 },
+                        (err, result) => (err ? reject(err) : resolve(result))
+                    );
+                })
+                : await cloudinary.uploader.upload(filePath, uploadOptions);
+
+            if (fs.existsSync(filePath)) {
+                try { fs.unlinkSync(filePath); } catch (_) {}
+            }
+            console.log('[UPLOAD] Cloudinary Success:', cloudResult.secure_url);
+            return { url: cloudResult.secure_url, relativePath: '', provider: 'cloudinary' };
+        } catch (cloudErr) {
+            console.error('[UPLOAD] Cloudinary FAILED:', cloudErr.message, '| http_code:', cloudErr.http_code);
+        }
+    }
+
+    // 3. Final fallback: local /uploads directory
+    const targetDir = path.join(__dirname, 'uploads');
+    if (!fs.existsSync(targetDir)) {
+        fs.mkdirSync(targetDir, { recursive: true });
+    }
+    const targetPath = path.join(targetDir, file.filename);
+    if (fs.existsSync(filePath) && filePath !== targetPath) {
+        fs.copyFileSync(filePath, targetPath);
+        try { fs.unlinkSync(filePath); } catch (_) {}
+    }
+    const relativePath = `/uploads/${file.filename}`;
+    if (req) {
+        const forwardedProto = (req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
+        const host = req.get('host');
+        return { url: `${forwardedProto}://${host}${relativePath}`, relativePath, provider: 'local' };
+    }
+    return { url: relativePath, relativePath, provider: 'local' };
+}
+const {
     ensureMessageAttributionColumns,
     PAYMENT_ATTRIBUTION_SELECT,
     PAYMENT_ATTRIBUTION_LATERAL_SQL,
@@ -2230,38 +2332,14 @@ app.post(['/api/media-upload-legacy', '/api/upload'], (req, res, next) => {
             return res.status(400).json({ error: 'Dosya yüklenemedi (req.file is empty).' });
         }
 
-        console.log('[UPLOAD] Uploading to Cloudinary path:', req.file.path);
-
-        const isLegacyImg = Boolean(
-            req.file.mimetype?.startsWith('image/') ||
-            /\.(jpg|jpeg|png|webp|gif|heic)$/i.test(req.file.originalname || '')
-        );
-        const legacyUploadOpts = {
+        const uploadResult = await uploadMediaWithCloudFallback({
+            file: req.file,
             folder: 'dating_app_uploads',
-            use_filename: true,
-            unique_filename: false,
-            resource_type: 'auto',
-        };
-        if (isLegacyImg) {
-            legacyUploadOpts.transformation = [
-                { width: 1280, height: 1280, crop: 'limit', quality: 'auto:good' }
-            ];
-        }
+            req,
+            useLegacyCloudinaryOpts: true,
+        });
 
-        const result = await cloudinary.uploader.upload(req.file.path, legacyUploadOpts);
-
-        console.log('[UPLOAD] Cloudinary Success:', result.secure_url);
-
-        // Delete local file
-        try {
-            if (fs.existsSync(req.file.path)) {
-                fs.unlinkSync(req.file.path);
-            }
-        } catch (unlinkErr) {
-            console.warn('[UPLOAD WARNING] Could not delete temp file:', unlinkErr.message);
-        }
-
-        res.json({ url: result.secure_url });
+        res.json({ url: uploadResult.url, provider: uploadResult.provider });
     } catch (err) {
         console.error('[UPLOAD CRITICAL ERROR]:', err);
         res.status(500).json({
@@ -2702,12 +2780,16 @@ app.get('/api/debug/users-list', async (req, res) => {
 
 const helmet = require('helmet');
 
+const r2PublicOrigin = getR2PublicOrigin();
+const r2MediaSources = ['https://*.r2.dev', ...(r2PublicOrigin ? [r2PublicOrigin] : [])];
+
 // Security Middleware
 app.use(helmet({
     contentSecurityPolicy: {
         directives: {
             ...helmet.contentSecurityPolicy.getDefaultDirectives(),
-            "img-src": ["'self'", "data:", "https://via.placeholder.com", "https://res.cloudinary.com", "https://images.unsplash.com", "https://*.unsplash.com"],
+            "img-src": ["'self'", "data:", "blob:", "https://via.placeholder.com", "https://res.cloudinary.com", "https://images.unsplash.com", "https://*.unsplash.com", ...r2MediaSources],
+            "media-src": ["'self'", "data:", "blob:", "https://res.cloudinary.com", ...r2MediaSources],
             "connect-src": ["'self'", "https://admin.falkasoft.com", "wss://admin.falkasoft.com", "http://localhost:5000", "ws://localhost:5000", "http://127.0.0.1:5000", "ws://127.0.0.1:5000"],
             "script-src": ["'self'", "'unsafe-inline'", "'unsafe-eval'"], // Vite and some inline scripts need this in dev/some setups
         },
@@ -3007,17 +3089,13 @@ app.post('/api/admin/voice-messages', authenticateToken, authorizeRole('admin', 
         if (!req.file) return res.status(400).json({ error: 'Ses dosyası eksik.' });
         if (!title) return res.status(400).json({ error: 'Başlık eksik.' });
 
-        let audioUrl = '';
-        if (process.env.CLOUDINARY_CLOUD_NAME) {
-            const cloudinary = require('cloudinary').v2;
-            const result = await cloudinary.uploader.upload(req.file.path, {
-                resource_type: 'video', // Cloudinary treats audio as video resource_type
-                folder: 'fivachat/voice_messages'
-            });
-            audioUrl = result.secure_url;
-        } else {
-            audioUrl = `/uploads/${req.file.filename}`;
-        }
+        const uploadRes = await uploadMediaWithCloudFallback({
+            file: req.file,
+            folder: 'fivachat/voice_messages',
+            req: null,
+            forceCloudinaryResourceType: 'video',
+        });
+        const audioUrl = uploadRes.provider === 'local' ? uploadRes.relativePath : uploadRes.url;
 
         const dbRes = await db.query(
             'INSERT INTO voice_messages (title, audio_url) VALUES ($1, $2) RETURNING *',
@@ -4060,70 +4138,18 @@ app.post('/api/media-upload', authenticateToken, upload.any(), async (req, res) 
 
         console.log(`[UPLOAD] Processing file: ${file.filename}, ext: ${ext}, path: ${filePath}`);
 
-        // Handle Optimization and Cloudinary Upload for Image / Audio / Video
-        let finalUrl = '';
         const isImage = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic'].includes(ext);
-        const isAudioOrVideo = ['.mp3', '.m4a', '.aac', '.wav', '.ogg', '.mp4', '.mov', '.webm', '.mkv', '.avi', '.m4v', '.3gp'].includes(ext) || file.mimetype?.startsWith('audio/') || file.mimetype?.startsWith('video/');
+        const uploadResult = await uploadMediaWithCloudFallback({
+            file,
+            folder: isImage ? 'dating_app_avatars' : 'dating_app_media',
+            req,
+        });
 
-        try {
-            // Verify Cloudinary config before attempting upload
-            const cloudConfig = cloudinary.config();
-            if (!cloudConfig.cloud_name || !cloudConfig.api_key || !cloudConfig.api_secret) {
-                throw new Error('Cloudinary not configured: missing env vars (CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET)');
-            }
-
-            console.log(`[UPLOAD] Uploading to Cloudinary: ${filePath}, size: ${file.size}, type: ${file.mimetype}, resource_type: ${isAudioOrVideo ? 'video' : 'auto'}`);
-
-            const uploadOptions = {
-                folder: isImage ? 'dating_app_avatars' : 'dating_app_media',
-                resource_type: isAudioOrVideo ? 'video' : 'auto',
-                timeout: 120000,
-            };
-
-            if (isImage) {
-                uploadOptions.transformation = [
-                    { width: 1280, height: 1280, crop: 'limit', quality: 'auto:good' }
-                ];
-            }
-
-            const cloudResult = (file.size > 15 * 1024 * 1024)
-                ? await new Promise((resolve, reject) => {
-                    cloudinary.uploader.upload_large(
-                        filePath,
-                        { ...uploadOptions, chunk_size: 6000000 },
-                        (err, result) => (err ? reject(err) : resolve(result))
-                    );
-                })
-                : await cloudinary.uploader.upload(filePath, uploadOptions);
-            finalUrl = cloudResult.secure_url;
-            console.log('[UPLOAD] Cloudinary Success:', finalUrl);
-
-            // Delete local temp file after upload
-            if (fs.existsSync(filePath)) {
-                fs.unlinkSync(filePath);
-            }
-        } catch (cloudErr) {
-            console.error('[UPLOAD] Cloudinary FAILED:', cloudErr.message, '| http_code:', cloudErr.http_code, '| error:', JSON.stringify(cloudErr.error));
-            // Save to backend /uploads directory if Cloudinary fails
-            const targetDir = path.join(__dirname, 'uploads');
-            if (!fs.existsSync(targetDir)) {
-                fs.mkdirSync(targetDir, { recursive: true });
-            }
-            const targetPath = path.join(targetDir, file.filename);
-            if (fs.existsSync(filePath) && filePath !== targetPath) {
-                fs.copyFileSync(filePath, targetPath);
-                try { fs.unlinkSync(filePath); } catch (e) {}
-            }
-            const forwardedProto = (req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
-            const host = req.get('host');
-            finalUrl = `${forwardedProto}://${host}/uploads/${file.filename}`;
-        }
-
-        console.log(`[UPLOAD] Success! Final URL: ${finalUrl}`);
+        console.log(`[UPLOAD] Success! (${uploadResult.provider}) Final URL: ${uploadResult.url}`);
         res.json({
-            url: finalUrl,
-            relativePath: finalUrl.includes('cloudinary') ? '' : `/uploads/${file.filename}`,
-            provider: finalUrl.includes('cloudinary') ? 'cloudinary' : 'local'
+            url: uploadResult.url,
+            relativePath: uploadResult.relativePath,
+            provider: uploadResult.provider,
         });
     } catch (err) {
         console.error('[UPLOAD] CRITICAL ROUTE ERROR:', err);
@@ -4286,9 +4312,9 @@ app.post('/api/moderation/reject', authenticateToken, authorizeRole('admin', 'su
         }
 
         // STORAGE PROTECTION: Delete the file physically if rejected
-        if (photo.url && photo.url.includes('cloudinary')) {
+        if (photo.url && (photo.url.includes('cloudinary') || isR2Url(photo.url))) {
             const cldDel = await deleteCloudinaryUrlIfUnused(db, photo.url);
-            console.log('Rejected Cloudinary photo cleanup:', photo.url, cldDel);
+            console.log('Rejected remote photo cleanup:', photo.url, cldDel);
         } else if (photo.url && photo.url.includes('/uploads/')) {
             const fileName = photo.url.split('/').pop();
             const filePath = path.join(__dirname, 'uploads', fileName);

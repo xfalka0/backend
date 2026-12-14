@@ -470,7 +470,7 @@ export default function ShopScreen({ navigation, route }) {
     const [offerings, setOfferings] = useState(() => cachedOfferingsMemory || []);
     const [loading, setLoading] = useState(() => !cachedOfferingsMemory);
     const [dealer, setDealer] = useState(() => cachedDealerMemory || null);
-    const [gemGameEnabled, setGemGameEnabled] = useState(false);
+    const [minesGameEnabled, setMinesGameEnabled] = useState(false);
     const [alertConfig, setAlertConfig] = useState({ visible: false, title: '', message: '', type: 'info' });
 
     const handlePurchaseIntent = (pack) => {
@@ -639,10 +639,10 @@ export default function ShopScreen({ navigation, route }) {
                     })
                     .catch(() => {});
 
-                axios.get(`${API_URL}/games/gems/config`, { timeout: 5000 })
+                axios.get(`${API_URL}/games/mines/config`, { timeout: 5000 })
                     .then(cfgRes => {
                         if (mounted && typeof cfgRes.data?.enabled === 'boolean') {
-                            setGemGameEnabled(cfgRes.data.enabled);
+                            setMinesGameEnabled(cfgRes.data.enabled);
                         }
                     })
                     .catch(() => {});
@@ -1015,21 +1015,21 @@ export default function ShopScreen({ navigation, route }) {
                         </View>
                     </TouchableOpacity>
 
-                    {gemGameEnabled && (
+                    {minesGameEnabled && (
                         <TouchableOpacity
-                            onPress={() => navigation.navigate('GemGame', { user: useAppStore.getState().user || { id: currentUserId, balance } })}
+                            onPress={() => navigation.navigate('MinesGame', { user: useAppStore.getState().user || { id: currentUserId, balance } })}
                             style={[styles.dealerPromoContainer, { marginTop: 10 }]}
                             activeOpacity={0.84}
                         >
-                            <View style={[styles.dealerPromo, { backgroundColor: 'rgba(255, 176, 32, 0.08)', borderColor: 'rgba(255, 176, 32, 0.28)', borderWidth: 1 }]}>
-                                <View style={[styles.dealerPromoIcon, { backgroundColor: 'rgba(255, 176, 32, 0.16)' }]}>
-                                    <Ionicons name="sparkles" size={20} color="#FFB020" />
+                            <View style={[styles.dealerPromo, { backgroundColor: 'rgba(16, 185, 129, 0.08)', borderColor: 'rgba(52, 211, 153, 0.30)', borderWidth: 1 }]}>
+                                <View style={[styles.dealerPromoIcon, { backgroundColor: 'rgba(16, 185, 129, 0.16)' }]}>
+                                    <Ionicons name="diamond" size={20} color="#34D399" />
                                 </View>
                                 <View style={styles.dealerPromoInfo}>
-                                    <Text style={[styles.dealerPromoTitle, { color: '#FFE08A' }]}>Fiora Hazine Oyunu</Text>
-                                    <Text style={[styles.dealerPromoDesc, { color: STORE_THEME.colors.textMuted }]}>Taş patlatma oyunuyla 50x’e kadar coin çarpanı kazan!</Text>
+                                    <Text style={[styles.dealerPromoTitle, { color: '#6EE7B7' }]}>Mayın Tarlası Oyunu</Text>
+                                    <Text style={[styles.dealerPromoDesc, { color: STORE_THEME.colors.textMuted }]}>Elmasları bul, çarpanını katla, istediğin an bozdur!</Text>
                                 </View>
-                                <Ionicons name="chevron-forward" size={18} color="#FFB020" />
+                                <Ionicons name="chevron-forward" size={18} color="#34D399" />
                             </View>
                         </TouchableOpacity>
                     )}

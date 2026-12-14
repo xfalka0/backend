@@ -29,7 +29,7 @@ import FakeSchedulerPage from './pages/FakeScheduler';
 import AutomationsPage from './pages/Automations';
 import AdminManagement from './pages/AdminManagement';
 import MaintenancePage from './pages/Maintenance';
-import GemGameAdmin from './pages/GemGameAdmin';
+import MinesGameAdmin from './pages/MinesGameAdmin';
 import AgencyPayoutsPage from './pages/AgencyPayouts';
 import ModeratorDashboard from './pages/ModeratorDashboard';
 import StaffDashboard from './pages/StaffDashboard';
@@ -177,7 +177,7 @@ function App() {
                                 <Route path="/staff-activity" element={<StaffActivity />} />
                                 <Route path="/referrals" element={<ReferralsPage />} />
                                 <Route path="/maintenance" element={<MaintenancePage />} />
-                                <Route path="/gem-game" element={<GemGameAdmin />} />
+                                <Route path="/mines-game" element={<MinesGameAdmin />} />
                                 <Route path="/users" element={<UsersPage />} />
                                 <Route path="/users/:userId" element={<UserDetailPage />} />
                                 <Route path="/crm" element={<CRMPage />} />

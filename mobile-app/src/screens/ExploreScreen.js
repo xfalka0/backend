@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, Image, TouchableOpacity, Dimensions, Modal, TextInput, FlatList, Alert, ActivityIndicator, RefreshControl, Platform, Share, InteractionManager } from 'react-native';
+import { View, Text, StyleSheet, Image, TouchableOpacity, Dimensions, Modal, TextInput, FlatList, Alert, ActivityIndicator, RefreshControl, Platform, Share, InteractionManager, Keyboard, KeyboardAvoidingView } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Animated, {
     useSharedValue,
@@ -83,9 +83,9 @@ const FallbackImage = ({ url, style, isAvatar = false, theme, fallbackName = '' 
                     {
                         alignItems: 'center',
                         justifyContent: 'center',
-                        backgroundColor: isAvatar ? '#882448' : (theme?.colors?.backgroundSecondary || 'rgba(15,23,42,0.5)'),
+                        backgroundColor: isAvatar ? '#B82D57' : (theme?.colors?.backgroundSecondary || 'rgba(15,23,42,0.5)'),
                         borderWidth: isAvatar ? 1 : 0,
-                        borderColor: isAvatar ? 'rgba(255, 160, 180, 0.32)' : 'transparent',
+                        borderColor: isAvatar ? 'rgba(255, 196, 210, 0.42)' : 'transparent',
                     }
                 ]}
             >
@@ -156,6 +156,35 @@ const formatCommentTime = (isoString) => {
     }
 };
 
+const MONTH_SHORT_TR = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+
+const formatCommentClockTime = (isoString) => {
+    if (!isoString) return '';
+    try {
+        const date = new Date(isoString);
+        if (Number.isNaN(date.getTime())) return '';
+        const hr = String(date.getHours()).padStart(2, '0');
+        const min = String(date.getMinutes()).padStart(2, '0');
+        const now = new Date();
+        const isToday =
+            date.getFullYear() === now.getFullYear() &&
+            date.getMonth() === now.getMonth() &&
+            date.getDate() === now.getDate();
+        if (isToday) return `Bugün · ${hr}:${min}`;
+        const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+        const isYesterday =
+            date.getFullYear() === yesterday.getFullYear() &&
+            date.getMonth() === yesterday.getMonth() &&
+            date.getDate() === yesterday.getDate();
+        if (isYesterday) return `Dün · ${hr}:${min}`;
+        const day = String(date.getDate()).padStart(2, '0');
+        const mon = MONTH_SHORT_TR[date.getMonth()] || '';
+        return `${day} ${mon} · ${hr}:${min}`;
+    } catch (e) {
+        return '';
+    }
+};
+
 const getCategoryTag = (item) => {
     if (item.jobTitle) return item.jobTitle;
     const tags = ['Günün Favorileri', 'Dating', 'Sohbet', 'Aşk & İlişkiler', 'Yemek', 'Seyahat', 'Müzik'];
@@ -184,6 +213,28 @@ export default function ExploreScreen({ navigation, route }) {
     const [comments, setComments] = useState([]);
     const [newComment, setNewComment] = useState('');
     const [isPostingComment, setIsPostingComment] = useState(false);
+    const [replyTarget, setReplyTarget] = useState(null);
+    const [modalKeyboardHeight, setModalKeyboardHeight] = useState(0);
+    const commentInputRef = useRef(null);
+
+    useEffect(() => {
+        if (!isCommentsVisible) {
+            setModalKeyboardHeight(0);
+            return;
+        }
+        const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+        const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+        const subShow = Keyboard.addListener(showEvt, (e) => {
+            setModalKeyboardHeight(e?.endCoordinates?.height || 0);
+        });
+        const subHide = Keyboard.addListener(hideEvt, () => {
+            setModalKeyboardHeight(0);
+        });
+        return () => {
+            subShow.remove();
+            subHide.remove();
+        };
+    }, [isCommentsVisible]);
     const [isOptionsVisible, setOptionsVisible] = useState(false);
     const [selectedPostForOptions, setSelectedPostForOptions] = useState(null);
     const scrollY = useSharedValue(0);
@@ -639,29 +690,106 @@ export default function ExploreScreen({ navigation, route }) {
     const fetchComments = async (postId) => {
         try {
             setActivePostId(postId);
+            setReplyTarget(null);
             setCommentsVisible(true);
-            const res = await axios.get(`${API_URL}/social/post/${postId}/comments`);
-            setComments(res.data);
+            const token = await AsyncStorage.getItem('token');
+            const headers = token ? { Authorization: `Bearer ${token}` } : {};
+            const query = user?.id ? `?userId=${encodeURIComponent(user.id)}` : '';
+            const res = await axios.get(`${API_URL}/social/post/${postId}/comments${query}`, { headers });
+            setComments(Array.isArray(res.data) ? res.data : []);
         } catch (err) {
             console.error('Fetch Comments Error:', err);
         }
     };
 
+    const toggleModalCommentLike = async (comment) => {
+        if (!comment?.id) return;
+        const currentlyLiked = !!(comment.liked ?? likedCommentsMap[comment.id]);
+        const currentCount = Number(comment.likes_count) || 0;
+        const nextLiked = !currentlyLiked;
+        const nextCount = nextLiked ? currentCount + 1 : Math.max(0, currentCount - 1);
+
+        setLikedCommentsMap(prev => ({ ...prev, [comment.id]: nextLiked }));
+        setComments(prev => prev.map(c => (
+            c.id === comment.id ? { ...c, liked: nextLiked, likes_count: nextCount } : c
+        )));
+
+        try {
+            const token = await AsyncStorage.getItem('token');
+            if (!token) return;
+            const res = await axios.post(
+                `${API_URL}/social/comments/${comment.id}/like`,
+                { user_id: user?.id },
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+            if (typeof res.data?.liked === 'boolean') {
+                setLikedCommentsMap(prev => ({ ...prev, [comment.id]: res.data.liked }));
+                setComments(prev => prev.map(c => (
+                    c.id === comment.id
+                        ? { ...c, liked: res.data.liked, likes_count: res.data.likes_count ?? nextCount }
+                        : c
+                )));
+            }
+        } catch (err) {
+            // Keep optimistic toggle cleanly if endpoint not yet deployed
+            console.log('Comment like sync note:', err?.response?.status || err.message);
+        }
+    };
+
+    const organizedComments = useMemo(() => {
+        if (!Array.isArray(comments) || comments.length === 0) return [];
+        const parents = [];
+        const repliesByParent = {};
+        const parentIds = new Set(comments.filter(c => !c.parent_id).map(c => String(c.id)));
+
+        for (const c of comments) {
+            if (c.parent_id && parentIds.has(String(c.parent_id))) {
+                const key = String(c.parent_id);
+                if (!repliesByParent[key]) repliesByParent[key] = [];
+                repliesByParent[key].push(c);
+            } else {
+                parents.push(c);
+            }
+        }
+
+        const flat = [];
+        for (const p of parents) {
+            flat.push(p);
+            const kids = repliesByParent[String(p.id)];
+            if (kids && kids.length > 0) {
+                for (const k of kids) flat.push(k);
+            }
+        }
+        return flat;
+    }, [comments]);
+
     const handleCommentSubmit = async () => {
         if (!newComment.trim() || !activePostId || isPostingComment) return;
         setIsPostingComment(true);
+        const currentReply = replyTarget;
 
         try {
             const token = await AsyncStorage.getItem('token');
             const res = await axios.post(`${API_URL}/social/post/${activePostId}/comments`, {
                 user_id: user.id,
-                content: newComment
+                content: newComment.trim(),
+                parent_id: currentReply?.id || null,
+                reply_to_user_name: currentReply?.userName || null,
             }, {
                 headers: { Authorization: `Bearer ${token}` }
             });
 
-            setComments(prev => [...prev, res.data]);
+            const savedComment = {
+                ...res.data,
+                parent_id: res.data?.parent_id ?? (currentReply?.id || null),
+                reply_to_user_name: res.data?.reply_to_user_name ?? (currentReply?.userName || null),
+                likes_count: res.data?.likes_count ?? 0,
+                liked: !!res.data?.liked,
+            };
+
+            setComments(prev => [...prev, savedComment]);
             setNewComment('');
+            setReplyTarget(null);
 
             // Update comments_count in posts list
             setPosts(prev => prev.map(p => {
@@ -670,7 +798,7 @@ export default function ExploreScreen({ navigation, route }) {
                     return {
                         ...p,
                         comments_count: (parseInt(p.comments_count) || 0) + 1,
-                        preview_comments: [...currentPreview, res.data].slice(-2)
+                        preview_comments: [...currentPreview, savedComment].slice(-2)
                     };
                 }
                 return p;
@@ -679,7 +807,7 @@ export default function ExploreScreen({ navigation, route }) {
                 const currentPreview = Array.isArray(prev[activePostId]) ? prev[activePostId] : [];
                 return {
                     ...prev,
-                    [activePostId]: [...currentPreview, res.data].slice(-2)
+                    [activePostId]: [...currentPreview, savedComment].slice(-2)
                 };
             });
         } catch (err) {
@@ -1225,99 +1353,130 @@ export default function ExploreScreen({ navigation, route }) {
                     </TouchableOpacity>
                 </View>
 
-                {/* Inline Compact Comment Capsules */}
-                {(previewComments.length > 0 || commentCount > 0) && (
-                    <View style={styles.commentPreviewBlock}>
-                        {previewComments.slice(0, 2).map(comment => {
-                            const authorName = cleanUsername(comment.userName || comment.name) || 'Üye';
-                            const isCommentLiked = !!likedCommentsMap[comment.id];
-                            const isDark = themeMode === 'dark';
-                            return (
-                                <TouchableOpacity
-                                    key={comment.id}
-                                    style={[
-                                        styles.commentCapsuleCard,
-                                        {
-                                            backgroundColor: isDark ? '#180B10' : '#FFFFFF',
-                                            borderColor: isDark ? '#2E1620' : '#E5E7EB',
-                                        }
-                                    ]}
-                                    activeOpacity={0.78}
-                                    onPress={() => navigation.navigate('OperatorProfile', {
-                                        operator: {
-                                            id: comment.user_id || comment.operator_id,
-                                            name: comment.userName || comment.name,
-                                            avatar_url: comment.avatar,
-                                            gender: comment.gender,
-                                            vip_level: comment.vip_level || 0
-                                        },
-                                        user
-                                    })}
-                                >
-                                    <FallbackImage
-                                        url={resolveImageUrl(comment.avatar, 'avatar')}
-                                        style={styles.commentPreviewAvatar}
-                                        isAvatar={true}
-                                        fallbackName={authorName}
-                                        theme={theme}
-                                    />
-                                    <View style={styles.commentCapsuleBody}>
-                                        <View style={styles.commentCapsuleMeta}>
-                                            <Text style={[styles.commentPreviewName, { color: theme.colors.text }]} numberOfLines={1}>
-                                                {authorName}
-                                            </Text>
-                                            {!!comment.created_at && (
-                                                <Text style={[styles.commentPreviewTime, { color: isDark ? '#9B7584' : '#64748B' }]}>
-                                                    {formatCommentTime(comment.created_at)}
-                                                </Text>
-                                            )}
-                                        </View>
-                                        <Text
-                                            style={[
-                                                styles.commentPreviewText,
-                                                { color: isDark ? '#EAD6DF' : '#334155' }
-                                            ]}
-                                            numberOfLines={2}
+                {/* Modern Unified Lifted Satin Comment Card */}
+                {(previewComments.length > 0 || commentCount > 0) && (() => {
+                    const isDark = themeMode === 'dark';
+                    const visibleComments = previewComments.slice(0, 2);
+                    return (
+                        <LinearGradient
+                            colors={isDark
+                                ? ['rgba(84, 34, 54, 0.52)', 'rgba(54, 22, 36, 0.62)']
+                                : ['#FFFFFF', '#FAF5FF']}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 1 }}
+                            style={[
+                                styles.commentPreviewBlock,
+                                {
+                                    borderColor: isDark ? 'rgba(255, 184, 204, 0.16)' : '#E5E7EB',
+                                }
+                            ]}
+                        >
+                            {visibleComments.map((comment, idx) => {
+                                const authorName = cleanUsername(comment.userName || comment.name) || 'Üye';
+                                const isCommentLiked = !!likedCommentsMap[comment.id];
+                                const showDivider = idx < visibleComments.length - 1;
+                                return (
+                                    <View key={comment.id}>
+                                        <TouchableOpacity
+                                            style={styles.commentThreadRow}
+                                            activeOpacity={0.78}
+                                            onPress={() => navigation.navigate('OperatorProfile', {
+                                                operator: {
+                                                    id: comment.user_id || comment.operator_id,
+                                                    name: comment.userName || comment.name,
+                                                    avatar_url: comment.avatar,
+                                                    gender: comment.gender,
+                                                    vip_level: comment.vip_level || 0
+                                                },
+                                                user
+                                            })}
                                         >
-                                            {maskContactInfo(comment.content || '')}
-                                        </Text>
+                                            <FallbackImage
+                                                url={resolveImageUrl(comment.avatar, 'avatar')}
+                                                style={styles.commentPreviewAvatar}
+                                                isAvatar={true}
+                                                fallbackName={authorName}
+                                                theme={theme}
+                                            />
+                                            <View style={styles.commentCapsuleBody}>
+                                                <View style={styles.commentCapsuleMeta}>
+                                                    <Text style={[styles.commentPreviewName, { color: theme.colors.text }]} numberOfLines={1}>
+                                                        {authorName}
+                                                    </Text>
+                                                    {!!comment.created_at && (
+                                                        <Text style={[styles.commentPreviewTime, { color: isDark ? '#CCA6B5' : '#64748B' }]}>
+                                                            · {formatCommentTime(comment.created_at)}
+                                                        </Text>
+                                                    )}
+                                                </View>
+                                                <Text
+                                                    style={[
+                                                        styles.commentPreviewText,
+                                                        { color: isDark ? '#F5E7ED' : '#334155' }
+                                                    ]}
+                                                    numberOfLines={2}
+                                                >
+                                                    {maskContactInfo(comment.content || '')}
+                                                </Text>
+                                            </View>
+                                            <TouchableOpacity
+                                                onPress={() => toggleCommentHeart(comment.id)}
+                                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                                style={styles.commentCapsuleHeartBtn}
+                                            >
+                                                <Ionicons
+                                                    name={isCommentLiked ? "heart" : "heart-outline"}
+                                                    size={13}
+                                                    color={isCommentLiked ? "#FF5C7A" : (isDark ? 'rgba(255, 210, 224, 0.45)' : 'rgba(100,116,139,0.5)')}
+                                                />
+                                            </TouchableOpacity>
+                                        </TouchableOpacity>
+                                        {showDivider && (
+                                            <View
+                                                style={[
+                                                    styles.commentRowDivider,
+                                                    { backgroundColor: isDark ? 'rgba(255, 190, 210, 0.08)' : '#F1F5F9' }
+                                                ]}
+                                            />
+                                        )}
                                     </View>
-                                    <TouchableOpacity
-                                        onPress={() => toggleCommentHeart(comment.id)}
-                                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                                        style={styles.commentCapsuleHeartBtn}
-                                    >
-                                        <Ionicons
-                                            name={isCommentLiked ? "heart" : "heart-outline"}
-                                            size={13}
-                                            color={isCommentLiked ? "#E83E50" : (isDark ? 'rgba(255,255,255,0.42)' : 'rgba(100,116,139,0.5)')}
-                                        />
-                                    </TouchableOpacity>
-                                </TouchableOpacity>
-                            );
-                        })}
+                                );
+                            })}
 
-                        {commentCount > 0 && (
-                            <View style={styles.commentActionRow}>
+                            {commentCount > 0 && (
                                 <TouchableOpacity
                                     onPress={() => fetchComments(item.id)}
                                     activeOpacity={0.78}
                                     style={[
-                                        styles.viewAllCommentsPill,
+                                        styles.viewAllFooterBar,
                                         {
-                                            backgroundColor: themeMode === 'dark' ? '#180B10' : '#FFFFFF',
-                                            borderColor: themeMode === 'dark' ? '#2E1620' : '#E5E7EB',
+                                            backgroundColor: isDark ? 'rgba(255, 255, 255, 0.04)' : '#F8FAFC',
+                                            borderTopWidth: visibleComments.length > 0 ? 1 : 0,
+                                            borderTopColor: isDark ? 'rgba(255, 184, 204, 0.10)' : '#F1F5F9',
                                         }
                                     ]}
                                 >
-                                    <Text style={[styles.viewAllCommentsPillText, { color: themeMode === 'dark' ? '#F3DCE5' : '#0F172A' }]}>
-                                        Tüm yorumları gör ({commentCount}) →
+                                    <Text style={[styles.viewAllFooterText, { color: isDark ? '#FFB4C6' : '#E83E50' }]}>
+                                        Tüm yorumları gör
                                     </Text>
+                                    <View style={styles.viewAllFooterRight}>
+                                        <View
+                                            style={[
+                                                styles.viewAllCountBadge,
+                                                { backgroundColor: isDark ? 'rgba(232, 62, 80, 0.24)' : 'rgba(232, 62, 80, 0.12)' }
+                                            ]}
+                                        >
+                                            <Text style={[styles.viewAllCountText, { color: isDark ? '#FFD2DD' : '#E83E50' }]}>
+                                                {commentCount}
+                                            </Text>
+                                        </View>
+                                        <Ionicons name="chevron-forward" size={13} color={isDark ? '#FFB4C6' : '#E83E50'} />
+                                    </View>
                                 </TouchableOpacity>
-                            </View>
-                        )}
-                    </View>
-                )}
+                            )}
+                        </LinearGradient>
+                    );
+                })()}
             </View>
         );
     }, [navigation, user, theme, themeMode, likePost, handleDoubleTapLike, handleImagePress, chatMap, favoriteIds, sentHiList, toggleFavorite, handleHiPress, commentPreviewMap, fetchComments, likedCommentsMap]);
@@ -1419,40 +1578,108 @@ export default function ExploreScreen({ navigation, route }) {
                 animationType="slide"
                 onRequestClose={() => setCommentsVisible(false)}
             >
-                <View style={styles.modalOverlay}>
-                    <View style={[styles.commentsContent, { backgroundColor: themeMode === 'dark' ? '#160B0F' : '#FFFFFF', borderTopColor: themeMode === 'dark' ? '#2E1620' : '#E5E7EB' }]}>
-                        <View style={[styles.modalHeader, { borderBottomColor: themeMode === 'dark' ? '#26121A' : '#F1F5F9' }]}>
-                            <View style={[styles.modalHandle, { backgroundColor: themeMode === 'dark' ? '#4C2535' : '#CBD5E1' }]} />
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                    style={[
+                        styles.modalOverlay,
+                        Platform.OS === 'android' && modalKeyboardHeight > 0 && { paddingBottom: modalKeyboardHeight }
+                    ]}
+                >
+                    <View
+                        style={[
+                            styles.commentsContent,
+                            modalKeyboardHeight > 0 && { height: undefined, maxHeight: '92%', flexShrink: 1 },
+                            {
+                                backgroundColor: themeMode === 'dark' ? '#231118' : '#FFFFFF',
+                                borderTopColor: themeMode === 'dark' ? 'rgba(255, 184, 204, 0.18)' : '#E5E7EB'
+                            }
+                        ]}
+                    >
+                        <View style={[styles.modalHeader, { borderBottomColor: themeMode === 'dark' ? 'rgba(255, 184, 204, 0.10)' : '#F1F5F9' }]}>
+                            <View style={[styles.modalHandle, { backgroundColor: themeMode === 'dark' ? '#5E2E42' : '#CBD5E1' }]} />
                             <Text style={[styles.modalTitle, { color: theme.colors.text }]}>
                                 Yorumlar{comments?.length ? ` · ${comments.length}` : ''}
                             </Text>
                         </View>
                         <Animated.FlatList
-                            data={comments}
+                            data={organizedComments}
+                            keyboardShouldPersistTaps="handled"
                             keyExtractor={(item, idx) => String(item.id || idx)}
                             renderItem={({ item }) => {
+                                const isDark = themeMode === 'dark';
                                 const author = cleanUsername(item.userName || item.name) || 'Üye';
+                                const isReply = !!item.parent_id;
+                                const isLiked = !!(item.liked ?? likedCommentsMap[item.id]);
+                                const likesCount = Number(item.likes_count) || 0;
+                                const clockLabel = formatCommentClockTime(item.created_at);
                                 return (
-                                    <View style={[styles.commentItem, { backgroundColor: themeMode === 'dark' ? '#1E0E14' : '#F8FAFC', borderColor: themeMode === 'dark' ? '#2E1620' : '#E5E7EB' }]}>
+                                    <View
+                                        style={[
+                                            styles.commentItem,
+                                            isReply && styles.commentReplyItem,
+                                            {
+                                                backgroundColor: isDark ? 'rgba(255, 255, 255, 0.055)' : '#F8FAFC',
+                                                borderColor: isDark ? 'rgba(255, 184, 204, 0.12)' : '#E5E7EB',
+                                            },
+                                            isReply && { borderLeftColor: '#E83E50', borderLeftWidth: 2 },
+                                        ]}
+                                    >
                                         <FallbackImage
                                             url={resolveImageUrl(item.avatar, 'avatar')}
-                                            style={styles.commentAvatar}
+                                            style={isReply ? styles.commentReplyAvatar : styles.commentAvatar}
                                             isAvatar={true}
                                             fallbackName={author}
                                             theme={theme}
                                         />
                                         <View style={{ flex: 1 }}>
-                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                                                <Text style={[styles.commentUser, { color: theme.colors.text }]}>{author}</Text>
-                                                {!!item.created_at && (
-                                                    <Text style={{ fontSize: 10, color: themeMode === 'dark' ? '#9B7584' : '#64748B' }}>
-                                                        {formatCommentTime(item.created_at)}
+                                            <View style={styles.commentMetaRow}>
+                                                <Text style={[styles.commentUser, { color: theme.colors.text }]} numberOfLines={1}>
+                                                    {author}
+                                                </Text>
+                                                {!!clockLabel && (
+                                                    <Text style={[styles.commentClockText, { color: isDark ? '#CCA6B5' : '#64748B' }]}>
+                                                        {clockLabel}
                                                     </Text>
                                                 )}
                                             </View>
-                                            <Text style={[styles.commentText, { color: themeMode === 'dark' ? '#EAD6DF' : '#334155', textAlign: 'left', writingDirection: 'ltr' }]}>
+                                            {!!item.reply_to_user_name && (
+                                                <Text style={styles.commentReplyToTag}>
+                                                    ↳ {cleanUsername(item.reply_to_user_name)} yanıtı
+                                                </Text>
+                                            )}
+                                            <Text style={[styles.commentText, { color: isDark ? '#F5E7ED' : '#334155', textAlign: 'left', writingDirection: 'ltr' }]}>
                                                 {maskContactInfo(item.content || '')}
                                             </Text>
+                                            <View style={styles.commentFooterActions}>
+                                                <TouchableOpacity
+                                                    onPress={() => toggleModalCommentLike(item)}
+                                                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                                                    style={styles.commentActionBtn}
+                                                >
+                                                    <Ionicons
+                                                        name={isLiked ? "heart" : "heart-outline"}
+                                                        size={14}
+                                                        color={isLiked ? "#FF5C7A" : (isDark ? '#CCA6B5' : '#64748B')}
+                                                    />
+                                                    <Text style={[styles.commentActionLabel, { color: isLiked ? '#FF5C7A' : (isDark ? '#CCA6B5' : '#64748B') }]}>
+                                                        {likesCount > 0 ? `Beğen · ${likesCount}` : 'Beğen'}
+                                                    </Text>
+                                                </TouchableOpacity>
+
+                                                <TouchableOpacity
+                                                    onPress={() => {
+                                                        setReplyTarget({ id: item.parent_id || item.id, userName: author });
+                                                        setTimeout(() => commentInputRef.current?.focus(), 60);
+                                                    }}
+                                                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                                                    style={styles.commentActionBtn}
+                                                >
+                                                    <Ionicons name="arrow-undo-outline" size={13} color={isDark ? '#CCA6B5' : '#64748B'} />
+                                                    <Text style={[styles.commentActionLabel, { color: isDark ? '#CCA6B5' : '#64748B' }]}>
+                                                        Yanıtla
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            </View>
                                         </View>
                                     </View>
                                 );
@@ -1464,11 +1691,31 @@ export default function ExploreScreen({ navigation, route }) {
                                 </View>
                             )}
                         />
-                        <View style={[styles.commentInputContainer, { borderTopColor: themeMode === 'dark' ? '#26121A' : '#F1F5F9', backgroundColor: themeMode === 'dark' ? '#160B0F' : '#FFFFFF' }]}>
+                        {replyTarget && (
+                            <View style={[styles.replyBannerBar, { backgroundColor: themeMode === 'dark' ? '#2C141E' : '#F1F5F9', borderTopColor: themeMode === 'dark' ? 'rgba(255, 184, 204, 0.14)' : '#E2E8F0' }]}>
+                                <Text style={[styles.replyBannerText, { color: themeMode === 'dark' ? '#FFB4C6' : '#E83E50' }]} numberOfLines={1}>
+                                    ↳ {replyTarget.userName} kullanıcısına yanıt veriliyor
+                                </Text>
+                                <TouchableOpacity onPress={() => setReplyTarget(null)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                    <Ionicons name="close-circle" size={16} color={themeMode === 'dark' ? '#CCA6B5' : '#64748B'} />
+                                </TouchableOpacity>
+                            </View>
+                        )}
+                        <View
+                            style={[
+                                styles.commentInputContainer,
+                                {
+                                    borderTopColor: themeMode === 'dark' ? 'rgba(255, 184, 204, 0.12)' : '#F1F5F9',
+                                    backgroundColor: themeMode === 'dark' ? '#231118' : '#FFFFFF',
+                                    paddingBottom: modalKeyboardHeight > 0 ? 12 : 28,
+                                }
+                            ]}
+                        >
                             <TextInput
-                                placeholder="Yorum yaz..."
-                                placeholderTextColor={themeMode === 'dark' ? '#8E6B79' : '#94A3B8'}
-                                style={[styles.commentInput, { backgroundColor: themeMode === 'dark' ? '#211017' : '#F1F5F9', borderColor: themeMode === 'dark' ? '#321822' : '#E2E8F0', color: theme.colors.text }]}
+                                ref={commentInputRef}
+                                placeholder={replyTarget ? `${replyTarget.userName} için yanıt yaz...` : "Yorum yaz..."}
+                                placeholderTextColor={themeMode === 'dark' ? '#BA92A2' : '#94A3B8'}
+                                style={[styles.commentInput, { backgroundColor: themeMode === 'dark' ? '#321823' : '#F1F5F9', borderColor: themeMode === 'dark' ? 'rgba(255, 184, 204, 0.18)' : '#E2E8F0', color: theme.colors.text }]}
                                 value={newComment}
                                 onChangeText={setNewComment}
                                 onSubmitEditing={handleCommentSubmit}
@@ -1485,7 +1732,7 @@ export default function ExploreScreen({ navigation, route }) {
                         </View>
                     </View>
                     <TouchableOpacity style={styles.dismissOverlay} onPress={() => setCommentsVisible(false)} />
-                </View>
+                </KeyboardAvoidingView>
             </Modal>
 
             {/* Options Modal */}
@@ -2003,19 +2250,74 @@ const styles = StyleSheet.create({
         borderWidth: 1,
         gap: 10,
     },
+    commentReplyItem: {
+        marginLeft: 24,
+        paddingVertical: 8,
+    },
     commentAvatar: {
         width: 32,
         height: 32,
         borderRadius: 16,
     },
+    commentReplyAvatar: {
+        width: 26,
+        height: 26,
+        borderRadius: 13,
+    },
+    commentMetaRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 8,
+    },
     commentUser: {
         fontWeight: '700',
         fontSize: 12.5,
+        flexShrink: 1,
+    },
+    commentClockText: {
+        fontSize: 10,
+        fontWeight: '500',
+    },
+    commentReplyToTag: {
+        fontSize: 10,
+        fontWeight: '700',
+        color: '#FF8FA8',
+        marginTop: 2,
     },
     commentText: {
         fontSize: 12.5,
         lineHeight: 17,
         marginTop: 2,
+    },
+    commentFooterActions: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 16,
+        marginTop: 6,
+    },
+    commentActionBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+    },
+    commentActionLabel: {
+        fontSize: 10.5,
+        fontWeight: '600',
+    },
+    replyBannerBar: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 14,
+        paddingVertical: 7,
+        borderTopWidth: 1,
+    },
+    replyBannerText: {
+        fontSize: 11,
+        fontWeight: '700',
+        flex: 1,
+        paddingRight: 8,
     },
     commentInputContainer: {
         flexDirection: 'row',
@@ -2659,18 +2961,22 @@ const styles = StyleSheet.create({
         padding: 4,
     },
     commentPreviewBlock: {
-        marginTop: 4,
-        paddingHorizontal: 2,
-        gap: 5,
+        marginTop: 6,
+        borderRadius: 14,
+        borderWidth: 1,
+        overflow: 'hidden',
     },
-    commentCapsuleCard: {
+    commentThreadRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingVertical: 6,
-        paddingHorizontal: 9,
-        borderRadius: 10,
-        borderWidth: 1,
-        gap: 8,
+        paddingVertical: 7,
+        paddingHorizontal: 11,
+        gap: 9,
+    },
+    commentRowDivider: {
+        height: 1,
+        marginLeft: 44,
+        marginRight: 11,
     },
     commentPreviewAvatar: {
         width: 24,
@@ -2684,7 +2990,7 @@ const styles = StyleSheet.create({
     commentCapsuleMeta: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 5,
+        gap: 4,
     },
     commentPreviewName: {
         fontWeight: '700',
@@ -2704,49 +3010,33 @@ const styles = StyleSheet.create({
         writingDirection: 'ltr',
     },
     commentCapsuleHeartBtn: {
-        paddingLeft: 4,
-        paddingVertical: 2,
+        paddingLeft: 6,
+        paddingVertical: 4,
     },
-    commentActionRow: {
+    viewAllFooterBar: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 6,
-        marginTop: 1,
+        justifyContent: 'space-between',
+        paddingVertical: 7,
+        paddingHorizontal: 11,
     },
-    viewAllCommentsPill: {
-        height: 30,
-        paddingHorizontal: 10,
-        borderRadius: 10,
-        borderWidth: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    viewAllCommentsPillText: {
+    viewAllFooterText: {
         fontSize: 10.5,
-        fontWeight: '600',
+        fontWeight: '700',
     },
-    inlineCommentInputWrap: {
-        flex: 1,
-        height: 30,
-        borderRadius: 10,
-        borderWidth: 1,
+    viewAllFooterRight: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingLeft: 10,
-        paddingRight: 4,
+        gap: 5,
     },
-    inlineCommentInput: {
-        flex: 1,
-        fontSize: 11,
-        paddingVertical: 0,
-        height: 28,
+    viewAllCountBadge: {
+        paddingHorizontal: 6,
+        paddingVertical: 1.5,
+        borderRadius: 8,
     },
-    inlineCommentSendBtn: {
-        width: 24,
-        height: 24,
-        borderRadius: 12,
-        alignItems: 'center',
-        justifyContent: 'center',
+    viewAllCountText: {
+        fontSize: 9.5,
+        fontWeight: '800',
     },
     sheetBackdrop: {
         flex: 1,

@@ -13,6 +13,45 @@ import ModernAlert from '../components/ui/ModernAlert';
 import { STORE_THEME } from '../constants/storeTheme';
 import { Modal } from 'react-native';
 import { useScreenActive } from '../utils/useScreenActive';
+import { useAppStore } from '../store/useAppStore';
+
+const isCoinDealerProfile = (op) => {
+    if (!op || !op.id) return false;
+    if (op.gender === 'coin_bayisi') return true;
+    const label = String(op.display_name || op.name || op.username || '').toLowerCase();
+    return label.includes('coin bayi');
+};
+
+const findActiveCoinDealer = async (authHeader = {}) => {
+    try {
+        const directRes = await axios.get(`${API_URL}/operators/coin-dealer`, { headers: authHeader, timeout: 6000 });
+        if (isCoinDealerProfile(directRes.data)) {
+            return directRes.data;
+        }
+    } catch (_) {}
+
+    try {
+        const pageCalls = [1, 2, 3, 4, 5].map(page =>
+            axios.get(`${API_URL}/operators?page=${page}&limit=30`, { headers: authHeader, timeout: 6000 })
+                .then(r => (Array.isArray(r.data) ? r.data : []))
+                .catch(() => [])
+        );
+        const pages = await Promise.all(pageCalls);
+        for (const list of pages) {
+            const found = list.find(isCoinDealerProfile);
+            if (found) return found;
+        }
+    } catch (_) {}
+
+    try {
+        const discRes = await axios.get(`${API_URL}/discovery?page=1&limit=30`, { headers: authHeader, timeout: 6000 });
+        const list = Array.isArray(discRes.data) ? discRes.data : [];
+        const found = list.find(isCoinDealerProfile);
+        if (found) return found;
+    } catch (_) {}
+
+    return null;
+};
 
 const { width } = Dimensions.get('window');
 
@@ -431,6 +470,7 @@ export default function ShopScreen({ navigation, route }) {
     const [offerings, setOfferings] = useState(() => cachedOfferingsMemory || []);
     const [loading, setLoading] = useState(() => !cachedOfferingsMemory);
     const [dealer, setDealer] = useState(() => cachedDealerMemory || null);
+    const [gemGameEnabled, setGemGameEnabled] = useState(false);
     const [alertConfig, setAlertConfig] = useState({ visible: false, title: '', message: '', type: 'info' });
 
     const handlePurchaseIntent = (pack) => {
@@ -589,15 +629,20 @@ export default function ShopScreen({ navigation, route }) {
                     setLoading(false);
                 }
 
-                // Fetch Dealer Profile in background without blocking package display
-                axios.get(`${API_URL}/operators?limit=50`, { headers: authHeader, timeout: 8000 })
-                    .then(opRes => {
-                        if (Array.isArray(opRes.data)) {
-                            const coinDealer = opRes.data.find(op => op.gender === 'coin_bayisi');
-                            if (coinDealer) {
-                                cachedDealerMemory = coinDealer;
-                                if (mounted) setDealer(coinDealer);
-                            }
+                // Fetch Dealer Profile & Gem Game status in background without blocking package display
+                findActiveCoinDealer(authHeader)
+                    .then(coinDealer => {
+                        if (coinDealer) {
+                            cachedDealerMemory = coinDealer;
+                            if (mounted) setDealer(coinDealer);
+                        }
+                    })
+                    .catch(() => {});
+
+                axios.get(`${API_URL}/games/gems/config`, { timeout: 5000 })
+                    .then(cfgRes => {
+                        if (mounted && typeof cfgRes.data?.enabled === 'boolean') {
+                            setGemGameEnabled(cfgRes.data.enabled);
                         }
                     })
                     .catch(() => {});
@@ -612,17 +657,56 @@ export default function ShopScreen({ navigation, route }) {
         };
     }, []);
 
-    const handleDealerPress = () => {
-        if (dealer) {
-            navigation.navigate('OperatorProfile', { operator: dealer, user: { id: currentUserId } });
-        } else {
-            setAlertConfig({
-                visible: true,
-                title: 'Coin Bayisi',
-                message: 'Şu an aktif coin bayisi bulunamadı. Paket satın almak için uygulama içi coin paketlerini kullanabilirsiniz.',
-                type: 'info'
-            });
+    const openingDealerRef = useRef(false);
+
+    const openDealerChat = async (targetDealer) => {
+        const storeUser = useAppStore.getState().user;
+        let resolvedUser = storeUser || (currentUserId ? { id: currentUserId } : null);
+        if (!resolvedUser) {
+            try {
+                const raw = await AsyncStorage.getItem('user');
+                if (raw) resolvedUser = JSON.parse(raw);
+            } catch (_) {}
         }
+        navigation.navigate('Chat', {
+            operatorId: targetDealer.id,
+            name: targetDealer.name || targetDealer.display_name || targetDealer.username || 'FS Coin Bayi',
+            job: targetDealer.job || 'Coin Bayisi',
+            avatar_url: targetDealer.avatar_url,
+            is_online: targetDealer.is_online,
+            vip_level: targetDealer.vip_level || 0,
+            gender: targetDealer.gender || 'coin_bayisi',
+            user: resolvedUser || { id: currentUserId },
+        });
+    };
+
+    const handleDealerPress = async () => {
+        if (openingDealerRef.current) return;
+        const knownDealer = dealer || cachedDealerMemory;
+        if (knownDealer) {
+            await openDealerChat(knownDealer);
+            return;
+        }
+        openingDealerRef.current = true;
+        try {
+            const token = await AsyncStorage.getItem('token');
+            const authHeader = token ? { Authorization: `Bearer ${token}` } : {};
+            const fetchedDealer = await findActiveCoinDealer(authHeader);
+            if (fetchedDealer) {
+                cachedDealerMemory = fetchedDealer;
+                setDealer(fetchedDealer);
+                await openDealerChat(fetchedDealer);
+                return;
+            }
+        } catch (_) {} finally {
+            openingDealerRef.current = false;
+        }
+        setAlertConfig({
+            visible: true,
+            title: 'Coin Bayisi',
+            message: 'Şu an aktif coin bayisi bulunamadı. Paket satın almak için uygulama içi coin paketlerini kullanabilirsiniz.',
+            type: 'info'
+        });
     };
 
     const handlePurchase = async (pack) => {
@@ -930,6 +1014,25 @@ export default function ShopScreen({ navigation, route }) {
                             <Ionicons name="chevron-forward" size={18} color={STORE_THEME.colors.textMuted} />
                         </View>
                     </TouchableOpacity>
+
+                    {gemGameEnabled && (
+                        <TouchableOpacity
+                            onPress={() => navigation.navigate('GemGame', { user: useAppStore.getState().user || { id: currentUserId, balance } })}
+                            style={[styles.dealerPromoContainer, { marginTop: 10 }]}
+                            activeOpacity={0.84}
+                        >
+                            <View style={[styles.dealerPromo, { backgroundColor: 'rgba(255, 176, 32, 0.08)', borderColor: 'rgba(255, 176, 32, 0.28)', borderWidth: 1 }]}>
+                                <View style={[styles.dealerPromoIcon, { backgroundColor: 'rgba(255, 176, 32, 0.16)' }]}>
+                                    <Ionicons name="sparkles" size={20} color="#FFB020" />
+                                </View>
+                                <View style={styles.dealerPromoInfo}>
+                                    <Text style={[styles.dealerPromoTitle, { color: '#FFE08A' }]}>Fiora Hazine Oyunu</Text>
+                                    <Text style={[styles.dealerPromoDesc, { color: STORE_THEME.colors.textMuted }]}>Taş patlatma oyunuyla 50x’e kadar coin çarpanı kazan!</Text>
+                                </View>
+                                <Ionicons name="chevron-forward" size={18} color="#FFB020" />
+                            </View>
+                        </TouchableOpacity>
+                    )}
 
                     <Text style={[styles.sectionTitle, { color: STORE_THEME.colors.textWhite }]}>Coin Paketleri</Text>
                     <Text style={[styles.sectionSub, { color: STORE_THEME.colors.textMuted }]}>Coin ile mesaj gönder, hediye yolla, profilini öne çıkar.</Text>

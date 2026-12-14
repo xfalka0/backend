@@ -26,7 +26,7 @@ const ChatBackground = React.memo(({ themeMode }) => {
         <View style={styles.background} pointerEvents="none">
             {/* Pure Gradient Background */}
             <LinearGradient
-                colors={themeMode === 'dark' ? ['#0F080A', '#29101A', '#0F080A'] : ['#fff0f5', '#ffe4f0', '#fff0f5']}
+                colors={themeMode === 'dark' ? ['#1A0D13', '#311521', '#1A0D13'] : ['#fff0f5', '#ffe4f0', '#fff0f5']}
                 style={StyleSheet.absoluteFill}
             />
 

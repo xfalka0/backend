@@ -2,6 +2,43 @@ const db = require('../db');
 const { sanitizeUser } = require('../utils/helpers');
 const fs = require('fs');
 const path = require('path');
+const jwt = require('jsonwebtoken');
+const { SECRET_KEY } = require('../middleware/auth');
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+let commentSchemaInitialized = false;
+
+async function ensureCommentInteractionsSchema() {
+    if (commentSchemaInitialized) return;
+    try {
+        await db.query('ALTER TABLE post_comments ADD COLUMN IF NOT EXISTS parent_id UUID');
+        await db.query('ALTER TABLE post_comments ADD COLUMN IF NOT EXISTS reply_to_user_name TEXT');
+        await db.query(`
+            CREATE TABLE IF NOT EXISTS post_comment_likes (
+                comment_id UUID REFERENCES post_comments(id) ON DELETE CASCADE,
+                user_id TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT NOW(),
+                PRIMARY KEY (comment_id, user_id)
+            )
+        `);
+        commentSchemaInitialized = true;
+    } catch (err) {
+        console.warn('[SOCIAL] Comment schema migration warning:', err.message);
+    }
+}
+
+function getOptionalUserId(req) {
+    if (req.user?.id) return String(req.user.id);
+    const authHeader = req.headers['authorization'];
+    const token = authHeader && authHeader.split(' ')[1];
+    if (token) {
+        try {
+            const decoded = jwt.verify(token, SECRET_KEY);
+            if (decoded?.id) return String(decoded.id);
+        } catch (_) {}
+    }
+    return req.query?.userId ? String(req.query.userId) : '';
+}
 
 // GET EXPLORE DATA (Stories & Posts)
 exports.getExplore = async (req, res) => {
@@ -148,14 +185,25 @@ exports.toggleStoryLike = async (req, res) => {
 // GET POST COMMENTS
 exports.getPostComments = async (req, res) => {
     const postId = req.params.id;
+    const viewerId = getOptionalUserId(req);
     try {
+        await ensureCommentInteractionsSchema();
         const result = await db.query(`
-            SELECT c.*, u.display_name as "userName", u.avatar_url as avatar
+            SELECT c.*,
+                   u.display_name as "userName",
+                   u.avatar_url as avatar,
+                   COALESCE((SELECT COUNT(*)::int FROM post_comment_likes l WHERE l.comment_id = c.id), 0) as likes_count,
+                   CASE
+                       WHEN $2::TEXT <> '' AND EXISTS(
+                           SELECT 1 FROM post_comment_likes l WHERE l.comment_id = c.id AND l.user_id = $2::TEXT
+                       ) THEN true
+                       ELSE false
+                   END as liked
             FROM post_comments c
-            JOIN users u ON c.user_id = u.id
+            JOIN users u ON c.user_id::TEXT = u.id::TEXT
             WHERE c.post_id = $1
             ORDER BY c.created_at ASC
-        `, [postId]);
+        `, [postId, viewerId]);
         res.json(result.rows.map(r => sanitizeUser(r, req)));
     } catch (err) {
         console.error('[SOCIAL] Get comments error:', err.message);
@@ -166,24 +214,85 @@ exports.getPostComments = async (req, res) => {
 // ADD POST COMMENT
 exports.addPostComment = async (req, res) => {
     const postId = req.params.id;
-    const { user_id, content } = req.body;
+    const actorId = req.user?.id || req.body.user_id;
+    const { content, parent_id, reply_to_user_name } = req.body;
 
-    if (!user_id || !content) return res.status(400).json({ error: 'Eksik bilgi.' });
+    if (!actorId || !content || !String(content).trim()) {
+        return res.status(400).json({ error: 'Eksik bilgi.' });
+    }
+
+    const cleanParentId = parent_id && UUID_REGEX.test(String(parent_id)) ? String(parent_id) : null;
+    const cleanReplyName = reply_to_user_name ? String(reply_to_user_name).trim().slice(0, 80) : null;
 
     try {
+        await ensureCommentInteractionsSchema();
         const result = await db.query(
-            'INSERT INTO post_comments (post_id, user_id, content) VALUES ($1, $2, $3) RETURNING *',
-            [postId, user_id, content]
+            `INSERT INTO post_comments (post_id, user_id, content, parent_id, reply_to_user_name)
+             VALUES ($1, $2, $3, $4, $5)
+             RETURNING *`,
+            [postId, actorId, String(content).trim(), cleanParentId, cleanReplyName]
         );
 
-        // Fetch user info for the new comment response
-        const userRes = await db.query('SELECT display_name as "userName", avatar_url as avatar FROM users WHERE id = $1', [user_id]);
-        const comment = { ...result.rows[0], ...userRes.rows[0] };
+        const userRes = await db.query(
+            'SELECT display_name as "userName", avatar_url as avatar FROM users WHERE id::TEXT = $1::TEXT',
+            [actorId]
+        );
+        const comment = {
+            ...result.rows[0],
+            ...(userRes.rows[0] || {}),
+            likes_count: 0,
+            liked: false,
+        };
 
         res.json(sanitizeUser(comment, req));
     } catch (err) {
         console.error('[SOCIAL] Add comment error:', err.message);
         res.status(500).json({ error: 'Yorum eklenemedi.' });
+    }
+};
+
+// TOGGLE COMMENT LIKE
+exports.toggleCommentLike = async (req, res) => {
+    const commentId = req.params.id;
+    const actorId = (req.user?.id || req.body?.user_id || '').toString();
+
+    if (!actorId || !UUID_REGEX.test(String(commentId))) {
+        return res.status(400).json({ error: 'Geçersiz yorum veya kullanıcı bilgisi.' });
+    }
+
+    try {
+        await ensureCommentInteractionsSchema();
+        const existing = await db.query(
+            'SELECT 1 FROM post_comment_likes WHERE comment_id = $1 AND user_id = $2',
+            [commentId, actorId]
+        );
+
+        let liked = false;
+        if (existing.rows.length > 0) {
+            await db.query(
+                'DELETE FROM post_comment_likes WHERE comment_id = $1 AND user_id = $2',
+                [commentId, actorId]
+            );
+            liked = false;
+        } else {
+            await db.query(
+                'INSERT INTO post_comment_likes (comment_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+                [commentId, actorId]
+            );
+            liked = true;
+        }
+
+        const countRes = await db.query(
+            'SELECT COUNT(*)::int as cnt FROM post_comment_likes WHERE comment_id = $1',
+            [commentId]
+        );
+        res.json({
+            liked,
+            likes_count: countRes.rows[0]?.cnt || 0,
+        });
+    } catch (err) {
+        console.error('[SOCIAL] Comment like error:', err.message);
+        res.status(500).json({ error: 'Yorum beğenilemedi.' });
     }
 };
 

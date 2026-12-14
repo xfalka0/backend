@@ -3595,7 +3595,7 @@ export default function ChatScreen({ route, navigation }) {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#0F080A', // Fallback color
+        backgroundColor: '#1A0D13', // Fallback color
     },
     background: {
         ...StyleSheet.absoluteFillObject,

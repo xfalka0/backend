@@ -9,6 +9,7 @@ router.post('/social/post/:id/like', authenticateToken, socialController.toggleL
 router.post('/social/story/like/:id', authenticateToken, socialController.toggleStoryLike);
 router.get('/social/post/:id/comments', socialController.getPostComments); // Public Read
 router.post('/social/post/:id/comments', authenticateToken, socialController.addPostComment);
+router.post('/social/comments/:id/like', authenticateToken, socialController.toggleCommentLike);
 
 // User Protected Routes
 router.post('/social/post', authenticateToken, socialController.userCreatePost);

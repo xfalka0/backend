@@ -1,9 +1,9 @@
 export const DARK_THEME = {
     mode: 'dark',
     colors: {
-        background: '#0F080A',     // Blackened ember background
-        surface: '#1B0C11',        // Deep wine surface
-        card: '#281017',           // Dark warm card
+        background: '#1A0D13',     // Soft deep wine background
+        surface: '#27131B',        // Warm wine surface
+        card: '#331822',           // Warm rose-wine card
         text: '#ffffff',
         textSecondary: '#C7A6A6',    // Warm muted text
         primary: '#E83E50',          // Deep coral red
@@ -13,16 +13,16 @@ export const DARK_THEME = {
         danger: '#F43F5E',
         glass: 'rgba(255, 255, 255, 0.06)',
         glassBorder: 'rgba(255, 255, 255, 0.1)',
-        inputBg: 'rgba(40, 16, 23, 0.82)',
+        inputBg: 'rgba(51, 24, 34, 0.85)',
         border: 'rgba(255, 255, 255, 0.1)',
-        backgroundSecondary: '#160A0F',
+        backgroundSecondary: '#231118',
     },
     gradients: {
         primary: ['#E83E50', '#991B4D'],
-        dark: ['#0F080A', '#29101A'],
+        dark: ['#1A0D13', '#311521'],
         vip: ['#F59E0B', '#D97706'],
         glass: ['rgba(255,255,255,0.08)', 'rgba(255,255,255,0.02)'],
-        card: ['#281017', '#1B0C11'],
+        card: ['#331822', '#27131B'],
     }
 };
 

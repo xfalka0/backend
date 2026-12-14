@@ -63,6 +63,7 @@ import PurchaseInfoScreen from './src/screens/PurchaseInfoScreen';
 import LeaderboardScreen from './src/screens/LeaderboardScreen';
 import InviteScreen from './src/screens/InviteScreen';
 import WalletScreen from './src/screens/WalletScreen';
+import GemGameScreen from './src/screens/GemGameScreen';
 import MissionBoardScreen from './src/screens/MissionBoardScreen';
 import AgencyDashboardScreen from './src/screens/AgencyDashboardScreen';
 import AgencyApplicationScreen from './src/screens/AgencyApplicationScreen';
@@ -419,6 +420,7 @@ function AppContent() {
                     <Stack.Screen name="Leaderboard" component={LeaderboardScreen} />
                     <Stack.Screen name="Invite" component={InviteScreen} />
                     <Stack.Screen name="Wallet" component={WalletScreen} />
+                    <Stack.Screen name="GemGame" component={GemGameScreen} />
                     <Stack.Screen name="AgencyDashboard" component={AgencyDashboardScreen} />
                     <Stack.Screen name="AgencyOperators" component={AgencyOperatorsScreen} />
                     <Stack.Screen name="AgencyApplication" component={AgencyApplicationScreen} />
@@ -580,7 +582,7 @@ export default function App() {
         }
     }, [fontsLoaded]);
 
-    if (!fontsLoaded) return <View style={{ flex: 1, backgroundColor: '#0F080A' }} />;
+    if (!fontsLoaded) return <View style={{ flex: 1, backgroundColor: '#1A0D13' }} />;
 
     return (
         <GestureHandlerRootView style={{ flex: 1 }}>

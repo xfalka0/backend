@@ -388,7 +388,7 @@ export default function SplashScreen({ navigation }) {
 
             <View style={StyleSheet.absoluteFill} pointerEvents="none">
                 <LinearGradient
-                    colors={['#0F080A', '#170A0F', '#230D16', '#0F080A']}
+                    colors={['#1A0D13', '#231118', '#311521', '#1A0D13']}
                     locations={[0, 0.35, 0.72, 1]}
                     start={{ x: 0.15, y: 0 }}
                     end={{ x: 0.85, y: 1 }}
@@ -495,7 +495,7 @@ export default function SplashScreen({ navigation }) {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#0F080A',
+        backgroundColor: '#1A0D13',
         alignItems: 'center',
         justifyContent: 'center',
     },

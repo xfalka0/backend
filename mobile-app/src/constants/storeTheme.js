@@ -1,6 +1,6 @@
 export const STORE_THEME = {
     colors: {
-        backgroundGradient: ['#1A050B', '#0A0305'],
+        backgroundGradient: ['#2B121C', '#1A0D13'],
         primaryGradient: ['#FF3D6E', '#C2185B'],
         accentGold: '#FFC53D',
         goldGlow: 'rgba(255, 197, 61, 0.25)',

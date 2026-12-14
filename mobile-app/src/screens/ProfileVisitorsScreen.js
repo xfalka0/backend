@@ -204,7 +204,7 @@ export default function ProfileVisitorsScreen({ navigation, route }) {
                     }
                 >
                     <Image
-                        source={require('../../assets/fivabanner.png')}
+                        source={require('../../assets/fiorabanner.png')}
                         style={[styles.backgroundImage, { opacity: 0.75 }]}
                     />
                 </MaskedView>

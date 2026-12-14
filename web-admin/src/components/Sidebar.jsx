@@ -28,6 +28,7 @@ import {
     TrendingUp,
     Building2,
     PlusCircle,
+    Gem,
     Mic,
     Sparkles,
     PanelLeftClose,
@@ -133,6 +134,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
                 { path: '/campaigns', icon: <Tag size={17} />, label: 'Kampanyalar', roles: ['admin', 'super_admin'] },
                 { path: '/fake-scheduler', icon: <Clock size={17} />, label: 'Otomatik Mesaj', roles: ['admin', 'super_admin'] },
                 { path: '/maintenance', icon: <Database size={17} />, label: 'Sistem Bakımı', roles: ['admin', 'super_admin'] },
+                { path: '/gem-game', icon: <Gem size={17} />, label: 'Fiora Hazine Oyunu', roles: ['admin', 'super_admin'] },
                 { path: '/settings', icon: <Settings size={17} />, label: 'Ayarlar', roles: ['admin', 'super_admin'] },
             ]
         }

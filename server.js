@@ -1705,6 +1705,33 @@ app.get('/api/operators', async (req, res) => {
     }
 });
 
+// GET ACTIVE COIN DEALER PROFILE
+app.get('/api/operators/coin-dealer', async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT u.id, COALESCE(u.display_name, u.name, u.username) as name,
+                    u.avatar_url, u.gender, u.age, u.vip_level, u.job, u.role, u.city,
+                    o.category, o.rating, o.is_online, COALESCE(o.bio, u.bio) as bio, o.photos
+             FROM users u
+             LEFT JOIN operators o ON u.id::TEXT = o.user_id::TEXT
+             WHERE u.account_status = 'active'
+               AND (u.gender = 'coin_bayisi' OR LOWER(COALESCE(u.display_name, u.name, u.username, '')) LIKE '%coin bayi%')
+             ORDER BY (u.gender = 'coin_bayisi') DESC, o.is_online DESC NULLS LAST, u.created_at DESC
+             LIMIT 1`
+        );
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Aktif coin bayisi bulunamadı.' });
+        }
+        const row = result.rows[0];
+        res.json({
+            ...sanitizeUser(row, req),
+            is_online: isProfileOnline({ ...row, is_operator: true }),
+        });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
 // GET SINGLE OPERATOR
 app.get('/api/operators/:id', async (req, res) => {
     try {
@@ -2029,6 +2056,7 @@ app.head('/ping', (req, res) => res.status(200).end());
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/api', socialRoutes);
 app.use('/api', require('./routes/deletionRequests'));
+app.use('/api/games', require('./routes/gameRoutes'));
 
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);

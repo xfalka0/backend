@@ -163,8 +163,8 @@ export default function AuthScreen({ navigation, route }) {
 
                 if (user.onboarding_completed) {
                     // Register notifications after login
-                    const token = await NotificationService.registerForPushNotificationsAsync();
-                    if (token) await NotificationService.updateServerToken(user.id, token);
+                    await NotificationService.syncPushStateOnLaunch(user.id);
+                    // (izin ve token sunucuya senkronlandı)
                     
                     navigation.replace('Main', { user: { ...user, token: res.data.token } });
                 } else {
@@ -250,8 +250,8 @@ export default function AuthScreen({ navigation, route }) {
 
                 if (user.onboarding_completed) {
                     // Register notifications after login
-                    const tokenResult = await NotificationService.registerForPushNotificationsAsync();
-                    if (tokenResult) await NotificationService.updateServerToken(user.id, tokenResult);
+                    await NotificationService.syncPushStateOnLaunch(user.id);
+                    // (izin ve token sunucuya senkronlandı)
                     
                     navigation.replace('Main', { user: { ...user, token } });
                 } else {
@@ -294,8 +294,8 @@ export default function AuthScreen({ navigation, route }) {
 
                 if (user.onboarding_completed) {
                     // Register notifications after login
-                    const tokenResult = await NotificationService.registerForPushNotificationsAsync();
-                    if (tokenResult) await NotificationService.updateServerToken(user.id, tokenResult);
+                    await NotificationService.syncPushStateOnLaunch(user.id);
+                    // (izin ve token sunucuya senkronlandı)
                     
                     navigation.replace('Main', { user: { ...user, token } });
                 } else {

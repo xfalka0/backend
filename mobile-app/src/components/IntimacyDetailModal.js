@@ -14,9 +14,9 @@ import { getIntimacyAppearance } from '../utils/intimacyTheme';
 
 const DEFAULT_LEVELS = [
     { level: 1, key: 'tanisma', title: 'Tanışma', minXp: 0, bonusCoins: 0 },
-    { level: 2, key: 'samimiyet', title: 'Samimiyet', minXp: 100, bonusCoins: 5 },
-    { level: 3, key: 'yakinlasma', title: 'Yakınlaşma', minXp: 400, bonusCoins: 15 },
-    { level: 4, key: 'ozel_bag', title: 'Özel Bağ', minXp: 1200, bonusCoins: 40 },
+    { level: 2, key: 'samimiyet', title: 'Samimiyet', minXp: 100, bonusCoins: 0 },
+    { level: 3, key: 'yakinlasma', title: 'Yakınlaşma', minXp: 400, bonusCoins: 0 },
+    { level: 4, key: 'ozel_bag', title: 'Özel Bağ', minXp: 1200, bonusCoins: 0 },
 ];
 
 export default function IntimacyDetailModal({
@@ -97,7 +97,7 @@ export default function IntimacyDetailModal({
                             </View>
                             <Text style={styles.progressHint}>
                                 {nextLevel
-                                    ? `Sonraki seviye (${nextLevel.title} • +${nextLevel.bonusCoins} Coin): ${xp.toFixed(2)} / ${nextLevel.minXp} XP`
+                                    ? `Sonraki seviye (${nextLevel.title}): ${xp.toFixed(2)} / ${nextLevel.minXp} XP`
                                     : 'Tebrikler! En yüksek yakınlık seviyesi olan Özel Bağ açıldı.'}
                             </Text>
                         </View>
@@ -141,13 +141,9 @@ export default function IntimacyDetailModal({
                                                 </Text>
                                             </View>
                                             <View style={styles.tierRight}>
-                                                {tier.bonusCoins > 0 ? (
-                                                    <View style={styles.coinChip}>
-                                                        <Text style={styles.coinChipText}>+{tier.bonusCoins} Coin</Text>
-                                                    </View>
-                                                ) : (
-                                                    <Text style={styles.starterLabel}>Başlangıç</Text>
-                                                )}
+                                                <Text style={styles.starterLabel}>
+                                                    {unlocked ? 'Açıldı' : 'Kilitli'}
+                                                </Text>
                                                 <Ionicons
                                                     name={unlocked ? 'checkmark-circle' : 'lock-closed'}
                                                     size={15}

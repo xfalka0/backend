@@ -1,6 +1,6 @@
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import React, { useEffect } from 'react';
-import { View, StyleSheet, Dimensions, Platform, LogBox, BackHandler } from 'react-native';
+import { View, StyleSheet, Dimensions, Platform, LogBox, BackHandler, AppState } from 'react-native';
 
 import { NavigationContainer, CommonActions } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -74,6 +74,7 @@ import DailyStreakModal from './src/components/DailyStreakModal';
 import PendingChatBanner from './src/components/PendingChatBanner';
 import * as RootNavigation from './src/services/navigationRef';
 import { useAppStore } from './src/store/useAppStore';
+import { isUserPremium } from './src/utils/vipCheck';
 import PartyRoomsListScreen from './src/screens/PartyRoomsListScreen';
 import PartyRoomScreen from './src/screens/PartyRoomScreen';
 import CreateRoomScreen from './src/screens/CreateRoomScreen';
@@ -93,8 +94,13 @@ function MainTabs({ route }) {
     const [dailyStreakStatus, setDailyStreakStatus] = React.useState(null);
     const streakCheckedForRef = React.useRef(null);
 
+    const isActivePremium = isUserPremium(activeUser);
+
     React.useEffect(() => {
-        if (!activeUser?.id || showGenderConfirm) return;
+        if (!activeUser?.id || showGenderConfirm || !isActivePremium) {
+            setShowDailyStreak(false);
+            return;
+        }
         const role = String(activeUser.role || 'user').toLowerCase();
         if (role !== 'user' && role !== 'customer') return;
         if (streakCheckedForRef.current === activeUser.id) return;
@@ -108,7 +114,7 @@ function MainTabs({ route }) {
                 const res = await axios.get(`${API_URL}/daily-streak/status`, {
                     headers: { Authorization: `Bearer ${token}` },
                 });
-                if (!cancelled && res.data?.canClaim) {
+                if (!cancelled && isUserPremium(useAppStore.getState().user || activeUser) && res.data?.canClaim && !res.data?.premiumRequired) {
                     setDailyStreakStatus(res.data);
                     setShowDailyStreak(true);
                 }
@@ -121,13 +127,13 @@ function MainTabs({ route }) {
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [activeUser?.id, activeUser?.role, showGenderConfirm]);
+    }, [activeUser?.id, activeUser?.role, isActivePremium, showGenderConfirm]);
 
     return (
         <View style={{ flex: 1 }}>
             <Tab.Navigator
                 tabBar={props => <AnimatedTabBar {...props} />}
-                screenOptions={{ headerShown: false }}
+                screenOptions={{ headerShown: false, lazy: true, freezeOnBlur: true }}
                 backBehavior="firstRoute"
             >
                 <Tab.Screen
@@ -163,7 +169,7 @@ function MainTabs({ route }) {
             </Tab.Navigator>
             <GenderConfirmationModal visible={showGenderConfirm} user={activeUser} />
             <DailyStreakModal
-                visible={showDailyStreak}
+                visible={showDailyStreak && isActivePremium}
                 initialStatus={dailyStreakStatus}
                 onClose={() => setShowDailyStreak(false)}
             />
@@ -295,6 +301,19 @@ function AppContent() {
         const subscription = Notifications.addNotificationResponseReceivedListener(handleNotificationResponse);
         return () => subscription.remove();
     }, [handleNotificationResponse]);
+
+    const activeUserId = activeUser?.id;
+    useEffect(() => {
+        if (sessionStatus !== 'verified' || !activeUserId) return;
+        let lastState = AppState.currentState;
+        const sub = AppState.addEventListener('change', (nextState) => {
+            if (lastState !== 'active' && nextState === 'active') {
+                NotificationService.syncPermissionOnly(String(activeUserId)).catch(() => {});
+            }
+            lastState = nextState;
+        });
+        return () => sub.remove();
+    }, [sessionStatus, activeUserId]);
 
     // Handle cold-start notification tap only once Splash has transitioned to Main
     useEffect(() => {
@@ -483,10 +502,7 @@ export default function App() {
 
         (async () => {
             try {
-                const token = await NotificationService.registerForPushNotificationsAsync();
-                if (token) {
-                    await NotificationService.updateServerToken(appUserID, token);
-                }
+                await NotificationService.syncPushStateOnLaunch(appUserID);
             } catch (err) {
                 console.warn('[App] Push registration failed:', err);
             }

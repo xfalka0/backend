@@ -254,11 +254,19 @@ export default function DailyStreakModal({ visible, onClose, initialStatus = nul
                                     </Text>
                                 </View>
                             )}
-                            {status?.streakBroken && (
+                            {(status?.premiumRequired || status?.firstDayLocked) && (
+                                <View style={styles.brokenPill}>
+                                    <Ionicons name="lock-closed" size={14} color="#fbbf24" />
+                                    <Text style={[styles.brokenPillText, { color: '#fde68a' }]}>
+                                        {status.lockReason || 'Günlük giriş ödülü yalnızca Premium üyelere özeldir.'}
+                                    </Text>
+                                </View>
+                            )}
+                            {!status?.premiumRequired && !status?.firstDayLocked && status?.streakBroken && (
                                 <View style={styles.brokenPill}>
                                     <Ionicons name="refresh-circle" size={14} color="#fda4af" />
                                     <Text style={styles.brokenPillText}>
-                                        Dün giriş yapılmadığı için seri sıfırlandı, baştan başlıyorsun!
+                                        Dün giriş yapılmadığı için serin bozuldu (bugün 0 Coin), yeniden başlatıp yarın +10 Coin kazan!
                                     </Text>
                                 </View>
                             )}
@@ -413,9 +421,11 @@ export default function DailyStreakModal({ visible, onClose, initialStatus = nul
                                                     <ActivityIndicator color="#fff" />
                                                 ) : (
                                                     <>
-                                                        <Ionicons name="gift-outline" size={20} color="#fff" />
+                                                        <Ionicons name={status.todayRewardCoins > 0 ? 'gift-outline' : 'refresh-circle-outline'} size={20} color="#fff" />
                                                         <Text style={styles.ctaText}>
-                                                            +{status.todayRewardCoins} Coin Ödülünü Al
+                                                            {status.todayRewardCoins > 0
+                                                                ? `+${status.todayRewardCoins} Coin Ödülünü Al`
+                                                                : 'Seriyi Yeniden Başlat (0 Coin)'}
                                                         </Text>
                                                     </>
                                                 )}
@@ -429,7 +439,13 @@ export default function DailyStreakModal({ visible, onClose, initialStatus = nul
                                         style={[styles.secondaryBtn, { marginTop: 14 }]}
                                     >
                                         <Text style={styles.secondaryBtnText}>
-                                            {claimedResult ? 'Devam Et' : 'Yarın görüşürüz! 🔥'}
+                                            {claimedResult
+                                                ? 'Devam Et'
+                                                : status?.premiumRequired
+                                                    ? 'Premium Üyelere Özel'
+                                                    : status?.firstDayLocked
+                                                        ? '2. Günden İtibaren Açılır'
+                                                        : 'Yarın görüşürüz! 🔥'}
                                         </Text>
                                     </TouchableOpacity>
                                 )}

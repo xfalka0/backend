@@ -236,12 +236,27 @@ const MALE_NAMES_ARRAY = [
 
 const MALE_NAME_PATTERN = '\\y(' + MALE_NAMES_ARRAY.join('|') + ')\\y';
 
+const FEMALE_GENDERS = new Set(['kadin', 'kadın', 'female', 'woman', 'f']);
+
+function isFemaleGender(gender) {
+    const normalized = String(gender || '').trim().toLowerCase();
+    return FEMALE_GENDERS.has(normalized);
+}
+
+function NON_FEMALE_USER_SQL(alias = 'u') {
+    const prefix = alias ? `${alias}.` : '';
+    return `LOWER(TRIM(COALESCE(${prefix}gender, ''))) NOT IN ('kadin', 'kadın', 'female', 'woman', 'f')`;
+}
+
 module.exports = {
     sanitizeUser,
     logActivity,    logFreeMessagesExhausted,    assignFakeInteractions,
     triggerAutoEngagement,
     triggerLoginAutoEngagement,
     MALE_NAMES_ARRAY,
-    MALE_NAME_PATTERN
+    MALE_NAME_PATTERN,
+    FEMALE_GENDERS,
+    isFemaleGender,
+    NON_FEMALE_USER_SQL
 };
 

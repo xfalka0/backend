@@ -12,6 +12,8 @@ export default function MaintenancePage() {
     const [loading, setLoading] = useState(true);
     const [cleaning, setCleaning] = useState(false);
     const [result, setResult] = useState(null);
+    const [auditData, setAuditData] = useState(null);
+    const [auditing, setAuditing] = useState(false);
 
     useEffect(() => {
         fetchStats();
@@ -35,7 +37,8 @@ export default function MaintenancePage() {
         const confirmMsg = {
             'messages': '30 günden eski mesajlar kalıcı olarak silinecek. Emin misiniz?',
             'activities': 'Sadece son 500 aktivite kaydı tutulacak, eskiler silinecek. Emin misiniz?',
-            'orphaned_files': 'Reddedilmiş fotoğraflar ve dosyaları temizlenecek. Emin misiniz?'
+            'orphaned_files': 'Reddedilmiş fotoğraflar, süresi dolmuş hikayeler ve eski yerel dosyalar temizlenecek. Emin misiniz?',
+            'cloudinary_orphans': 'Veritabanında kaydı olmayan sahipsiz Cloudinary dosyaları kalıcı olarak silinecek. Kullanıcı avatarları ve operatör profilleri korunur. Emin misiniz?'
         };
 
         if (!window.confirm(confirmMsg[type])) return;
@@ -46,12 +49,29 @@ export default function MaintenancePage() {
                 headers: { Authorization: `Bearer ${token}` }
             });
             setResult({ type, count: res.data.count });
+            if (type === 'cloudinary_orphans') {
+                setAuditData(null);
+            }
             fetchStats();
             setTimeout(() => setResult(null), 5000);
         } catch (err) {
-            alert("Temizlik işlemi başarısız: " + err.message);
+            alert("Temizlik işlemi başarısız: " + (err.response?.data?.error || err.message));
         } finally {
             setCleaning(false);
+        }
+    };
+
+    const handleCloudinaryAudit = async () => {
+        try {
+            setAuditing(true);
+            const res = await axios.get(`${API_URL}/api/admin/maintenance/cloudinary-audit`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            setAuditData(res.data);
+        } catch (err) {
+            alert("Cloudinary taraması başarısız: " + (err.response?.data?.error || err.message));
+        } finally {
+            setAuditing(false);
         }
     };
 
@@ -139,17 +159,68 @@ export default function MaintenancePage() {
                         {/* Cleanup Item 3 */}
                         <div className="p-6 bg-white/[0.02] border border-white/5 rounded-[24px] flex items-center justify-between group hover:border-emerald-500/30 transition-all">
                             <div>
-                                <h4 className="font-bold text-white mb-1">Öksüz Dosyaları Temizle</h4>
-                                <p className="text-xs text-slate-500">Reddedilen fotoğrafları depolamadan siler.</p>
+                                <h4 className="font-bold text-white mb-1">Reddedilenler &amp; Süresi Dolan Medyalar</h4>
+                                <p className="text-xs text-slate-500">Reddedilen fotoğrafları, süresi dolmuş hikayeleri ve eski yerel dosyaları siler.</p>
                             </div>
                             <button
                                 onClick={() => handleCleanup('orphaned_files')}
                                 disabled={cleaning}
                                 className="px-6 py-3 bg-emerald-500/10 hover:bg-emerald-500 text-emerald-500 hover:text-white font-black text-[10px] uppercase tracking-widest rounded-xl transition-all flex items-center gap-2"
                             >
-                                {cleaning === 'orphaned_files' ? <RefreshCw size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-                                Dosyaları Tara
+                                {cleaning === 'orphaned_files' ? <RefreshCw size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                                Dosyaları Temizle
                             </button>
+                        </div>
+
+                        {/* Cleanup Item 4: Cloudinary Orphan Scan & Clean */}
+                        <div className="p-6 bg-white/[0.02] border border-white/5 rounded-[24px] space-y-4 group hover:border-rose-500/30 transition-all">
+                            <div className="flex flex-wrap items-center justify-between gap-4">
+                                <div>
+                                    <h4 className="font-bold text-white mb-1">Cloudinary Sahipsiz Medya Temizliği</h4>
+                                    <p className="text-xs text-slate-500">DB'de kaydı olmayan dosyaları bulur. Avatar ve operatör profillerine dokunmaz.</p>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        onClick={handleCloudinaryAudit}
+                                        disabled={auditing || cleaning}
+                                        className="px-4 py-3 bg-white/5 hover:bg-white/10 text-slate-200 font-black text-[10px] uppercase tracking-widest rounded-xl transition-all flex items-center gap-2"
+                                    >
+                                        {auditing ? <RefreshCw size={14} className="animate-spin" /> : <HardDrive size={14} />}
+                                        Ön İzleme Tara
+                                    </button>
+                                    <button
+                                        onClick={() => handleCleanup('cloudinary_orphans')}
+                                        disabled={cleaning || auditing}
+                                        className="px-5 py-3 bg-rose-500/10 hover:bg-rose-500 text-rose-400 hover:text-white font-black text-[10px] uppercase tracking-widest rounded-xl transition-all flex items-center gap-2"
+                                    >
+                                        {cleaning === 'cloudinary_orphans' ? <RefreshCw size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                                        Sahipsizleri Sil
+                                    </button>
+                                </div>
+                            </div>
+
+                            {auditData && (
+                                <div className="p-4 bg-black/30 border border-white/5 rounded-2xl text-xs text-slate-300 grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                    <div>
+                                        <span className="block text-[10px] text-slate-500 uppercase font-bold">Toplam Dosya</span>
+                                        <span className="font-black text-white">{auditData.totalAssets ?? 0} ({auditData.totalMB ?? 0} MB)</span>
+                                    </div>
+                                    <div>
+                                        <span className="block text-[10px] text-slate-500 uppercase font-bold">Korumalı (DB)</span>
+                                        <span className="font-black text-emerald-400">{auditData.protectedCount ?? 0} dosya</span>
+                                    </div>
+                                    <div>
+                                        <span className="block text-[10px] text-slate-500 uppercase font-bold">Sahipsiz</span>
+                                        <span className="font-black text-rose-400">{auditData.orphanedCount ?? 0} ({auditData.orphanedMB ?? 0} MB)</span>
+                                    </div>
+                                    <div>
+                                        <span className="block text-[10px] text-slate-500 uppercase font-bold">Dağılım</span>
+                                        <span className="font-bold text-slate-300">
+                                            {auditData.orphanedByType ? `${auditData.orphanedByType.image || 0} res · ${auditData.orphanedByType.video || 0} vid` : '-'}
+                                        </span>
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     </div>
 
@@ -167,8 +238,8 @@ export default function MaintenancePage() {
                     <h3 className="text-2xl font-black text-white mb-4 italic uppercase tracking-tighter">Dikkat</h3>
                     <div className="space-y-4 text-slate-400 text-sm font-medium">
                         <p>• Temizlik işlemleri **geri alınamaz**. Silinen veriler veritabanından kalıcı olarak kalkar.</p>
-                        <p>• "Görüntü Sıkıştırma" sistemi şu an aktif. Yeni yüklenen tüm dosyalar otomatik olarak %80 oranında optimize edilmektedir.</p>
-                        <p>• Ücretsiz paket limitlerinizi korumak için haftada en az bir kez bu temizliği yapmanız önerilir.</p>
+                        <p>• Görsel yüklemeleri otomatik olarak en fazla 1280×1280px ve "auto:good" kalite ile Cloudinary kotasını koruyacak şekilde optimize edilir.</p>
+                        <p>• Süresi dolmuş hikayeler ve 24 saati geçmiş reddedilen moderasyon fotoğrafları otomatik temizlenir; kullanıcı avatarları ve operatör profilleri daima korunur.</p>
                     </div>
                 </div>
             </div>

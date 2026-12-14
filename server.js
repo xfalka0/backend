@@ -66,8 +66,8 @@ const vipRoutes = require('./routes/vip');
 const adminCrmRoutes = require('./routes/adminCrm');
 const { adminInsightsRouter, cronInsightsRouter } = require('./routes/adminInsights');
 const { startDailySummaryScheduler } = require('./services/dailySummaryEmailService');
-const { sanitizeUser, logActivity, logFreeMessagesExhausted } = require('./utils/helpers');
-const { sendPushNotification } = require('./utils/notificationUtils');
+const { sanitizeUser, logActivity, logFreeMessagesExhausted, NON_FEMALE_USER_SQL } = require('./utils/helpers');
+const { sendPushNotification, PUSH_TOKEN_VALID_SQL, isUninstalledPushResult } = require('./utils/notificationUtils');
 const { checkProfileText, checkPhotoSecurity } = require('./utils/moderationFilter');
 const { resolveTab, VALID_TABS } = require('./constants/tabs');
 const { isStarterProductId, claimStarterPackLock } = require('./utils/starterPackUtils');
@@ -75,18 +75,26 @@ const { isUserPremiumActive } = require('./utils/vipUtils');
 const { validateAge } = require('./utils/validation');
 const { handleRoomsSockets } = require('./socket/roomsSocket');
 const { handlePartyRoomSockets, startStaleSeatSweeper } = require('./socket/partyRoomSocket');
-const { startUserAutoEngagement, stopUserAutoEngagement, onUserCompletedOnboarding, runOfflineHookNotifications } = require('./utils/autoMessageSystem');
+const { startUserAutoEngagement, stopUserAutoEngagement, onUserCompletedOnboarding, runOfflineHookNotifications, getActiveCustomerIds } = require('./utils/autoMessageSystem');
 const { processAiAutoReply, startAiHookSweeper } = require('./services/aiChatService');
 const { scheduleEveningActiveLockedPhoto, startLockedPhotoPromoSweeper } = require('./services/lockedPhotoPromoService');
 const { startFirstBuyerPromiseSweeper, onCoinPurchaseCompleted, onUserBalanceDepleted } = require('./services/firstBuyerPromiseService');
 const { startPendingChatReminderSweeper } = require('./services/pendingChatReminderService');
 const { startRetentionNotificationSweeper } = require('./services/retentionNotificationService');
+const { startCoinIdleSweeper, onUserReconnectedOrLogin } = require('./services/coinIdleReengagementService');
 const adminLockedPhotosRoutes = require('./routes/adminLockedPhotos');
 const adminFirstBuyerPromiseRoutes = require('./routes/adminFirstBuyerPromise');
+const adminCoinIdleRoutes = require('./routes/adminCoinIdle');
 const dailyStreakRoutes = require('./routes/dailyStreakRoutes');
 const destinyMatchRoutes = require('./routes/destinyMatchRoutes');
 const profileCompletionRoutes = require('./routes/profileCompletionRoutes');
 const { getDashboardOverviewStats, getDashboardRangeStats } = require('./services/adminStatsService');
+const {
+    deleteCloudinaryUrlIfUnused,
+    cleanupExpiredMediaAndRejectedPhotos,
+    runCloudinaryOrphanCleanup,
+    startCloudinaryCleanupScheduler,
+} = require('./services/cloudinaryCleanupService');
 const {
     ensureMessageAttributionColumns,
     PAYMENT_ATTRIBUTION_SELECT,
@@ -2043,6 +2051,7 @@ app.use('/api/vip', vipRoutes);
 app.use('/api/admin/crm', adminCrmRoutes);
 app.use('/api/admin/locked-photos', adminLockedPhotosRoutes);
 app.use('/api/admin/first-buyer-promise', adminFirstBuyerPromiseRoutes);
+app.use('/api/admin/coin-idle', adminCoinIdleRoutes);
 app.use('/api/daily-streak', dailyStreakRoutes);
 app.use('/api/destiny-match', destinyMatchRoutes);
 app.use('/api/profile-completion', profileCompletionRoutes);
@@ -2195,12 +2204,23 @@ app.post(['/api/media-upload-legacy', '/api/upload'], (req, res, next) => {
 
         console.log('[UPLOAD] Uploading to Cloudinary path:', req.file.path);
 
-        const result = await cloudinary.uploader.upload(req.file.path, {
+        const isLegacyImg = Boolean(
+            req.file.mimetype?.startsWith('image/') ||
+            /\.(jpg|jpeg|png|webp|gif|heic)$/i.test(req.file.originalname || '')
+        );
+        const legacyUploadOpts = {
             folder: 'dating_app_uploads',
             use_filename: true,
             unique_filename: false,
             resource_type: 'auto',
-        });
+        };
+        if (isLegacyImg) {
+            legacyUploadOpts.transformation = [
+                { width: 1280, height: 1280, crop: 'limit', quality: 'auto:good' }
+            ];
+        }
+
+        const result = await cloudinary.uploader.upload(req.file.path, legacyUploadOpts);
 
         console.log('[UPLOAD] Cloudinary Success:', result.secure_url);
 
@@ -4034,8 +4054,7 @@ app.post('/api/media-upload', authenticateToken, upload.any(), async (req, res) 
 
             if (isImage) {
                 uploadOptions.transformation = [
-                    { width: 1000, height: 1000, crop: 'limit' },
-                    { quality: 'auto' }
+                    { width: 1280, height: 1280, crop: 'limit', quality: 'auto:good' }
                 ];
             }
 
@@ -4240,8 +4259,8 @@ app.post('/api/moderation/reject', authenticateToken, authorizeRole('admin', 'su
 
         // STORAGE PROTECTION: Delete the file physically if rejected
         if (photo.url && photo.url.includes('cloudinary')) {
-            // Cloudinary deletion if needed, but for now we at least clear it from DB
-            console.log('Rejected photo URL cleared from profile:', photo.url);
+            const cldDel = await deleteCloudinaryUrlIfUnused(db, photo.url);
+            console.log('Rejected Cloudinary photo cleanup:', photo.url, cldDel);
         } else if (photo.url && photo.url.includes('/uploads/')) {
             const fileName = photo.url.split('/').pop();
             const filePath = path.join(__dirname, 'uploads', fileName);
@@ -4286,8 +4305,17 @@ app.get('/api/admin/maintenance/stats', authenticateToken, authorizeRole('admin'
     }
 });
 
+app.get('/api/admin/maintenance/cloudinary-audit', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+    try {
+        const audit = await runCloudinaryOrphanCleanup(db, { dryRun: true });
+        res.json({ success: true, ...audit });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
 app.post('/api/admin/maintenance/cleanup', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
-    const { type } = req.body; // 'messages', 'activities', 'orphaned_files'
+    const { type } = req.body; // 'messages', 'activities', 'orphaned_files', 'cloudinary_orphans'
     try {
         if (type === 'messages') {
             // Delete messages older than 30 days
@@ -4305,8 +4333,6 @@ app.post('/api/admin/maintenance/cleanup', authenticateToken, authorizeRole('adm
             `);
             res.json({ success: true, count: result.rowCount });
         } else if (type === 'orphaned_files') {
-            // Complex orphaned file cleanup could be added here
-            // For now, let's just clear rejected photos and their files
             const rejected = await db.query("SELECT url FROM pending_photos WHERE status = 'rejected'");
             let count = 0;
             for (const row of rejected.rows) {
@@ -4319,8 +4345,12 @@ app.post('/api/admin/maintenance/cleanup', authenticateToken, authorizeRole('adm
                     }
                 }
             }
-            await db.query("DELETE FROM pending_photos WHERE status = 'rejected'");
-            res.json({ success: true, count });
+            const cldCleanup = await cleanupExpiredMediaAndRejectedPhotos(db, { minRejectedAgeHours: 0 });
+            count += cldCleanup.deletedStories + cldCleanup.deletedRejectedPhotos;
+            res.json({ success: true, count, details: cldCleanup });
+        } else if (type === 'cloudinary_orphans') {
+            const summary = await runCloudinaryOrphanCleanup(db, { dryRun: false });
+            res.json({ success: true, count: summary.deletedCount, summary });
         } else {
             res.status(400).json({ error: 'Invalid cleanup type' });
         }
@@ -5272,6 +5302,7 @@ io.on('connection', (socket) => {
         if (socket.user.role === 'user') {
             startUserAutoEngagement(io, socket.user.id, socket.id);
             scheduleEveningActiveLockedPhoto({ io, userId: socket.user.id });
+            onUserReconnectedOrLogin({ userId: socket.user.id });
         }
     }
 
@@ -5524,7 +5555,7 @@ app.get('/api/admin/notifications/history', authenticateToken, authorizeRole('ad
 app.post('/api/admin/notifications/send', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
     const { title, body, target } = req.body;
     try {
-        let userQuery = 'SELECT id FROM users WHERE role = \'user\'';
+        let userQuery = `SELECT id FROM users WHERE role = 'user' AND ${PUSH_TOKEN_VALID_SQL('')}`;
         if (target === 'kadin') userQuery += " AND gender = 'kadin'";
         else if (target === 'erkek') userQuery += " AND gender = 'erkek'";
         else if (target === 'inactive') userQuery += " AND last_login_at < NOW() - interval '7 days'";
@@ -5646,18 +5677,24 @@ async function runMessageScheduler() {
             
             const opGender = (sch.op_gender === 'male' || sch.op_gender === 'erkek') ? 'erkek' : 'kadin';
             const targetGender = opGender === 'kadin' ? 'erkek' : 'kadin';
+            if (targetGender === 'kadin') {
+                continue;
+            }
 
+            const activeOnlineIds = getActiveCustomerIds().map(String);
             let userQuery = `
                 SELECT id FROM users 
                 WHERE role = 'user' 
                 AND gender = $1
+                AND ${NON_FEMALE_USER_SQL('')}
+                AND (${PUSH_TOKEN_VALID_SQL('')} OR id::text = ANY($2::text[]))
                 AND id NOT IN (SELECT id FROM users WHERE role != 'user')
             `;
             
             if (sch.target === 'inactive') userQuery += " AND COALESCE(last_login_at, created_at) < NOW() - interval '3 days'";
             else if (sch.target === 'new') userQuery += " AND created_at > NOW() - interval '7 days'";
             
-            const users = await db.query(userQuery + " ORDER BY RANDOM() LIMIT 20", [targetGender]);
+            const users = await db.query(userQuery + " ORDER BY RANDOM() LIMIT 20", [targetGender, activeOnlineIds]);
 
             const opInfoRes = await db.query("SELECT COALESCE(display_name, name, username) as display_name, avatar_url FROM users WHERE id = $1", [sch.operator_id]);
             const opName = opInfoRes.rows[0]?.display_name || 'Yeni Mesaj!';
@@ -5670,18 +5707,16 @@ async function runMessageScheduler() {
                     [u.id, sch.operator_id]
                 );
                 let chatId;
+                let createdNewChat = false;
                 if (chatRes.rows.length === 0) {
                     const newChat = await db.query(
-                        'INSERT INTO chats (user_id, operator_id, last_message, last_message_at) VALUES ($1, $2, $3, NOW()) RETURNING id',
-                        [u.id, sch.operator_id, sch.message_template]
+                        'INSERT INTO chats (user_id, operator_id, last_message_at) VALUES ($1, $2, NOW()) RETURNING id',
+                        [u.id, sch.operator_id]
                     );
                     chatId = newChat.rows[0].id;
+                    createdNewChat = true;
                 } else {
                     chatId = chatRes.rows[0].id;
-                    await db.query(
-                        'UPDATE chats SET last_message = $1, last_message_at = NOW() WHERE id = $2',
-                        [sch.message_template, chatId]
-                    );
                 }
 
                 // --- DUPLICATE PREVENTION ---
@@ -5696,25 +5731,39 @@ async function runMessageScheduler() {
                     continue;
                 }
 
+                const isOnline = activeOnlineIds.includes(String(u.id));
+                if (!isOnline) {
+                    const pushResult = await sendPushNotification(u.id, {
+                        title: opName,
+                        body: sch.message_template,
+                        data: {
+                            chatId: chatId.toString(),
+                            senderId: sch.operator_id.toString(),
+                            senderName: opName,
+                            senderAvatar: opAvatar,
+                            type: 'message'
+                        }
+                    }).catch(() => ({ sent: false }));
+
+                    if (isUninstalledPushResult(pushResult)) {
+                        if (createdNewChat) {
+                            await db.query('DELETE FROM chats WHERE id = $1', [chatId]).catch(() => {});
+                        }
+                        console.log(`[SCHEDULER] Skipping user ${u.id} - app uninstalled / invalid push token.`);
+                        continue;
+                    }
+                }
+
                 // Send message
+                await db.query(
+                    'UPDATE chats SET last_message = $1, last_message_at = NOW() WHERE id = $2',
+                    [sch.message_template, chatId]
+                );
                 await ensureMessageAttributionColumns();
                 await db.query(
                     'INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, is_read, created_at) VALUES ($1, $2, $3, $4, $5, false, NOW())',
                     [chatId, sch.operator_id, sch.message_template, 'text', 'scheduled']
                 );
-                
-                // Trigger push
-                sendPushNotification(u.id, {
-                    title: opName,
-                    body: sch.message_template,
-                    data: {
-                        chatId: chatId.toString(),
-                        senderId: sch.operator_id.toString(),
-                        senderName: opName,
-                        senderAvatar: opAvatar,
-                        type: 'message'
-                    }
-                }).catch(() => {});
             }
         }
     } catch (e) {
@@ -5912,9 +5961,11 @@ if (require.main === module) {
         startAiHookSweeper(io);
         startLockedPhotoPromoSweeper(io);
         startFirstBuyerPromiseSweeper(io);
+        startCoinIdleSweeper(io);
         startPendingChatReminderSweeper();
         startRetentionNotificationSweeper();
         startDailySummaryScheduler(db);
+        startCloudinaryCleanupScheduler(db);
     });
 }
 

@@ -488,7 +488,7 @@ export default function OperatorProfileScreen({ route, navigation }) {
                                                     </Text>
                                                     <Text style={styles.intimacySub}>
                                                         {intimacyInfo.nextLevel
-                                                            ? `${Number(intimacyInfo.preciseXp ?? intimacyInfo.xp ?? 0).toFixed(2)} / ${intimacyInfo.nextLevel.minXp} XP • Sonraki: ${intimacyInfo.nextLevel.title} (+${intimacyInfo.nextLevel.bonusCoins} Coin)`
+                                                            ? `${Number(intimacyInfo.preciseXp ?? intimacyInfo.xp ?? 0).toFixed(2)} / ${intimacyInfo.nextLevel.minXp} XP • Sonraki: ${intimacyInfo.nextLevel.title}`
                                                             : `${Number(intimacyInfo.preciseXp ?? intimacyInfo.xp ?? 0).toFixed(2)} XP • En Yüksek Seviye Açık!`}
                                                     </Text>
                                                 </View>

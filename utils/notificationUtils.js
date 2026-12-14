@@ -23,6 +23,9 @@ async function ensurePushThrottleColumns() {
                 await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS last_msg_push_at TIMESTAMPTZ');
                 await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS msg_push_day TEXT');
                 await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS msg_push_day_count INTEGER DEFAULT 0');
+                await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS push_permission_status VARCHAR(32)');
+                await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS push_permission_updated_at TIMESTAMPTZ');
+                await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS push_unregistered_at TIMESTAMPTZ');
             } catch (err) {
                 pushThrottleColumnsPromise = null;
                 throw err;
@@ -199,8 +202,10 @@ async function sendDirectFcmNotification(userId, fcmToken, { title, body, data, 
 
         console.error(`[NOTIFY ERROR] FCM v1 error for user ${userId}:`, errData?.message || err.message, fcmErrorCode || '');
 
-        if (fcmErrorCode === 'UNREGISTERED' || fcmErrorCode === 'NOT_FOUND') {
-            await db.query('UPDATE users SET push_token = NULL WHERE id::text = $1::text', [String(userId)]).catch(() => {});
+        const isUninstalled = fcmErrorCode === 'UNREGISTERED' || fcmErrorCode === 'NOT_FOUND';
+        if (isUninstalled) {
+            await ensurePushThrottleColumns().catch(() => {});
+            await db.query('UPDATE users SET push_token = NULL, push_unregistered_at = NOW() WHERE id::text = $1::text', [String(userId)]).catch(() => {});
             await db.query(
                 `INSERT INTO activities (user_id, action_type, description)
                  VALUES ($1, 'push_unregistered', $2)`,
@@ -209,7 +214,7 @@ async function sendDirectFcmNotification(userId, fcmToken, { title, body, data, 
             console.log(`[NOTIFY] Cleared unregistered FCM token for user ${userId}`);
         }
 
-        return { sent: false, provider: 'fcm_v1', error: errData?.message || err.message, errorCode: fcmErrorCode };
+        return { sent: false, uninstalled: isUninstalled, provider: 'fcm_v1', error: errData?.message || err.message, errorCode: fcmErrorCode };
     }
 }
 
@@ -327,11 +332,14 @@ async function sendExpoPush(userId, cleanToken, { title, body, data, channelId =
             }
         }
 
+        let uninstalled = false;
         for (const ticket of tickets) {
             if (ticket.status === 'error') {
                 console.error(`[NOTIFY ERROR] Expo ticket error for user ${userId}: ${ticket.message}`, ticket.details || '');
                 if (ticket.details?.error === 'DeviceNotRegistered') {
-                    await db.query('UPDATE users SET push_token = NULL WHERE id::text = $1::text', [String(userId)]).catch(() => {});
+                    uninstalled = true;
+                    await ensurePushThrottleColumns().catch(() => {});
+                    await db.query('UPDATE users SET push_token = NULL, push_unregistered_at = NOW() WHERE id::text = $1::text', [String(userId)]).catch(() => {});
                     await db.query(
                         `INSERT INTO activities (user_id, action_type, description)
                          VALUES ($1, 'push_unregistered', $2)`,
@@ -342,7 +350,21 @@ async function sendExpoPush(userId, cleanToken, { title, body, data, channelId =
             }
         }
 
-        return { sent: tickets.some((t) => t.status === 'ok'), provider: 'expo', tickets };
+        const anySent = tickets.some((t) => t.status === 'ok');
+        return { sent: anySent, uninstalled: uninstalled && !anySent, provider: 'expo', tickets };
+}
+
+function PUSH_TOKEN_VALID_SQL(alias = 'u') {
+    const prefix = alias ? `${alias}.` : '';
+    return `${prefix}push_token IS NOT NULL AND BTRIM(${prefix}push_token) <> ''`;
+}
+
+function isUninstalledPushResult(pushResult) {
+    return Boolean(
+        pushResult &&
+        !pushResult.sent &&
+        (pushResult.uninstalled || pushResult.reason === 'invalid_or_missing_token')
+    );
 }
 
 module.exports = {
@@ -350,4 +372,7 @@ module.exports = {
     sendDirectFcmNotification,
     loadFirebaseServiceAccount,
     getFcmAccessToken,
+    ensurePushThrottleColumns,
+    PUSH_TOKEN_VALID_SQL,
+    isUninstalledPushResult,
 };

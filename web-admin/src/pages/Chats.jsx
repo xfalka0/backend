@@ -173,6 +173,9 @@ const Chats = () => {
     const [regularChats, setRegularChats] = useState([]);
     const [regularsLoading, setRegularsLoading] = useState(false);
     const [regularSearch, setRegularSearch] = useState('');
+    const [unansweredChats, setUnansweredChats] = useState([]);
+    const [unansweredLoading, setUnansweredLoading] = useState(false);
+    const [unansweredSearch, setUnansweredSearch] = useState('');
     const [regularMenu, setRegularMenu] = useState(null);
     const [regularActionLoading, setRegularActionLoading] = useState(false);
     const [composeOpen, setComposeOpen] = useState(false);
@@ -368,6 +371,7 @@ const Chats = () => {
 
         fetchChats();
         fetchRegularChats();
+        fetchUnansweredChats();
         fetchQuickReplies();
         fetchVoiceMessages();
 
@@ -439,6 +443,7 @@ const Chats = () => {
                 if (chatListRef.current && chatListRef.current.scrollTop > 0) {
                     pendingChatListScrollRef.current = chatListRef.current.scrollTop;
                 }
+                setUnansweredChats((prev) => prev.filter((c) => String(c.id) !== String(msg.chat_id)));
                 setChats(prev => sortAdminChatsPriority(prev.map(c => {
                     if (c.id != msg.chat_id) return c;
                     const nextAiCount = msg.sender_source === 'ai'
@@ -464,6 +469,7 @@ const Chats = () => {
             }
             fetchChats();
             fetchRegularChats();
+            fetchUnansweredChats();
         });
 
         socketRef.current.on('regular_customers_updated', () => {
@@ -576,6 +582,39 @@ const Chats = () => {
             setRegularsLoading(false);
         }
     };
+
+    const fetchUnansweredChats = async () => {
+        if (!token) return;
+        setUnansweredLoading(true);
+        try {
+            const res = await axios.get(`${API_URL}/api/chats/admin/unanswered`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            setUnansweredChats(Array.isArray(res.data) ? res.data : []);
+        } catch (err) {
+            console.error('Error fetching unanswered chats:', err);
+        } finally {
+            setUnansweredLoading(false);
+        }
+    };
+
+    const markChatRepliedLocally = React.useCallback((chatId, previewText, senderId, createdAt = new Date().toISOString()) => {
+        if (!chatId) return;
+        const cid = String(chatId);
+        setUnansweredChats((prev) => prev.filter((c) => String(c.id) !== cid));
+        setChats((prev) => sortAdminChatsPriority(prev.map((c) => (
+            String(c.id) === cid
+                ? {
+                    ...c,
+                    last_message: previewText ?? c.last_message,
+                    last_message_sender_id: senderId ?? c.operator_id ?? c.last_message_sender_id,
+                    last_message_at: createdAt,
+                    last_message_time: createdAt,
+                    unread_count: 0,
+                }
+                : c
+        ))));
+    }, []);
 
     useEffect(() => {
         if (!regularMenu) return;
@@ -768,6 +807,7 @@ const Chats = () => {
                     pendingChatListScrollRef.current = chatListRef.current.scrollTop;
                 }
                 setChats(prev => sortAdminChatsPriority(prev.map(c => c.id === chat.id ? { ...c, unread_count: 0 } : c)));
+                setUnansweredChats(prev => prev.map(c => String(c.id) === String(chat.id) ? { ...c, unread_count: 0 } : c));
             }
         } catch (err) {
             console.error('Error fetching messages:', err);
@@ -899,18 +939,7 @@ const Chats = () => {
         };
 
         setMessages((prev) => [...prev, optimisticMsg]);
-        setChats((prev) => sortAdminChatsPriority(prev.map((c) => (
-            c.id == currentChatId
-                ? {
-                    ...c,
-                    last_message: trimmed,
-                    last_message_sender_id: selectedChat.operator_id,
-                    last_message_at: optimisticMsg.created_at,
-                    last_message_time: optimisticMsg.created_at,
-                    unread_count: 0,
-                }
-                : c
-        ))));
+        markChatRepliedLocally(currentChatId, trimmed, selectedChat.operator_id, optimisticMsg.created_at);
         setInput('');
 
         if (autoJump) {
@@ -965,6 +994,7 @@ const Chats = () => {
                     tempId: tempId
                 };
                 setMessages((prev) => [...prev, optimisticMsg]);
+                markChatRepliedLocally(selectedChat.id, '📍 Konum', selectedChat.operator_id, optimisticMsg.created_at);
             }, (err) => {
                 alert('Konum alınamadı: ' + err.message);
             });
@@ -997,6 +1027,7 @@ const Chats = () => {
             tempId: tempId
         };
         setMessages((prev) => [...prev, optimisticMsg]);
+        markChatRepliedLocally(selectedChat.id, content, selectedChat.operator_id, optimisticMsg.created_at);
     };
 
     const sendVideoCallMessage = () => {
@@ -1023,6 +1054,7 @@ const Chats = () => {
             tempId: tempId
         };
         setMessages((prev) => [...prev, optimisticMsg]);
+        markChatRepliedLocally(selectedChat.id, content, selectedChat.operator_id, optimisticMsg.created_at);
     };
 
     const sendQuickMessage = (message) => {
@@ -1067,6 +1099,7 @@ const Chats = () => {
         };
 
         setMessages((prev) => [...prev, optimisticMsg]);
+        markChatRepliedLocally(selectedChat.id, '🎤 Ses Kaydı', selectedChat.operator_id, optimisticMsg.created_at);
         setShowVoiceMessages(false);
     };
 
@@ -1130,6 +1163,7 @@ const Chats = () => {
             };
 
             setMessages((prev) => [...prev, optimisticMsg]);
+            markChatRepliedLocally(selectedChat.id, isVideo ? '📹 Video' : (isLockedImage ? '🔒 Kilitli Resim' : '📷 Resim'), selectedChat.operator_id, optimisticMsg.created_at);
         } catch (err) {
             console.error('Upload Error:', err);
             const serverErr = err.response?.data?.error || err.response?.data?.message;
@@ -1265,6 +1299,17 @@ const Chats = () => {
             String(c.last_message || '').toLowerCase().includes(q)
         );
     }, [regularChats, regularSearch]);
+
+    const filteredUnansweredChats = React.useMemo(() => {
+        const q = unansweredSearch.trim().toLowerCase();
+        if (!q) return unansweredChats;
+        return unansweredChats.filter((c) =>
+            String(c.user_name || '').toLowerCase().includes(q) ||
+            String(c.user_email || '').toLowerCase().includes(q) ||
+            String(c.operator_name || '').toLowerCase().includes(q) ||
+            String(c.last_message || '').toLowerCase().includes(q)
+        );
+    }, [unansweredChats, unansweredSearch]);
 
     const filteredMessages = React.useMemo(() => {
         const q = messageSearchQuery.trim().toLowerCase();
@@ -1540,6 +1585,11 @@ const Chats = () => {
             }
         ]);
 
+        markChatRepliedLocally(
+            selectedChat.id,
+            presetMediaLocked ? (isVideoUrl ? '🔒 Kilitli Video' : '🔒 Kilitli Resim') : (isVideoUrl ? '📹 Video' : '📷 Resim'),
+            selectedChat.operator_id
+        );
         setPresetMediaList((prev) =>
             prev.map((p) => (p.id === photo.id ? { ...p, already_sent: true, sent_at: new Date().toISOString() } : p))
         );
@@ -1610,7 +1660,7 @@ const Chats = () => {
 
     return (
         <div className={`${isPhone ? 'fixed inset-0 z-20 flex flex-col h-[100dvh]' : 'flex flex-col md:flex-row h-[100dvh] md:h-screen'} w-full bg-[#05060f] overflow-hidden`}>
-            <div className={`${isPhone ? (selectedChat ? 'hidden' : 'flex w-full') : `${selectedChat ? 'hidden md:flex' : 'flex'} w-full md:w-96`} h-full border-r border-white/[0.06] flex-col bg-[#060813]/90`}>
+            <div className={`${isPhone ? (selectedChat ? 'hidden' : 'flex w-full') : `${selectedChat ? 'hidden md:flex' : 'flex'} w-full md:w-[440px] lg:w-[470px]`} h-full border-r border-white/[0.06] flex-col bg-[#060813]/90`}>
                 <div className="px-3 py-3.5 md:px-4 md:py-4 border-b border-white/[0.06] bg-[#060813]/95 md:bg-transparent backdrop-blur-xl flex items-center justify-between gap-2 shrink-0">
                     <div className="flex items-center gap-1.5 min-w-0 flex-1 flex-nowrap">
                         <button
@@ -1619,7 +1669,7 @@ const Chats = () => {
                                 setSidebarTab('chats');
                                 setChatPage(0);
                             }}
-                            className={`flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border text-[11px] font-black tracking-wide whitespace-nowrap flex items-center justify-center gap-1 transition cursor-pointer ${
+                            className={`flex-1 min-w-0 px-2 sm:px-2.5 py-1.5 rounded-xl border text-[10px] sm:text-[11px] font-black tracking-wide whitespace-nowrap flex items-center justify-center gap-1 transition cursor-pointer ${
                                 sidebarTab === 'chats'
                                     ? 'bg-gradient-to-r from-rose-500/[0.16] via-fuchsia-500/[0.08] to-transparent border-rose-400/30 text-white shadow'
                                     : 'bg-white/[0.03] border-white/[0.08] text-slate-400 hover:text-white hover:bg-white/[0.07]'
@@ -1635,10 +1685,30 @@ const Chats = () => {
                         <button
                             type="button"
                             onClick={() => {
+                                setSidebarTab('unanswered');
+                                fetchUnansweredChats();
+                            }}
+                            className={`flex-1 min-w-0 px-2 sm:px-2.5 py-1.5 rounded-xl border text-[10px] sm:text-[11px] font-black tracking-wide whitespace-nowrap flex items-center justify-center gap-1 transition cursor-pointer ${
+                                sidebarTab === 'unanswered'
+                                    ? 'bg-amber-500/20 border-amber-400/50 text-amber-200 shadow-lg shadow-amber-500/10'
+                                    : 'bg-white/5 border-white/10 text-slate-300 hover:text-amber-200 hover:border-amber-500/35'
+                            }`}
+                            title="Görüldü atılan dahil cevaplanmamış tüm mesajlar"
+                        >
+                            <span>CEVAPSIZ</span>
+                            {unansweredChats.length > 0 && (
+                                <span className="px-1.5 py-0.5 rounded-full bg-amber-500/30 text-amber-100 text-[9px] font-black">
+                                    {unansweredChats.length}
+                                </span>
+                            )}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
                                 setSidebarTab('regulars');
                                 fetchRegularChats();
                             }}
-                            className={`flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border text-[11px] font-black tracking-wide whitespace-nowrap flex items-center justify-center gap-1 transition cursor-pointer ${
+                            className={`flex-1 min-w-0 px-2 sm:px-2.5 py-1.5 rounded-xl border text-[10px] sm:text-[11px] font-black tracking-wide whitespace-nowrap flex items-center justify-center gap-1 transition cursor-pointer ${
                                 sidebarTab === 'regulars'
                                     ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300 shadow-lg shadow-emerald-500/10'
                                     : 'bg-white/5 border-white/10 text-slate-300 hover:text-emerald-300 hover:border-emerald-500/30'
@@ -1655,7 +1725,7 @@ const Chats = () => {
                             <button
                                 type="button"
                                 onClick={() => setSidebarTab('top_buyers')}
-                                className={`flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border text-[11px] font-black tracking-wide whitespace-nowrap flex items-center justify-center transition cursor-pointer ${
+                                className={`flex-1 min-w-0 px-2 sm:px-2.5 py-1.5 rounded-xl border text-[10px] sm:text-[11px] font-black tracking-wide whitespace-nowrap flex items-center justify-center transition cursor-pointer ${
                                     sidebarTab === 'top_buyers'
                                         ? 'bg-gradient-to-r from-amber-500/25 to-orange-500/20 border-amber-400/50 text-amber-300 shadow-lg shadow-amber-500/10'
                                         : 'bg-white/5 border-white/10 text-slate-300 hover:text-amber-300 hover:border-amber-500/30'
@@ -1692,6 +1762,138 @@ const Chats = () => {
                         isActive={sidebarTab === 'top_buyers'}
                         onOpenChat={handleOpenChatById}
                     />
+                ) : sidebarTab === 'unanswered' ? (
+                    <div className="flex-1 flex flex-col min-h-0">
+                        <div className="px-4 py-3 border-b border-white/5 flex items-center gap-2 shrink-0">
+                            <input
+                                type="text"
+                                value={unansweredSearch}
+                                onChange={(e) => setUnansweredSearch(e.target.value)}
+                                placeholder="Kullanıcı, operatör veya mesaj ara..."
+                                className="flex-1 bg-slate-950/80 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500/50"
+                            />
+                            <button
+                                type="button"
+                                onClick={fetchUnansweredChats}
+                                className="px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-xs font-bold shrink-0 cursor-pointer"
+                                title="Yenile"
+                            >
+                                ↻
+                            </button>
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto pb-4 md:pb-0">
+                            {unansweredLoading && unansweredChats.length === 0 ? (
+                                <div className="p-8 text-center text-xs text-slate-500">Yükleniyor...</div>
+                            ) : filteredUnansweredChats.length === 0 ? (
+                                <div className="p-8 text-center text-xs text-slate-400 leading-relaxed">
+                                    Cevaplanmamış mesaj yok.<br />
+                                    <span className="text-slate-500">
+                                        Görüldü atılıp cevap bekleyen tüm sohbetler burada listelenir ve cevaplanınca kaybolur.
+                                    </span>
+                                </div>
+                            ) : (
+                                filteredUnansweredChats.map((chat) => {
+                                    const isRegular = regularChatIdSet.has(String(chat.id)) || Boolean(chat.is_regular_customer);
+                                    return (
+                                        <button
+                                            key={`unans-${chat.id}`}
+                                            type="button"
+                                            onClick={() => fetchMessages(chat)}
+                                            onContextMenu={(e) => handleChatContextMenu(e, chat)}
+                                            className={`w-full px-4 py-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] active:bg-white/[0.07] transition-all text-left border-b border-white/[0.05] relative group cursor-pointer ${
+                                                selectedChat?.id === chat.id
+                                                    ? 'bg-gradient-to-r from-amber-500/[0.14] via-rose-500/[0.06] to-transparent border-r-[3px] border-r-amber-400'
+                                                    : 'border-l-[3px] border-l-amber-500/70 bg-amber-500/[0.03]'
+                                            }`}
+                                        >
+                                            <div className="relative shrink-0">
+                                                <div className={`w-13 h-13 md:w-14 md:h-14 rounded-2xl overflow-hidden border-2 shadow-lg ${chat.unread_count > 0 ? 'border-rose-500' : 'border-amber-400/40'}`}>
+                                                    {chat.user_avatar ? (
+                                                        <img
+                                                            src={chat.user_avatar}
+                                                            alt={chat.user_name}
+                                                            className="w-full h-full object-cover"
+                                                            onError={(e) => {
+                                                                e.target.style.display = 'none';
+                                                                e.target.nextSibling.style.display = 'flex';
+                                                            }}
+                                                        />
+                                                    ) : null}
+                                                    <div
+                                                        className="w-full h-full bg-gradient-to-br from-amber-500 to-rose-600 flex items-center justify-center"
+                                                        style={{ display: chat.user_avatar ? 'none' : 'flex' }}
+                                                    >
+                                                        <span className="text-white font-black text-lg">
+                                                            {chat.user_name?.charAt(0)?.toUpperCase() || '?'}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="flex-1 overflow-hidden">
+                                                <div className="flex justify-between items-start gap-2">
+                                                    <div className="flex flex-col flex-1 min-w-0">
+                                                        <div className="flex items-center gap-1.5 min-w-0">
+                                                            <h3 className="font-black text-sm md:text-[15px] leading-tight truncate text-white group-hover:text-amber-200 uppercase tracking-tight">
+                                                                {chat.user_name}
+                                                            </h3>
+                                                            {chat.operator_name && (
+                                                                <span className="text-[10px] font-bold text-rose-300/90 bg-rose-500/10 border border-rose-400/20 px-1.5 py-[1px] rounded shrink-0 truncate max-w-[100px]">
+                                                                    → {chat.operator_name}
+                                                                </span>
+                                                            )}
+                                                            {chat.user_is_premium && (
+                                                                <span className="px-1.5 py-[1px] rounded-full bg-gradient-to-r from-pink-600/40 to-purple-600/40 border border-pink-400/50 text-pink-200 text-[9px] font-black shrink-0">
+                                                                    PREMIUM
+                                                                </span>
+                                                            )}
+                                                            {isRegular && (
+                                                                <span className="px-1.5 py-[1px] rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[9px] font-black shrink-0">
+                                                                    DAİMİ
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        {chat.user_email && (
+                                                            <p className="text-[11px] text-slate-400 font-medium truncate opacity-75 leading-tight mt-0.5">
+                                                                {chat.user_email}
+                                                            </p>
+                                                        )}
+                                                        <p className="text-[13px] truncate font-medium mt-1 leading-snug text-slate-100">
+                                                            {formatMessagePreview(chat.last_message)}
+                                                        </p>
+                                                        <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                                                            {getWaitingTime(chat) && (
+                                                                <span className="text-[10px] font-bold text-amber-300 bg-amber-500/15 px-2 py-[1px] rounded border border-amber-500/30 truncate max-w-full">
+                                                                    {getWaitingTime(chat)}
+                                                                </span>
+                                                            )}
+                                                            {Number(chat.unread_count || 0) === 0 && (
+                                                                <span className="text-[10px] font-bold text-sky-300 bg-sky-500/15 px-2 py-[1px] rounded border border-sky-400/30">
+                                                                    Görüldü • Yanıtsız
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="flex flex-col items-end gap-1.5 ml-1 shrink-0">
+                                                        <span className="text-[10px] text-slate-500 font-black shrink-0">
+                                                            {formatTime(chat.last_message_time || chat.last_message_at)}
+                                                        </span>
+                                                        {chat.unread_count > 0 && (
+                                                            <div className="bg-rose-500 text-white text-[10px] font-black min-w-[20px] h-5 px-1.5 flex items-center justify-center rounded-full shadow-lg shadow-rose-500/35">
+                                                                {chat.unread_count}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </button>
+                                    );
+                                })
+                            )}
+                        </div>
+                    </div>
                 ) : sidebarTab === 'regulars' ? (
                     <div className="flex-1 flex flex-col min-h-0">
                         <div className="px-4 py-3 border-b border-white/5 flex items-center gap-2 shrink-0">
@@ -2971,6 +3173,7 @@ const Chats = () => {
                         const filtered = prev.filter((c) => String(c.id) !== String(chat.id));
                         return sortAdminChatsPriority([chat, ...filtered]);
                     });
+                    setUnansweredChats((prev) => prev.filter((c) => String(c.id) !== String(chat.id)));
                     setSidebarTab('chats');
                     setChatPage(0);
                     fetchMessages(chat);

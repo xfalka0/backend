@@ -1,7 +1,7 @@
 const db = require('../db');
 const { parseTagList } = require('./destinyMatchService');
 
-const PROFILE_COMPLETION_REWARD_COINS = 30;
+const PROFILE_COMPLETION_REWARD_COINS = 0;
 const MANAGEMENT_ROLES = new Set(['operator', 'moderator', 'admin', 'super_admin', 'staff']);
 
 let schemaPromise = null;
@@ -154,16 +154,16 @@ function evaluateProfileCompletion(userRow = {}, pendingAlbumCount = 0) {
     const missingItems = items.filter(item => !item.completed);
     const isComplete = missingItems.length === 0;
 
-    let summaryMessage = `Harika! Profilin %100 tamamlandı — +${PROFILE_COMPLETION_REWARD_COINS} Coin ödülünü al!`;
+    let summaryMessage = 'Harika! Profilin %100 tamamlandı.';
     if (missingItems.length === 1) {
         const first = missingItems[0].shortHint;
         const capitalized = first.charAt(0).toLocaleUpperCase('tr-TR') + first.slice(1);
-        summaryMessage = `${capitalized} ekle, +${PROFILE_COMPLETION_REWARD_COINS} Coin kazan!`;
+        summaryMessage = `${capitalized} ekleyerek profilini tamamlayabilirsin.`;
     } else if (missingItems.length > 1) {
         const first = missingItems[0].shortHint;
         const capitalized = first.charAt(0).toLocaleUpperCase('tr-TR') + first.slice(1);
         const second = missingItems[1].shortHint;
-        summaryMessage = `${capitalized} ve ${second} ekle, +${PROFILE_COMPLETION_REWARD_COINS} Coin kazan!`;
+        summaryMessage = `${capitalized} ve ${second} ekleyerek profilini tamamlayabilirsin.`;
     }
 
     return {
@@ -227,114 +227,23 @@ async function getProfileCompletionStatus(userId) {
     }
 
     const evaluation = evaluateProfileCompletion(userRow, pendingCount);
-    const claimed = claimRes.rows.length > 0;
 
+    // Free profile completion coin reward is disabled; hide card cleanly
     return {
-        visible: !claimed,
-        rewardCoins: PROFILE_COMPLETION_REWARD_COINS,
-        claimed,
-        canClaim: evaluation.isComplete && !claimed,
+        visible: false,
+        disabled: true,
+        rewardCoins: 0,
+        claimed: true,
+        canClaim: false,
         ...evaluation,
     };
 }
 
-async function claimProfileCompletionReward(userId, io = null) {
-    await ensureProfileCompletionSchema();
-    const userIdStr = String(userId);
-    const client = await db.pool.connect();
-
-    try {
-        await client.query('BEGIN');
-
-        const userRes = await client.query(
-            `SELECT id, role, avatar_url, photos, bio, city, interests, job, edu, relationship, balance
-             FROM users
-             WHERE id::text = $1::text
-             FOR UPDATE`,
-            [userIdStr]
-        );
-
-        const userRow = userRes.rows[0];
-        if (!userRow) {
-            await client.query('ROLLBACK');
-            const err = new Error('Kullanıcı bulunamadı.');
-            err.status = 404;
-            throw err;
-        }
-
-        if (isManagementRole(userRow.role)) {
-            await client.query('ROLLBACK');
-            const err = new Error('Bu ödül yalnızca standart kullanıcılar içindir.');
-            err.status = 403;
-            throw err;
-        }
-
-        const pendingCount = await getPendingAlbumCount(client, userIdStr);
-        const evaluation = evaluateProfileCompletion(userRow, pendingCount);
-
-        if (!evaluation.isComplete) {
-            await client.query('ROLLBACK');
-            const err = new Error(`Ödülü almak için profilini %100 tamamlamalısın (Şu an %${evaluation.percentage}).`);
-            err.status = 400;
-            err.payload = { visible: true, rewardCoins: PROFILE_COMPLETION_REWARD_COINS, claimed: false, canClaim: false, ...evaluation };
-            throw err;
-        }
-
-        const claimInsert = await client.query(
-            `INSERT INTO profile_completion_claims (user_id, coins_awarded)
-             VALUES ($1, $2)
-             ON CONFLICT (user_id) DO NOTHING
-             RETURNING user_id`,
-            [userIdStr, PROFILE_COMPLETION_REWARD_COINS]
-        );
-
-        if (claimInsert.rows.length === 0) {
-            await client.query('ROLLBACK');
-            const err = new Error('Profil tamamlama ödülünü zaten aldın!');
-            err.status = 400;
-            err.payload = { alreadyClaimed: true, claimed: true, canClaim: false, visible: false };
-            throw err;
-        }
-
-        const balRes = await client.query(
-            `UPDATE users
-             SET balance = COALESCE(balance, 0) + $1
-             WHERE id::text = $2::text
-             RETURNING balance`,
-            [PROFILE_COMPLETION_REWARD_COINS, userIdStr]
-        );
-
-        const newBalance = parseFloat(balRes.rows[0]?.balance || 0);
-
-        await client.query(
-            'INSERT INTO transactions (user_id, amount, type, description) VALUES ($1, $2, $3, $4)',
-            [userRow.id, PROFILE_COMPLETION_REWARD_COINS, 'profile_completion', 'Profil %100 Tamamlama Ödülü']
-        );
-
-        await client.query('COMMIT');
-
-        if (io) {
-            io.to(userIdStr).emit('balance_update', { userId: userRow.id, newBalance });
-            io.emit('admin_balance_update', { userId: userRow.id, newBalance });
-        }
-
-        return {
-            success: true,
-            visible: false,
-            claimed: true,
-            canClaim: false,
-            coinsAwarded: PROFILE_COMPLETION_REWARD_COINS,
-            rewardCoins: PROFILE_COMPLETION_REWARD_COINS,
-            newBalance,
-            percentage: 100,
-            message: `Tebrikler! Profilini %100 tamamladığın için +${PROFILE_COMPLETION_REWARD_COINS} Coin hesabına eklendi.`,
-        };
-    } catch (err) {
-        await client.query('ROLLBACK').catch(() => {});
-        throw err;
-    } finally {
-        client.release();
-    }
+async function claimProfileCompletionReward() {
+    const err = new Error('Profil tamamlama coin ödülü kaldırılmıştır.');
+    err.status = 410;
+    err.payload = { visible: false, disabled: true, rewardCoins: 0, claimed: true, canClaim: false };
+    throw err;
 }
 
 module.exports = {

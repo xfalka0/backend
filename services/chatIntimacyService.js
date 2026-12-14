@@ -8,9 +8,9 @@ const MANAGEMENT_ROLES = new Set(['operator', 'moderator', 'admin', 'super_admin
 
 const INTIMACY_LEVELS = [
     { level: 1, key: 'tanisma', title: 'Tanışma', minXp: 0, bonusCoins: 0, claimField: null },
-    { level: 2, key: 'samimiyet', title: 'Samimiyet', minXp: 100, bonusCoins: 5, claimField: 'level_2_claimed' },
-    { level: 3, key: 'yakinlasma', title: 'Yakınlaşma', minXp: 400, bonusCoins: 15, claimField: 'level_3_claimed' },
-    { level: 4, key: 'ozel_bag', title: 'Özel Bağ', minXp: 1200, bonusCoins: 40, claimField: 'level_4_claimed' },
+    { level: 2, key: 'samimiyet', title: 'Samimiyet', minXp: 100, bonusCoins: 0, claimField: 'level_2_claimed' },
+    { level: 3, key: 'yakinlasma', title: 'Yakınlaşma', minXp: 400, bonusCoins: 0, claimField: 'level_3_claimed' },
+    { level: 4, key: 'ozel_bag', title: 'Özel Bağ', minXp: 1200, bonusCoins: 0, claimField: 'level_4_claimed' },
 ];
 
 let intimacySchemaPromise = null;

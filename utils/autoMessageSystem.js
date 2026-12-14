@@ -1,7 +1,8 @@
 const db = require('../db');
-const { sendPushNotification } = require('./notificationUtils');
+const { sendPushNotification, PUSH_TOKEN_VALID_SQL, isUninstalledPushResult } = require('./notificationUtils');
 const { ensureMessageAttributionColumns } = require('./paymentAttribution');
 const { onChatMessagePersisted } = require('../services/chatEngagementHooks');
+const { isFemaleGender, NON_FEMALE_USER_SQL } = require('./helpers');
 
 /**
  * Otomatik Bot / Operatör Mesajlaşma Sistemi
@@ -150,6 +151,7 @@ async function sendSingleAutoMessage(io, userId, isFirstRound = false, options =
 
         const user = userRes.rows[0];
         if (user.role !== 'user' || user.account_status !== 'active') return;
+        if (isFemaleGender(user.gender)) return;
 
         // KRİTİK: Kullanıcı onboarding'i tamamlamadıysa ("Sen kimsin?" vs. ekranındaysa) ASLA mesaj gönderme!
         if (user.onboarding_completed !== true) {
@@ -331,11 +333,12 @@ async function startUserAutoEngagement(io, userId, socketId) {
         await ensureZeroCoinNudgeColumn();
         // Kullanıcının onboarding ve bakiye durumunu kontrol et
         const check = await db.query(
-            'SELECT onboarding_completed, role, balance, last_zero_coin_nudge_at FROM users WHERE id = $1',
+            'SELECT onboarding_completed, role, gender, balance, last_zero_coin_nudge_at FROM users WHERE id = $1',
             [userId]
         );
         if (check.rows.length === 0) return;
         if (check.rows[0].role !== 'user') return;
+        if (isFemaleGender(check.rows[0].gender)) return;
 
         // Henüz profil açma adımlarındaysa başlatma!
         if (check.rows[0].onboarding_completed !== true) {
@@ -458,8 +461,8 @@ async function runOfflineHookNotifications(io) {
             WHERE role = 'user'
               AND account_status = 'active'
               AND onboarding_completed = true
-              AND push_token IS NOT NULL
-              AND push_token != ''
+              AND ${NON_FEMALE_USER_SQL('')}
+              AND ${PUSH_TOKEN_VALID_SQL('')}
               AND COALESCE(last_login_at, created_at) < NOW() - INTERVAL '2 hours'
               AND (last_auto_message_at IS NULL OR last_auto_message_at < NOW() - INTERVAL '24 hours')
             ORDER BY last_auto_message_at ASC NULLS FIRST
@@ -471,6 +474,7 @@ async function runOfflineHookNotifications(io) {
         let sentCount = 0;
 
         for (const u of usersRes.rows) {
+            if (isFemaleGender(u.gender)) continue;
             const userIdStr = u.id.toString();
             // Halen aktif socket oturumu varsa (uygulamadaysa) offline hook gönderme
             const activeSession = activeUserSessions.get(userIdStr);
@@ -522,32 +526,19 @@ async function runOfflineHookNotifications(io) {
                 [u.id, op.id]
             );
             let chatId;
+            let createdNewChat = false;
             if (chatRes.rows.length === 0) {
                 const newChat = await db.query(
-                    'INSERT INTO chats (user_id, operator_id, last_message, last_message_at) VALUES ($1, $2, $3, NOW()) RETURNING id',
-                    [u.id, op.id, hookText]
+                    'INSERT INTO chats (user_id, operator_id, last_message_at) VALUES ($1, $2, NOW()) RETURNING id',
+                    [u.id, op.id]
                 );
                 chatId = newChat.rows[0].id;
+                createdNewChat = true;
             } else {
                 chatId = chatRes.rows[0].id;
-                await db.query(
-                    'UPDATE chats SET last_message = $1, last_message_at = NOW() WHERE id = $2',
-                    [hookText, chatId]
-                );
             }
 
-            // Mesajı veritabanına yaz
-            await ensureMessageAttributionColumns();
-            await db.query(
-                'INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, is_read, created_at) VALUES ($1, $2, $3, $4, $5, false, NOW())',
-                [chatId, op.id, hookText, 'text', 'auto_message']
-            );
-            onChatMessagePersisted({ chatId, senderId: op.id, contentType: 'text', io: null }).catch(() => {});
-
-            // Spam önleme zaman damgasını güncelle
-            await db.query('UPDATE users SET last_auto_message_at = NOW() WHERE id = $1', [u.id]);
-
-            // Doğrudan telefona Push Bildirimi gönder
+            // Önce Push Bildirimi dene; uygulama silinmişse mesaj/sohbet yazmadan çık
             const pushResult = await sendPushNotification(u.id, {
                 title: op.display_name,
                 body: hookText,
@@ -558,7 +549,30 @@ async function runOfflineHookNotifications(io) {
                     senderAvatar: op.avatar_url,
                     type: 'reengagement'
                 }
-            });
+            }).catch(() => ({ sent: false }));
+
+            if (isUninstalledPushResult(pushResult)) {
+                if (createdNewChat) {
+                    await db.query('DELETE FROM chats WHERE id = $1', [chatId]).catch(() => {});
+                }
+                console.log(`[OFFLINE-HOOK] Atlandı (uygulama silinmiş/token geçersiz): ${u.username} (${u.id})`);
+                continue;
+            }
+
+            // Sohbet son mesajını güncelle ve mesajı veritabanına yaz
+            await db.query(
+                'UPDATE chats SET last_message = $1, last_message_at = NOW() WHERE id = $2',
+                [hookText, chatId]
+            );
+            await ensureMessageAttributionColumns();
+            await db.query(
+                'INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, is_read, created_at) VALUES ($1, $2, $3, $4, $5, false, NOW())',
+                [chatId, op.id, hookText, 'text', 'auto_message']
+            );
+            onChatMessagePersisted({ chatId, senderId: op.id, contentType: 'text', io: null }).catch(() => {});
+
+            // Spam önleme zaman damgasını güncelle
+            await db.query('UPDATE users SET last_auto_message_at = NOW() WHERE id = $1', [u.id]);
 
             if (pushResult?.sent) sentCount++;
             console.log(`[OFFLINE-HOOK] Gönderildi: [${op.display_name}] -> ${u.username} (${u.id}): "${hookText}"`);

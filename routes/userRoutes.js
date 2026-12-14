@@ -378,7 +378,7 @@ router.delete('/:id', authenticateToken, async (req, res) => {
         const result = await db.query(
             `UPDATE users 
              SET account_status = 'deleted', 
-                 is_active = FALSE,
+                 status = 'deleted',
                  username = LEFT('del_' || REPLACE(id::text, '-', '') || '_' || EXTRACT(EPOCH FROM NOW())::bigint, 50),
                  display_name = 'Silinmiş Hesap',
                  name = 'Silinmiş Hesap',
@@ -638,11 +638,39 @@ router.post('/:userId/remove-photo', authenticateToken, async (req, res) => {
 });
 
 
-// UPDATE PUSH TOKEN
+const { ensurePushThrottleColumns } = require('../utils/notificationUtils');
+
+// UPDATE PUSH TOKEN & PERMISSION STATUS
 router.post('/push-token', authenticateToken, async (req, res) => {
-    const { pushToken } = req.body;
+    const { pushToken, permissionStatus } = req.body || {};
+    const cleanToken = typeof pushToken === 'string' && pushToken.trim() ? pushToken.trim() : null;
+    const rawPerm = typeof permissionStatus === 'string' ? permissionStatus.trim().toLowerCase() : null;
+    const normalizedPerm = ['granted', 'denied', 'undetermined', 'blocked'].includes(rawPerm)
+        ? rawPerm
+        : (cleanToken ? 'granted' : null);
+
     try {
-        await db.query('UPDATE users SET push_token = $1 WHERE id = $2', [pushToken, req.user.id]);
+        await ensurePushThrottleColumns();
+        if (cleanToken) {
+            await db.query(
+                `UPDATE users
+                 SET push_token = $1,
+                     push_unregistered_at = NULL,
+                     push_permission_status = COALESCE($2, 'granted'),
+                     push_permission_updated_at = NOW()
+                 WHERE id = $3`,
+                [cleanToken, normalizedPerm, req.user.id]
+            );
+        } else if (normalizedPerm) {
+            await db.query(
+                `UPDATE users
+                 SET push_unregistered_at = NULL,
+                     push_permission_status = $1,
+                     push_permission_updated_at = NOW()
+                 WHERE id = $2`,
+                [normalizedPerm, req.user.id]
+            );
+        }
         res.json({ success: true });
     } catch (err) {
         res.status(500).json({ error: err.message });

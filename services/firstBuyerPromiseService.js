@@ -1,8 +1,9 @@
 const db = require('../db');
-const { sendPushNotification } = require('../utils/notificationUtils');
+const { sendPushNotification, PUSH_TOKEN_VALID_SQL, isUninstalledPushResult } = require('../utils/notificationUtils');
 const { ensureMessageAttributionColumns } = require('../utils/paymentAttribution');
 const { getOnlineSocketUserIds } = require('../utils/presenceManager');
 const { onChatMessagePersisted } = require('./chatEngagementHooks');
+const { isFemaleGender, NON_FEMALE_USER_SQL } = require('../utils/helpers');
 
 const TR_TZ = 'Europe/Istanbul';
 
@@ -364,7 +365,7 @@ async function getUserPromiseEligibility(userId, settings, { bypassTiming = fals
 
     const res = await db.query(`
         SELECT
-            u.id, u.username, u.display_name, u.gender, u.city, u.balance,
+            u.id, u.username, u.display_name, u.gender, u.city, u.balance, u.push_token,
             u.role, u.account_status, u.promise_hook_stage, u.promise_hook_due_at,
             u.promise_hook_disabled, u.promise_hook_activated_at,
             COALESCE(pa.coin_purchases, 0)::int AS coin_purchases,
@@ -388,6 +389,9 @@ async function getUserPromiseEligibility(userId, settings, { bypassTiming = fals
 
     if (!['user', 'customer'].includes(String(u.role || '').toLowerCase()) || u.account_status !== 'active') {
         return { eligible: false, reason: 'inactive_or_non_customer' };
+    }
+    if (isFemaleGender(u.gender)) {
+        return { eligible: false, reason: 'female_excluded' };
     }
     if (u.promise_hook_disabled) {
         return { eligible: false, reason: 'permanently_disabled' };
@@ -502,6 +506,56 @@ async function deliverPromiseWave({ io = null, userId, targetWave = null, trigge
 
         const { templateKey, cityUsed, messageText } = await pickDistinctWaveTemplate(userId, wave, userRow.city, settings);
 
+        const isOnline = getOnlineSocketUserIds().includes(userIdStr);
+        if (!bypassChecks && !isOnline && (!userRow.push_token || !String(userRow.push_token).trim())) {
+            return { sent: false, reason: 'invalid_or_missing_token' };
+        }
+
+        // Ensure chat between user and this new operator exists
+        let chatId;
+        let createdNewChat = false;
+        const existingChat = await db.query(
+            'SELECT id FROM chats WHERE (user_id = $1 AND operator_id = $2) OR (user_id = $2 AND operator_id = $1) LIMIT 1',
+            [userId, operator.id]
+        );
+        if (existingChat.rows.length > 0) {
+            chatId = existingChat.rows[0].id;
+        } else {
+            const createdChat = await db.query(
+                'INSERT INTO chats (user_id, operator_id, last_message_at) VALUES ($1, $2, NOW()) RETURNING id',
+                [userId, operator.id]
+            );
+            chatId = createdChat.rows[0].id;
+            createdNewChat = true;
+        }
+
+        const opIdStr = String(operator.id);
+        const chatIdStr = String(chatId);
+        const opDisplayName = operator.display_name || operator.username || 'Fiora';
+
+        let offlinePushSentEarly = false;
+        if (!bypassChecks && !isOnline) {
+            const earlyPushRes = await sendPushNotification(userId, {
+                title: opDisplayName,
+                body: messageText,
+                data: {
+                    chatId: chatIdStr,
+                    senderId: opIdStr,
+                    senderName: opDisplayName,
+                    senderAvatar: operator.avatar_url,
+                    type: 'message',
+                },
+            }).catch(() => ({ sent: false }));
+
+            if (isUninstalledPushResult(earlyPushRes)) {
+                if (createdNewChat) {
+                    await db.query('DELETE FROM chats WHERE id = $1', [chatId]).catch(() => {});
+                }
+                return { sent: false, reason: 'app_uninstalled' };
+            }
+            offlinePushSentEarly = true;
+        }
+
         if (!bypassChecks) {
             const nextDueAt = computeNextWaveDueAt(wave, settings);
             const claimRes = await db.query(`
@@ -516,29 +570,12 @@ async function deliverPromiseWave({ io = null, userId, targetWave = null, trigge
             `, [userId, wave, nextDueAt, wave - 1]);
 
             if (claimRes.rows.length === 0) {
+                if (createdNewChat) {
+                    await db.query('DELETE FROM chats WHERE id = $1', [chatId]).catch(() => {});
+                }
                 return { sent: false, reason: 'already_claimed_or_disabled' };
             }
         }
-
-        // Ensure chat between user and this new operator exists
-        let chatId;
-        const existingChat = await db.query(
-            'SELECT id FROM chats WHERE (user_id = $1 AND operator_id = $2) OR (user_id = $2 AND operator_id = $1) LIMIT 1',
-            [userId, operator.id]
-        );
-        if (existingChat.rows.length > 0) {
-            chatId = existingChat.rows[0].id;
-        } else {
-            const createdChat = await db.query(
-                'INSERT INTO chats (user_id, operator_id, last_message_at) VALUES ($1, $2, NOW()) RETURNING id',
-                [userId, operator.id]
-            );
-            chatId = createdChat.rows[0].id;
-        }
-
-        const opIdStr = String(operator.id);
-        const chatIdStr = String(chatId);
-        const opDisplayName = operator.display_name || operator.username || 'Fiora';
 
         if (io) {
             io.to(chatIdStr).emit('display_typing', { userId: opIdStr, chatId: chatIdStr });
@@ -587,8 +624,8 @@ async function deliverPromiseWave({ io = null, userId, targetWave = null, trigge
         }
         onChatMessagePersisted({ chatId, senderId: operator.id, contentType: 'text', io }).catch(() => {});
 
-        const isOnline = getOnlineSocketUserIds().includes(userIdStr);
-        if (!isOnline || triggerType === 'manual_test') {
+        const isOnlineNow = getOnlineSocketUserIds().includes(userIdStr);
+        if (!offlinePushSentEarly && (!isOnlineNow || triggerType === 'manual_test')) {
             await sendPushNotification(userId, {
                 title: opDisplayName,
                 body: messageText,
@@ -704,12 +741,16 @@ async function runFirstBuyerPromiseSweep(io = null) {
               ) >= 2
         `);
 
+        const activeOnlineIds = getOnlineSocketUserIds().map(String);
+
         // 1. Users whose scheduled wave is now due OR eligible stage-0 depleted users in lookback window
         const candidates = await db.query(`
             SELECT u.id, COALESCE(u.promise_hook_stage, 0)::int AS stage
             FROM users u
             WHERE u.role IN ('user', 'customer')
+              AND ${NON_FEMALE_USER_SQL('u')}
               AND u.account_status = 'active'
+              AND (${PUSH_TOKEN_VALID_SQL('u')} OR u.id::text = ANY($3::text[]))
               AND COALESCE(u.promise_hook_disabled, FALSE) = FALSE
               AND COALESCE(u.balance, 0) < $1
               AND COALESCE(u.promise_hook_stage, 0) < 3
@@ -730,7 +771,7 @@ async function runFirstBuyerPromiseSweep(io = null) {
               )
             ORDER BY COALESCE(u.promise_hook_due_at, NOW()) ASC
             LIMIT 40
-        `, [threshold, String(lookbackDays)]);
+        `, [threshold, String(lookbackDays), activeOnlineIds]);
 
         const waveCounts = { 1: 0, 2: 0, 3: 0 };
         let sentCount = 0;

@@ -1,40 +1,34 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Platform, Linking, ActivityIndicator, Image, StatusBar, Modal } from 'react-native';
+import {
+    View,
+    Text,
+    StyleSheet,
+    ScrollView,
+    TouchableOpacity,
+    Switch,
+    Platform,
+    Linking,
+    ActivityIndicator,
+    Image,
+    StatusBar,
+    Modal,
+} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import MaskedView from '@react-native-masked-view/masked-view';
 import axios from 'axios';
 import { API_URL } from '../config';
 import { useTheme } from '../contexts/ThemeContext';
-import { DARK_THEME } from '../theme';
 import ModernAlert from '../components/ui/ModernAlert';
 import { useAppStore } from '../store/useAppStore';
 
-// Generic MaskedView Gradient Icon for premium dating aesthetic
-const GradientIcon = ({ name, size = 22, colors = ['#FFFFFF', '#EC4899'] }) => (
-    <MaskedView
-        style={{ width: size, height: size }}
-        maskElement={
-            <View style={{ backgroundColor: 'transparent', flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-                <Ionicons name={name} size={size} color="#FFFFFF" />
-            </View>
-        }
-    >
-        <LinearGradient
-            colors={colors}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={{ width: size, height: size }}
-        />
-    </MaskedView>
-);
-
 export default function SettingsScreen({ navigation, route }) {
     const { theme, themeMode } = useTheme();
+    const isDark = themeMode === 'dark';
+
     const performanceMode = useAppStore(state => state.performanceMode);
     const performanceModeUserOverride = useAppStore(state => state.performanceModeUserOverride);
     const setPerformanceMode = useAppStore(state => state.setPerformanceMode);
+
     const [showPerfModal, setShowPerfModal] = useState(false);
     const [currentUser, setCurrentUser] = useState(route.params?.user || null);
     const [loading, setLoading] = useState(false);
@@ -44,7 +38,7 @@ export default function SettingsScreen({ navigation, route }) {
         message: '',
         type: 'info',
         showCancel: false,
-        onConfirm: null
+        onConfirm: null,
     });
 
     // Settings States
@@ -59,6 +53,46 @@ export default function SettingsScreen({ navigation, route }) {
         matching: true,
         reminders: true,
     });
+
+    const palette = isDark
+        ? {
+              bg: '#0F080A',
+              headerBg: '#160B0F',
+              card: '#1C0E13',
+              cardBorder: '#321822',
+              divider: '#2A141C',
+              sectionTitle: '#C89DAE',
+              text: '#FFFFFF',
+              subtext: '#B797A3',
+              backBg: '#26121A',
+              chevron: '#8F6F7C',
+              switchTrackOff: '#351B25',
+              switchTrackOn: '#E83E50',
+              modalBg: '#1C0E13',
+              logoutBg: '#271116',
+              logoutBorder: '#4C1B24',
+              deleteBg: '#190B0F',
+              deleteBorder: '#3B1621',
+          }
+        : {
+              bg: '#F4F5F8',
+              headerBg: '#FFFFFF',
+              card: '#FFFFFF',
+              cardBorder: '#E5E7EB',
+              divider: '#F1F5F9',
+              sectionTitle: '#64748B',
+              text: '#0F172A',
+              subtext: '#64748B',
+              backBg: '#F1F5F9',
+              chevron: '#94A3B8',
+              switchTrackOff: '#E2E8F0',
+              switchTrackOn: '#8B5CF6',
+              modalBg: '#FFFFFF',
+              logoutBg: '#FEF2F2',
+              logoutBorder: '#FECACA',
+              deleteBg: '#FFFFFF',
+              deleteBorder: '#E2E8F0',
+          };
 
     useEffect(() => {
         loadInitialUser();
@@ -95,14 +129,23 @@ export default function SettingsScreen({ navigation, route }) {
     const updateSetting = async (key, value) => {
         try {
             const token = await AsyncStorage.getItem('token');
-            const targetId = currentUser?.id || (await AsyncStorage.getItem('user').then(u => u ? JSON.parse(u).id : null));
+            const targetId =
+                currentUser?.id ||
+                (await AsyncStorage.getItem('user').then(u => (u ? JSON.parse(u).id : null)));
             if (!targetId) return;
-            await axios.patch(`${API_URL}/users/${targetId}`, { [key]: value }, {
-                headers: { Authorization: `Bearer ${token}` }
-            });
+            await axios.patch(
+                `${API_URL}/users/${targetId}`,
+                { [key]: value },
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
         } catch (err) {
             console.log(`Update ${key} error:`, err);
-            setAlert({ visible: true, title: 'Hata', message: 'Ayar güncellenirken bir sorun oluştu.', type: 'error' });
+            setAlert({
+                visible: true,
+                title: 'Hata',
+                message: 'Ayar güncellenirken bir sorun oluştu.',
+                type: 'error',
+            });
         }
     };
 
@@ -124,16 +167,10 @@ export default function SettingsScreen({ navigation, route }) {
             updated.voiceCalls = val;
             updated.matching = val;
             updated.reminders = val;
-        } else {
-            // If any sub-setting is enabled, master setting should be on
-            if (val === true) {
-                updated.all = true;
-            } else {
-                // If all sub-settings are disabled, master setting is off
-                if (!updated.messages && !updated.voiceCalls && !updated.matching && !updated.reminders) {
-                    updated.all = false;
-                }
-            }
+        } else if (val === true) {
+            updated.all = true;
+        } else if (!updated.messages && !updated.voiceCalls && !updated.matching && !updated.reminders) {
+            updated.all = false;
         }
 
         setNotifications(updated);
@@ -141,13 +178,22 @@ export default function SettingsScreen({ navigation, route }) {
             await AsyncStorage.setItem('notification_settings', JSON.stringify(updated));
             const token = await AsyncStorage.getItem('token');
             if (token) {
-                axios.put(`${API_URL}/users/me/notification-preferences`, updated, {
-                    headers: { Authorization: `Bearer ${token}` },
-                }).catch(() => {});
+                axios
+                    .put(`${API_URL}/users/me/notification-preferences`, updated, {
+                        headers: { Authorization: `Bearer ${token}` },
+                    })
+                    .catch(() => {});
             }
         } catch (e) {
             console.log('Save notifications settings error:', e);
         }
+    };
+
+    const resetToWelcome = () => {
+        navigation.reset({
+            index: 0,
+            routes: [{ name: 'Welcome' }],
+        });
     };
 
     const handleLogout = () => {
@@ -160,11 +206,10 @@ export default function SettingsScreen({ navigation, route }) {
             cancelText: 'Vazgeç',
             confirmText: 'Çıkış Yap',
             onConfirm: async () => {
-                const { useAppStore } = require('../store/useAppStore');
                 await useAppStore.getState().logout();
                 await AsyncStorage.clear();
-                navigation.replace('Welcome');
-            }
+                resetToWelcome();
+            },
         });
     };
 
@@ -172,15 +217,21 @@ export default function SettingsScreen({ navigation, route }) {
         setLoading(true);
         setTimeout(() => {
             setLoading(false);
-            setAlert({ visible: true, title: 'Başarılı', message: 'Uygulama önbelleği ve geçici dosyalar temizlendi.', type: 'success' });
-        }, 1500);
+            setAlert({
+                visible: true,
+                title: 'Başarılı',
+                message: 'Uygulama önbelleği ve geçici dosyalar temizlendi.',
+                type: 'success',
+            });
+        }, 800);
     };
 
     const handleDeleteAccount = () => {
         setAlert({
             visible: true,
             title: 'Hesabı Sil',
-            message: 'Hesabınızı ve tüm verilerinizi kalıcı olarak silmek istediğinizden emin misiniz? Bu işlem geri alınamaz.',
+            message:
+                'Hesabınızı ve tüm verilerinizi kalıcı olarak silmek istediğinizden emin misiniz? Bu işlem geri alınamaz.',
             type: 'warning',
             showCancel: true,
             cancelText: 'Vazgeç',
@@ -197,107 +248,154 @@ export default function SettingsScreen({ navigation, route }) {
 
                     if (!token) {
                         setLoading(false);
-                        setAlert({ visible: true, title: 'Hata', message: 'Oturum bulunamadı, lütfen tekrar giriş yapın.', type: 'error' });
+                        setAlert({
+                            visible: true,
+                            title: 'Hata',
+                            message: 'Oturum bulunamadı, lütfen tekrar giriş yapın.',
+                            type: 'error',
+                        });
                         return;
                     }
 
                     await axios.delete(`${API_URL}/users/${targetId || 'me'}`, {
-                        headers: { Authorization: `Bearer ${token}` }
+                        headers: { Authorization: `Bearer ${token}` },
                     });
 
-                    const { useAppStore } = require('../store/useAppStore');
                     await useAppStore.getState().logout();
-                    setLoading(false);
                     await AsyncStorage.clear();
-                    navigation.replace('Welcome');
+                    setLoading(false);
+                    resetToWelcome();
                 } catch (err) {
                     console.error('Delete account error:', err.response?.data || err.message);
                     setLoading(false);
-                    setAlert({ visible: true, title: 'Hata', message: err.response?.data?.error || 'Hesap silinirken bir hata oluştu.', type: 'error' });
+                    setAlert({
+                        visible: true,
+                        title: 'Hata',
+                        message: err.response?.data?.error || 'Hesap silinirken bir hata oluştu.',
+                        type: 'error',
+                    });
                 }
-            }
+            },
         });
     };
 
-    const SettingItem = ({ icon, label, sublabel, value, type = 'next', onPress, onValueChange, colors, disabled = false }) => (
-        <TouchableOpacity
-            style={[styles.settingItem, disabled && { opacity: 0.5 }]}
-            onPress={onPress}
-            disabled={type === 'switch' || disabled}
-            activeOpacity={0.7}
-        >
-            <View style={styles.iconContainer}>
-                <GradientIcon name={icon} size={15} colors={colors} />
-            </View>
-            <View style={styles.textContainer}>
-                <Text style={[styles.itemLabel, { color: theme.colors.text }]}>{label}</Text>
-                {sublabel && <Text style={[styles.itemSublabel, { color: theme.colors.textSecondary }]}>{sublabel}</Text>}
-            </View>
-            {type === 'next' && <Ionicons name="chevron-forward" size={18} color={theme.colors.textSecondary} />}
-            {type === 'switch' && (
-                <Switch
-                    value={value}
-                    onValueChange={onValueChange}
-                    disabled={disabled}
-                    trackColor={{ false: themeMode === 'dark' ? '#1e293b' : '#e2e8f0', true: '#EC4899' }}
-                    thumbColor={Platform.OS === 'android' ? (value ? '#FFFFFF' : '#94a3b8') : undefined}
-                />
-            )}
-        </TouchableOpacity>
+    const SettingItem = ({
+        icon,
+        label,
+        sublabel,
+        value,
+        type = 'next',
+        onPress,
+        onValueChange,
+        accent = '#E83E50',
+        disabled = false,
+        isLast = false,
+    }) => (
+        <View>
+            <TouchableOpacity
+                style={[styles.settingItem, disabled && { opacity: 0.45 }]}
+                onPress={onPress}
+                disabled={type === 'switch' || disabled}
+                activeOpacity={0.72}
+            >
+                <View
+                    style={[
+                        styles.iconContainer,
+                        {
+                            backgroundColor: isDark ? `${accent}22` : `${accent}15`,
+                            borderColor: isDark ? `${accent}40` : `${accent}28`,
+                        },
+                    ]}
+                >
+                    <Ionicons name={icon} size={17} color={accent} />
+                </View>
+
+                <View style={styles.textContainer}>
+                    <Text style={[styles.itemLabel, { color: palette.text }]}>{label}</Text>
+                    {sublabel && (
+                        <Text style={[styles.itemSublabel, { color: palette.subtext }]}>{sublabel}</Text>
+                    )}
+                </View>
+
+                {type === 'next' && (
+                    <Ionicons name="chevron-forward" size={18} color={palette.chevron} />
+                )}
+
+                {type === 'switch' && (
+                    <Switch
+                        value={value}
+                        onValueChange={onValueChange}
+                        disabled={disabled}
+                        trackColor={{ false: palette.switchTrackOff, true: palette.switchTrackOn }}
+                        thumbColor={Platform.OS === 'android' ? (value ? '#FFFFFF' : '#CBD5E1') : undefined}
+                    />
+                )}
+            </TouchableOpacity>
+            {!isLast && <View style={[styles.rowDivider, { backgroundColor: palette.divider }]} />}
+        </View>
     );
 
     const SectionHeader = ({ title }) => (
-        <Text style={[styles.sectionHeader, { color: theme.colors.textSecondary }]}>{title}</Text>
+        <Text style={[styles.sectionHeader, { color: palette.sectionTitle }]}>{title}</Text>
+    );
+
+    const SectionCard = ({ children }) => (
+        <View
+            style={[
+                styles.sectionCard,
+                {
+                    backgroundColor: palette.card,
+                    borderColor: palette.cardBorder,
+                },
+            ]}
+        >
+            {children}
+        </View>
     );
 
     return (
-        <LinearGradient
-            colors={theme.mode === 'dark' ? theme.gradients.dark : [theme.colors.background, theme.colors.backgroundSecondary]}
-            style={styles.container}
-        >
-            <StatusBar barStyle="light-content" />
+        <View style={[styles.container, { backgroundColor: palette.bg }]}>
+            <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
 
-            {/* Background Fiva Banner with Smooth Alpha Mask identical to Profile Screen */}
-            <View style={styles.bgWrapper} pointerEvents="none">
-                <MaskedView
-                    style={StyleSheet.absoluteFill}
-                    maskElement={
-                        <LinearGradient
-                            colors={['rgba(0,0,0,1)', 'rgba(0,0,0,0.9)', 'rgba(0,0,0,0.45)', 'rgba(0,0,0,0.1)', 'transparent']}
-                            locations={[0, 0.3, 0.58, 0.85, 1]}
-                            style={StyleSheet.absoluteFill}
-                        />
-                    }
+            <View
+                style={[
+                    styles.header,
+                    {
+                        backgroundColor: palette.headerBg,
+                        borderBottomColor: palette.divider,
+                    },
+                ]}
+            >
+                <TouchableOpacity
+                    onPress={() => navigation.goBack()}
+                    style={[
+                        styles.backButton,
+                        {
+                            backgroundColor: palette.backBg,
+                            borderColor: palette.cardBorder,
+                        },
+                    ]}
+                    activeOpacity={0.75}
                 >
-                    <Image
-                        source={require('../../assets/fivabanner.png')}
-                        style={[styles.backgroundImage, { opacity: 0.75 }]}
-                    />
-                </MaskedView>
-            </View>
-
-            <View style={[styles.header, { backgroundColor: 'transparent' }]}>
-                <TouchableOpacity onPress={() => navigation.goBack()} style={[styles.backButton, { backgroundColor: theme.colors.glass }]}>
-                    <Ionicons name="chevron-back" size={24} color={theme.colors.text} />
+                    <Ionicons name="chevron-back" size={20} color={palette.text} />
                 </TouchableOpacity>
-                <Text style={[styles.headerTitle, { color: theme.colors.text }]}>Ayarlar</Text>
-                <View style={{ width: 40 }} />
+                <Text style={[styles.headerTitle, { color: palette.text }]}>Ayarlar</Text>
+                <View style={{ width: 38 }} />
             </View>
 
             {loading && (
                 <View style={styles.loadingOverlay}>
-                    <ActivityIndicator size="large" color="#EC4899" />
+                    <ActivityIndicator size="large" color="#E83E50" />
                 </View>
             )}
 
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-
                 <SectionHeader title="FLÖRT & KEŞİF TERCİHLERİ" />
-                <View style={[styles.sectionCard, { backgroundColor: theme.colors.glass, borderColor: theme.colors.glassBorder }]}>
+                <SectionCard>
                     <SettingItem
                         icon="person-outline"
                         label="Profil Bilgilerini Düzenle"
-                        colors={['#FFC2EB', '#EC4899']}
+                        accent="#EC4899"
                         onPress={() => navigation.navigate('Profil', { editMode: true })}
                     />
                     <SettingItem
@@ -307,7 +405,7 @@ export default function SettingsScreen({ navigation, route }) {
                         type="switch"
                         value={isProfileHidden}
                         onValueChange={handleToggleProfile}
-                        colors={['#FF8A80', '#D50000']}
+                        accent="#F43F5E"
                     />
                     <SettingItem
                         icon="radio-button-on-outline"
@@ -316,12 +414,13 @@ export default function SettingsScreen({ navigation, route }) {
                         type="switch"
                         value={onlineStatus}
                         onValueChange={handleToggleOnline}
-                        colors={['#67E8F9', '#06B6D4']}
+                        accent="#06B6D4"
+                        isLast
                     />
-                </View>
+                </SectionCard>
 
                 <SectionHeader title="MESAJ & ARAMA BİLDİRİMLERİ" />
-                <View style={[styles.sectionCard, { backgroundColor: theme.colors.glass, borderColor: theme.colors.glassBorder }]}>
+                <SectionCard>
                     <SettingItem
                         icon="notifications-outline"
                         label="Tüm Bildirimler"
@@ -329,7 +428,7 @@ export default function SettingsScreen({ navigation, route }) {
                         type="switch"
                         value={notifications.all}
                         onValueChange={(v) => handleToggleNotification('all', v)}
-                        colors={['#8B5CF6', '#EC4899']}
+                        accent="#A855F7"
                     />
                     <SettingItem
                         icon="chatbubble-ellipses-outline"
@@ -338,7 +437,7 @@ export default function SettingsScreen({ navigation, route }) {
                         type="switch"
                         value={notifications.messages}
                         onValueChange={(v) => handleToggleNotification('messages', v)}
-                        colors={['#60A5FA', '#3B82F6']}
+                        accent="#3B82F6"
                         disabled={!notifications.all}
                     />
                     <SettingItem
@@ -348,7 +447,7 @@ export default function SettingsScreen({ navigation, route }) {
                         type="switch"
                         value={notifications.voiceCalls}
                         onValueChange={(v) => handleToggleNotification('voiceCalls', v)}
-                        colors={['#34D399', '#059669']}
+                        accent="#10B981"
                         disabled={!notifications.all}
                     />
                     <SettingItem
@@ -358,13 +457,14 @@ export default function SettingsScreen({ navigation, route }) {
                         type="switch"
                         value={notifications.reminders !== false}
                         onValueChange={(v) => handleToggleNotification('reminders', v)}
-                        colors={['#F59E0B', '#EC4899']}
+                        accent="#F59E0B"
                         disabled={!notifications.all}
+                        isLast
                     />
-                </View>
+                </SectionCard>
 
                 <SectionHeader title="HESAP AYARLARI" />
-                <View style={[styles.sectionCard, { backgroundColor: theme.colors.glass, borderColor: theme.colors.glassBorder }]}>
+                <SectionCard>
                     <SettingItem
                         icon="speedometer-outline"
                         label="Performans Modu"
@@ -373,28 +473,41 @@ export default function SettingsScreen({ navigation, route }) {
                                 ? `${performanceMode === 'low' ? 'Düşük' : performanceMode === 'high' ? 'Yüksek' : 'Dengeli'} (Manuel Seçim)`
                                 : `Otomatik (${performanceMode === 'low' ? 'Düşük' : performanceMode === 'high' ? 'Yüksek' : 'Dengeli'})`
                         }
-                        colors={['#A855F7', '#7C3AED']}
+                        accent="#A855F7"
                         onPress={() => setShowPerfModal(true)}
                     />
                     <SettingItem
                         icon="language-outline"
                         label="Uygulama Dili"
                         sublabel="Türkçe"
-                        colors={['#4DD0E1', '#00ACC1']}
-                        onPress={() => setAlert({ visible: true, title: 'Dil Değiştir', message: 'Şu an sadece Türkçe desteklenmektedir.', type: 'info' })}
+                        accent="#06B6D4"
+                        onPress={() =>
+                            setAlert({
+                                visible: true,
+                                title: 'Dil Değiştir',
+                                message: 'Şu an sadece Türkçe desteklenmektedir.',
+                                type: 'info',
+                            })
+                        }
+                        isLast
                     />
-                </View>
+                </SectionCard>
 
                 <SectionHeader title="DESTEK VE BİLGİ" />
-                <View style={[styles.sectionCard, { backgroundColor: theme.colors.glass, borderColor: theme.colors.glassBorder }]}>
+                <SectionCard>
                     <SettingItem
                         icon="logo-whatsapp"
                         label="WhatsApp Destek"
                         sublabel="+90 541 473 87 00"
-                        colors={['#81C784', '#388E3C']}
+                        accent="#22C55E"
                         onPress={() => {
                             Linking.openURL('https://wa.me/905414738700').catch(() => {
-                                setAlert({ visible: true, title: 'Hata', message: 'WhatsApp uygulaması bulunamadı.', type: 'error' });
+                                setAlert({
+                                    visible: true,
+                                    title: 'Hata',
+                                    message: 'WhatsApp uygulaması bulunamadı.',
+                                    type: 'error',
+                                });
                             });
                         }}
                     />
@@ -402,48 +515,81 @@ export default function SettingsScreen({ navigation, route }) {
                         icon="mail-outline"
                         label="E-posta Destek"
                         sublabel="falkasoft@gmail.com"
-                        colors={['#90CAF9', '#1565C0']}
+                        accent="#60A5FA"
                         onPress={() => {
                             Linking.openURL('mailto:falkasoft@gmail.com').catch(() => {
-                                setAlert({ visible: true, title: 'Hata', message: 'E-posta uygulaması bulunamadı.', type: 'error' });
+                                setAlert({
+                                    visible: true,
+                                    title: 'Hata',
+                                    message: 'E-posta uygulaması bulunamadı.',
+                                    type: 'error',
+                                });
                             });
                         }}
                     />
                     <SettingItem
                         icon="document-text-outline"
                         label="Kullanım Koşulları"
-                        colors={['#B0BEC5', '#546E7A']}
+                        accent="#94A3B8"
                         onPress={() => navigation.navigate('Legal', { type: 'terms' })}
                     />
                     <SettingItem
                         icon="shield-checkmark-outline"
                         label="Gizlilik Sözleşmesi"
-                        colors={['#B0BEC5', '#546E7A']}
+                        accent="#94A3B8"
                         onPress={() => navigation.navigate('Legal', { type: 'privacy' })}
                     />
                     <SettingItem
                         icon="trash-outline"
                         label="Önbelleği Temizle"
-                        colors={['#94A3B8', '#475569']}
+                        accent="#64748B"
                         onPress={handleClearCache}
+                        isLast
                     />
+                </SectionCard>
+
+                <View style={styles.actionsSection}>
+                    <TouchableOpacity
+                        style={[
+                            styles.logoutButton,
+                            {
+                                backgroundColor: palette.logoutBg,
+                                borderColor: palette.logoutBorder,
+                            },
+                        ]}
+                        onPress={handleLogout}
+                        activeOpacity={0.8}
+                    >
+                        <Ionicons name="log-out-outline" size={19} color="#F43F5E" />
+                        <Text style={styles.logoutText}>Çıkış Yap</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        style={[
+                            styles.deleteButton,
+                            {
+                                backgroundColor: palette.deleteBg,
+                                borderColor: palette.deleteBorder,
+                            },
+                        ]}
+                        onPress={handleDeleteAccount}
+                        disabled={loading}
+                        activeOpacity={0.75}
+                    >
+                        <Ionicons name="trash-outline" size={16} color={palette.subtext} />
+                        <Text style={[styles.deleteText, { color: palette.subtext }]}>
+                            Hesabı Kalıcı Olarak Sil
+                        </Text>
+                    </TouchableOpacity>
                 </View>
 
-                <TouchableOpacity style={[styles.logoutButton, { backgroundColor: 'rgba(239, 68, 68, 0.1)' }]} onPress={handleLogout}>
-                    <Ionicons name="log-out-outline" size={20} color="#ef4444" />
-                    <Text style={styles.logoutText}>Çıkış Yap</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity style={styles.deleteButton} onPress={handleDeleteAccount} disabled={loading}>
-                    <Text style={[styles.deleteText, { color: theme.colors.textSecondary }]}>Hesabı Sil</Text>
-                </TouchableOpacity>
-
-                <View style={{ alignItems: 'center', marginTop: 16, marginBottom: 8 }}>
-                    <Image source={require('../../assets/icon.png')} style={{ width: 44, height: 44, borderRadius: 12, marginBottom: 8 }} />
-                    <Text style={[styles.versionText, { color: theme.colors.textSecondary }]}>Fiora v1.1.0</Text>
+                <View style={styles.footerBrand}>
+                    <Image source={require('../../assets/icon.png')} style={styles.footerIcon} />
+                    <Text style={[styles.versionText, { color: palette.subtext }]}>Fiora v1.1.0</Text>
                 </View>
-                <View style={{ height: 50 }} />
+                <View style={{ height: 40 }} />
             </ScrollView>
+
             <ModernAlert
                 visible={alert.visible}
                 title={alert.title}
@@ -465,10 +611,18 @@ export default function SettingsScreen({ navigation, route }) {
                 <TouchableOpacity
                     activeOpacity={1}
                     onPress={() => setShowPerfModal(false)}
-                    style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', padding: 24 }}
+                    style={styles.modalBackdrop}
                 >
-                    <View style={{ backgroundColor: themeMode === 'dark' ? '#1E1B2E' : '#FFFFFF', borderRadius: 18, padding: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' }}>
-                        <Text style={{ color: theme.colors.text, fontSize: 16, fontWeight: '700', marginBottom: 12 }}>
+                    <View
+                        style={[
+                            styles.modalCard,
+                            {
+                                backgroundColor: palette.modalBg,
+                                borderColor: palette.cardBorder,
+                            },
+                        ]}
+                    >
+                        <Text style={[styles.modalTitle, { color: palette.text }]}>
                             Performans Modu Seçimi
                         </Text>
                         {[
@@ -477,9 +631,10 @@ export default function SettingsScreen({ navigation, route }) {
                             { key: 'balanced', label: 'Dengeli', desc: 'Sınırlı animasyonlar (önerilen)' },
                             { key: 'high', label: 'Yüksek', desc: 'Tüm görsel efektler aktif' },
                         ].map(opt => {
-                            const selected = opt.key === 'auto'
-                                ? !performanceModeUserOverride
-                                : (performanceModeUserOverride && performanceMode === opt.key);
+                            const selected =
+                                opt.key === 'auto'
+                                    ? !performanceModeUserOverride
+                                    : performanceModeUserOverride && performanceMode === opt.key;
                             return (
                                 <TouchableOpacity
                                     key={opt.key}
@@ -487,152 +642,189 @@ export default function SettingsScreen({ navigation, route }) {
                                         setPerformanceMode(opt.key, opt.key !== 'auto');
                                         setShowPerfModal(false);
                                     }}
-                                    style={{
-                                        flexDirection: 'row',
-                                        alignItems: 'center',
-                                        justifyContent: 'space-between',
-                                        paddingVertical: 11,
-                                        paddingHorizontal: 12,
-                                        borderRadius: 12,
-                                        marginBottom: 6,
-                                        backgroundColor: selected ? 'rgba(168, 85, 247, 0.18)' : 'transparent',
-                                    }}
+                                    style={[
+                                        styles.modalOption,
+                                        selected && { backgroundColor: 'rgba(232, 62, 80, 0.16)' },
+                                    ]}
                                 >
                                     <View style={{ flex: 1, paddingRight: 10 }}>
-                                        <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: selected ? '700' : '500' }}>{opt.label}</Text>
-                                        <Text style={{ color: theme.colors.textSecondary, fontSize: 11, marginTop: 2 }}>{opt.desc}</Text>
+                                        <Text
+                                            style={{
+                                                color: palette.text,
+                                                fontSize: 14,
+                                                fontWeight: selected ? '700' : '500',
+                                            }}
+                                        >
+                                            {opt.label}
+                                        </Text>
+                                        <Text style={{ color: palette.subtext, fontSize: 11, marginTop: 2 }}>
+                                            {opt.desc}
+                                        </Text>
                                     </View>
-                                    {selected && <Ionicons name="checkmark-circle" size={20} color="#A855F7" />}
+                                    {selected && <Ionicons name="checkmark-circle" size={20} color="#E83E50" />}
                                 </TouchableOpacity>
                             );
                         })}
                     </View>
                 </TouchableOpacity>
             </Modal>
-        </LinearGradient>
+        </View>
     );
 }
 
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#0F080A',
-    },
-    bgWrapper: {
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        width: '100%',
-        height: 450,
-    },
-    backgroundImage: {
-        width: '100%',
-        height: '100%',
-        resizeMode: 'cover',
     },
     header: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingTop: Platform.OS === 'ios' ? 60 : 40,
-        paddingHorizontal: 20,
-        paddingBottom: 20,
+        paddingTop: Platform.OS === 'ios' ? 56 : 40,
+        paddingHorizontal: 18,
+        paddingBottom: 14,
+        borderBottomWidth: 1,
     },
     backButton: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
+        width: 38,
+        height: 38,
+        borderRadius: 12,
         alignItems: 'center',
         justifyContent: 'center',
         borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.08)',
     },
     headerTitle: {
-        fontSize: 15,
-        fontWeight: '950',
-        letterSpacing: 0.5,
+        fontSize: 17,
+        fontWeight: '800',
+        letterSpacing: 0.3,
     },
     scrollContent: {
-        paddingHorizontal: 20,
+        paddingHorizontal: 16,
+        paddingTop: 6,
     },
     sectionHeader: {
-        fontSize: 8.5,
+        fontSize: 10.5,
         fontWeight: '800',
-        letterSpacing: 1.5,
-        marginTop: 12,
-        marginBottom: 3,
-        marginLeft: 5,
+        letterSpacing: 1.2,
+        marginTop: 18,
+        marginBottom: 8,
+        marginLeft: 6,
     },
     sectionCard: {
-        borderRadius: 14,
-        padding: 4,
+        borderRadius: 16,
         borderWidth: 1,
+        overflow: 'hidden',
     },
     settingItem: {
         flexDirection: 'row',
         alignItems: 'center',
-        padding: 6,
-        borderRadius: 9,
+        paddingVertical: 11,
+        paddingHorizontal: 14,
+    },
+    rowDivider: {
+        height: 1,
+        marginLeft: 58,
     },
     iconContainer: {
-        width: 28,
-        height: 28,
-        borderRadius: 7,
+        width: 34,
+        height: 34,
+        borderRadius: 10,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: 'rgba(255, 255, 255, 0.04)',
         borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.05)',
     },
     textContainer: {
         flex: 1,
-        marginLeft: 8,
+        marginLeft: 12,
+        paddingRight: 8,
     },
     itemLabel: {
-        fontSize: 12.5,
+        fontSize: 13.5,
         fontWeight: '600',
     },
     itemSublabel: {
-        fontSize: 9.5,
+        fontSize: 11,
         marginTop: 2,
+        lineHeight: 15,
+    },
+    actionsSection: {
+        marginTop: 22,
+        gap: 10,
     },
     logoutButton: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: 10,
-        borderRadius: 12,
-        marginTop: 18,
-        gap: 10,
+        paddingVertical: 13,
+        borderRadius: 14,
+        borderWidth: 1,
+        gap: 8,
     },
     logoutText: {
-        color: '#ef4444',
-        fontSize: 13,
+        color: '#F43F5E',
+        fontSize: 14,
         fontWeight: '700',
     },
     deleteButton: {
-        padding: 8,
+        flexDirection: 'row',
         alignItems: 'center',
-        marginTop: 4,
+        justifyContent: 'center',
+        paddingVertical: 12,
+        borderRadius: 14,
+        borderWidth: 1,
+        gap: 7,
     },
     deleteText: {
-        fontSize: 11,
+        fontSize: 12.5,
         fontWeight: '600',
-        textDecorationLine: 'underline',
+    },
+    footerBrand: {
+        alignItems: 'center',
+        marginTop: 22,
+        marginBottom: 6,
+    },
+    footerIcon: {
+        width: 40,
+        height: 40,
+        borderRadius: 11,
+        marginBottom: 6,
     },
     versionText: {
         textAlign: 'center',
-        fontSize: 9,
-        marginTop: 10,
-        letterSpacing: 1,
-        fontWeight: '800',
+        fontSize: 10.5,
+        letterSpacing: 0.8,
+        fontWeight: '700',
     },
     loadingOverlay: {
         ...StyleSheet.absoluteFillObject,
-        backgroundColor: 'rgba(0,0,0,0.6)',
+        backgroundColor: 'rgba(0,0,0,0.65)',
         zIndex: 1000,
         justifyContent: 'center',
         alignItems: 'center',
-    }
+    },
+    modalBackdrop: {
+        flex: 1,
+        backgroundColor: 'rgba(0,0,0,0.68)',
+        justifyContent: 'center',
+        padding: 24,
+    },
+    modalCard: {
+        borderRadius: 18,
+        padding: 18,
+        borderWidth: 1,
+    },
+    modalTitle: {
+        fontSize: 16,
+        fontWeight: '700',
+        marginBottom: 12,
+    },
+    modalOption: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingVertical: 11,
+        paddingHorizontal: 12,
+        borderRadius: 12,
+        marginBottom: 6,
+    },
 });

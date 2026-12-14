@@ -1,8 +1,9 @@
 const db = require('../db');
 const { sanitizeUser } = require('../utils/helpers');
-const { sendPushNotification } = require('../utils/notificationUtils');
+const { sendPushNotification, PUSH_TOKEN_VALID_SQL, isUninstalledPushResult } = require('../utils/notificationUtils');
 const { getActiveCustomerIds } = require('../utils/autoMessageSystem');
 const { isProfileOnline } = require('../utils/presenceManager');
+const { NON_FEMALE_USER_SQL } = require('../utils/helpers');
 
 let reminderSchemaPromise = null;
 let sweeperTimer = null;
@@ -126,8 +127,9 @@ async function runPendingChatReminderSweep() {
                  LIMIT 1
              ) lm
              WHERE u.role = 'user'
+               AND ${NON_FEMALE_USER_SQL('u')}
                AND COALESCE(u.account_status, 'active') = 'active'
-               AND u.push_token IS NOT NULL
+               AND ${PUSH_TOKEN_VALID_SQL('u')}
                AND NOT (u.id::text = ANY($1::text[]))
                AND (u.last_pending_chat_push_at IS NULL OR u.last_pending_chat_push_at < NOW() - INTERVAL '12 hours')
                AND lm.sender_id::text <> u.id::text
@@ -139,8 +141,7 @@ async function runPendingChatReminderSweep() {
 
         for (const row of candidatesRes.rows) {
             const preview = formatReminderPreview(row.last_message_type, row.last_message);
-            await db.query('UPDATE users SET last_pending_chat_push_at = NOW() WHERE id = $1', [row.user_id]);
-            await sendPushNotification(row.user_id, {
+            const pushResult = await sendPushNotification(row.user_id, {
                 title: `${row.operator_name} cevabını bekliyor 💬`,
                 body: preview,
                 data: {
@@ -150,7 +151,11 @@ async function runPendingChatReminderSweep() {
                     senderName: row.operator_name,
                     senderAvatar: row.operator_avatar || undefined,
                 },
-            }).catch(() => {});
+            }).catch(() => ({ sent: false }));
+
+            if (!isUninstalledPushResult(pushResult)) {
+                await db.query('UPDATE users SET last_pending_chat_push_at = NOW() WHERE id = $1', [row.user_id]).catch(() => {});
+            }
         }
     } catch (err) {
         console.warn('[PENDING_CHAT_REMINDER] Sweep error:', err.message);

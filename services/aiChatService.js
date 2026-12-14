@@ -3,6 +3,7 @@ const fs = require('fs');
 const { sendPushNotification } = require('../utils/notificationUtils');
 const { ensureMessageAttributionColumns } = require('../utils/paymentAttribution');
 const { onChatMessagePersisted } = require('./chatEngagementHooks');
+const { isFemaleGender, NON_FEMALE_USER_SQL } = require('../utils/helpers');
 
 // Zamandan bağımsız flörtöz kısa mesaj havuzu (noktalamasız, tamamen küçük harf)
 const TIMELESS_FALLBACKS = [
@@ -1119,9 +1120,9 @@ async function sendNumaraHookNow({ io, userId, chatId, operatorId }) {
             return false;
         }
 
-        // Zaten ödeme yapmışsa veya müşteri değilse gönderme
+        // Zaten ödeme yapmışsa, kadın kullanıcıysa veya müşteri değilse gönderme
         const userCheck = await db.query(
-            `SELECT u.id, u.username, u.role, COALESCE(u.ai_hook_sent, false) AS ai_hook_sent,
+            `SELECT u.id, u.username, u.role, u.gender, COALESCE(u.ai_hook_sent, false) AS ai_hook_sent,
                     u.ai_hook_chat_id, u.ai_hook_operator_id, u.last_locked_promo_at,
                     EXISTS (
                         SELECT 1 FROM payments p
@@ -1133,7 +1134,7 @@ async function sendNumaraHookNow({ io, userId, chatId, operatorId }) {
         );
         if (userCheck.rows.length === 0) return false;
         const uRow = userCheck.rows[0];
-        if ((uRow.role !== 'user' && uRow.role !== 'customer') || uRow.has_real_payment || uRow.ai_hook_sent) {
+        if ((uRow.role !== 'user' && uRow.role !== 'customer') || uRow.has_real_payment || uRow.ai_hook_sent || isFemaleGender(uRow.gender)) {
             return false;
         }
 
@@ -1335,6 +1336,7 @@ async function scheduleAiNumaraHook({ io, userId, chatId = null, operatorId = nu
                  ai_hook_operator_id = COALESCE($3, ai_hook_operator_id)
              WHERE id = $1
                AND role IN ('user', 'customer')
+               AND ${NON_FEMALE_USER_SQL('')}
                AND COALESCE(ai_hook_sent, false) = false
                AND NOT EXISTS (
                    SELECT 1 FROM payments p
@@ -1379,6 +1381,7 @@ async function recoverPendingAiReplies(io, { minAgeSeconds = 0 } = {}) {
                 JOIN users u ON u.id = c.user_id
                 JOIN messages m ON m.chat_id = c.id
                 WHERE u.role IN ('user', 'customer')
+                  AND ${NON_FEMALE_USER_SQL('u')}
                   AND COALESCE(u.ai_messages_count, 0) < 5
                   AND NOT EXISTS (
                       SELECT 1 FROM payments p
@@ -1436,6 +1439,7 @@ function startAiHookSweeper(io) {
                 `SELECT u.id, u.ai_hook_chat_id, u.ai_hook_operator_id
                  FROM users u
                  WHERE u.role IN ('user', 'customer')
+                   AND ${NON_FEMALE_USER_SQL('u')}
                    AND COALESCE(u.ai_hook_sent, false) = false
                    AND NOT EXISTS (
                        SELECT 1 FROM payments p
@@ -1739,7 +1743,7 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
 
         // 1. Kullanıcı uygunluk kontrolü (Sadece yeni üyeler, ai_messages_count < 5, hiç gerçek ödeme yapmamış)
         const userRes = await db.query(
-            `SELECT u.id, u.username, u.display_name, u.age, u.city, u.job, u.interests, u.role, u.balance,
+            `SELECT u.id, u.username, u.display_name, u.age, u.city, u.job, u.interests, u.role, u.gender, u.balance,
                     COALESCE(u.ai_messages_count, 0) as ai_messages_count,
                     COALESCE(u.ai_hook_sent, false) as ai_hook_sent,
                     EXISTS (
@@ -1757,8 +1761,8 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
         }
         const user = userRes.rows[0];
 
-        // Sadece normal müşteri rolü için geçerli
-        if (user.role !== 'user' && user.role !== 'customer') {
+        // Sadece normal erkek/kadın-olmayan müşteri rolü için geçerli
+        if ((user.role !== 'user' && user.role !== 'customer') || isFemaleGender(user.gender)) {
             releaseAiChatLockAndRunNext(chatIdStr, userIdStr);
             return;
         }

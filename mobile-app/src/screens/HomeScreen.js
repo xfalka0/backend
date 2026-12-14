@@ -1,6 +1,6 @@
 import { DISCOVERY_TABS, DEFAULT_TAB } from '../constants/tabs';
 import React, { useEffect, useState, useRef } from 'react';
-import { View, Text, FlatList, Image, TouchableOpacity, StyleSheet, Dimensions, ScrollView, TextInput, ActivityIndicator, Platform, StatusBar, AppState } from 'react-native';
+import { View, Text, FlatList, Image, TouchableOpacity, StyleSheet, Dimensions, ScrollView, TextInput, ActivityIndicator, Platform, StatusBar, AppState, InteractionManager } from 'react-native';
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -306,10 +306,13 @@ export default function HomeScreen({ navigation, route }) {
         return () => sub?.remove?.();
     }, [syncUserFromServerIfStale]);
 
+    const lastHomeFocusSyncRef = useRef(0);
+
     useFocusEffect(
         React.useCallback(() => {
             isFocusedRef.current = true;
-            const loadUserAndRevalidate = async () => {
+            const task = InteractionManager.runAfterInteractions(async () => {
+                if (!isFocusedRef.current) return;
                 try {
                     const currentStoreUser = useAppStore.getState().user;
                     let activeUser = currentStoreUser;
@@ -319,39 +322,43 @@ export default function HomeScreen({ navigation, route }) {
                             activeUser = JSON.parse(storedUserStr);
                         }
                     }
-                    if (activeUser) {
+                    if (activeUser && isFocusedRef.current) {
                         setUser(activeUser);
                         setBalance(activeUser.balance || 0);
                         setShowGenderConfirm(needsGenderConfirmation(activeUser));
                     }
 
-                    // Server /api/auth/me is the single source of truth for gender_confirmed_at
-                    await syncUserFromServerIfStale();
-
-                    // Revalidate active tab silently when returning focus to HomeScreen
+                    const now = Date.now();
                     if (!hasFocusedOnceRef.current) {
                         hasFocusedOnceRef.current = true;
+                        lastHomeFocusSyncRef.current = now;
+                    } else if (now - lastHomeFocusSyncRef.current < 12000) {
+                        return;
                     } else {
+                        lastHomeFocusSyncRef.current = now;
                         const currentTab = activeTabRef.current;
                         if (tabStatesRef.current[currentTab]?.initialized) {
                             fetchOperators(1, false, currentTab, { silent: true });
                         }
                     }
 
+                    // Server /api/auth/me is the single source of truth for gender_confirmed_at
+                    await syncUserFromServerIfStale();
+
                     // Sync balance through shared deduplicator (skips duplicate boot call already made by ChatContext)
                     const token = await AsyncStorage.getItem('token');
-                    if (token) {
+                    if (token && isFocusedRef.current) {
                         axios.get(`${API_URL}/destiny-match/status`, {
                             headers: { Authorization: `Bearer ${token}` },
                             timeout: 6000,
                         }).then(res => {
-                            if (typeof res.data?.todayMatchCount === 'number') {
+                            if (isFocusedRef.current && typeof res.data?.todayMatchCount === 'number') {
                                 setDestinyTodayCount(res.data.todayMatchCount);
                             }
                         }).catch(() => {});
 
                         const freshBal = await useAppStore.getState().syncBalanceWithServer({ force: false });
-                        if (freshBal !== undefined && freshBal !== null) {
+                        if (freshBal !== undefined && freshBal !== null && isFocusedRef.current) {
                             const numBal = Number(freshBal);
                             setBalance(numBal);
                             const latestUser = useAppStore.getState().user || activeUser;
@@ -365,10 +372,10 @@ export default function HomeScreen({ navigation, route }) {
                 } catch (e) {
                     console.error('Error loading user in HomeScreen:', e);
                 }
-            };
-            loadUserAndRevalidate();
+            });
             return () => {
                 isFocusedRef.current = false;
+                task?.cancel?.();
             };
         }, [syncUserFromServerIfStale])
     );

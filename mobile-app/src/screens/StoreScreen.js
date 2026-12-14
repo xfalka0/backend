@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { View, StyleSheet, ScrollView, SafeAreaView, StatusBar, TouchableOpacity, Text, Linking } from 'react-native';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { View, StyleSheet, ScrollView, SafeAreaView, StatusBar, TouchableOpacity, Text, Linking, InteractionManager } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import axios from 'axios';
@@ -215,9 +215,23 @@ export default function StoreScreen({ navigation, route }) {
         return true;
     };
 
+    const lastStoreSyncRef = useRef(0);
+
     useFocusEffect(
         useCallback(() => {
-            fetchUserData();
+            let active = true;
+            const task = InteractionManager.runAfterInteractions(() => {
+                if (!active) return;
+                const now = Date.now();
+                if (now - lastStoreSyncRef.current > 15000) {
+                    lastStoreSyncRef.current = now;
+                    fetchUserData();
+                }
+            });
+            return () => {
+                active = false;
+                task?.cancel?.();
+            };
         }, [])
     );
 

@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, FlatList, Image, TouchableOpacity, ActivityIndicator, TextInput, Alert } from 'react-native';
-import Animated, { FadeInDown, Layout } from 'react-native-reanimated';
+import { View, Text, StyleSheet, FlatList, Image, TouchableOpacity, ActivityIndicator, TextInput, Alert, InteractionManager, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -47,22 +46,35 @@ export default function MessagesScreen({ navigation, route }) {
     const [familyChat, setFamilyChat] = useState(null);
     const isFocusedRef = useRef(false);
     const realtimeRefreshTimerRef = useRef(null);
+    const lastChatsSyncRef = useRef(0);
+    const lastAuxSyncRef = useRef(0);
 
     useFocusEffect(
         React.useCallback(() => {
             isFocusedRef.current = true;
-            ensureSocketConnected?.();
-            if (user?.id) {
-                fetchChats(0, true);
-                fetchUnreadCount(user.id);
-                fetchBalance(user.id);
-                fetchInvitations();
-                fetchFamilyChat();
-            } else {
-                setLoading(false);
-            }
+            const task = InteractionManager.runAfterInteractions(() => {
+                if (!isFocusedRef.current) return;
+                ensureSocketConnected?.();
+                if (user?.id) {
+                    const now = Date.now();
+                    if (now - lastChatsSyncRef.current > 4000) {
+                        lastChatsSyncRef.current = now;
+                        fetchChats(0, true);
+                        fetchUnreadCount(user.id);
+                    }
+                    if (now - lastAuxSyncRef.current > 20000) {
+                        lastAuxSyncRef.current = now;
+                        fetchBalance(user.id);
+                        fetchInvitations();
+                        fetchFamilyChat();
+                    }
+                } else {
+                    setLoading(false);
+                }
+            });
             return () => {
                 isFocusedRef.current = false;
+                task?.cancel?.();
                 if (realtimeRefreshTimerRef.current) {
                     clearTimeout(realtimeRefreshTimerRef.current);
                     realtimeRefreshTimerRef.current = null;
@@ -362,10 +374,7 @@ export default function MessagesScreen({ navigation, route }) {
         };
 
         return (
-            <Animated.View
-                entering={FadeInDown.delay((index % 10) * 50).springify().damping(12)}
-                layout={Layout.springify()}
-            >
+            <View>
                 <TouchableOpacity
                     onPress={() => {
                         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -539,7 +548,7 @@ export default function MessagesScreen({ navigation, route }) {
                         </View>
                     </View>
                 </TouchableOpacity>
-            </Animated.View>
+            </View>
         );
     }, [user, navigation, themeMode, theme]);
 
@@ -563,6 +572,10 @@ export default function MessagesScreen({ navigation, route }) {
                     data={filteredChats}
                     keyExtractor={item => item.id.toString()}
                     renderItem={renderChatItem}
+                    initialNumToRender={10}
+                    maxToRenderPerBatch={8}
+                    windowSize={5}
+                    removeClippedSubviews={Platform.OS === 'android'}
                     contentContainerStyle={styles.list}
                     showsVerticalScrollIndicator={false}
                     onEndReached={() => {

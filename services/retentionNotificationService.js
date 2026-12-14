@@ -2,6 +2,7 @@ const db = require('../db');
 const { sendPushNotification } = require('../utils/notificationUtils');
 const { getActiveCustomerIds } = require('../utils/autoMessageSystem');
 const { ensureChatStreakSchema } = require('./chatStreakService');
+const { NON_FEMALE_USER_SQL } = require('../utils/helpers');
 
 const TR_TZ = 'Europe/Istanbul';
 const MAX_DAILY_RETENTION_PUSHES = 2;
@@ -171,6 +172,7 @@ async function queryDailyStreakRescueCandidates({ todayStr, yesterdayStr, active
              FROM users u
              JOIN daily_login_streaks dls ON dls.user_id = u.id::text
              WHERE u.role = 'user'
+               AND ${NON_FEMALE_USER_SQL('u')}
                AND COALESCE(u.account_status, 'active') = 'active'
                AND u.push_token IS NOT NULL
                AND TRIM(u.push_token) <> ''
@@ -213,6 +215,7 @@ async function queryChatStreakRescueCandidates({ todayStr, yesterdayStr, activeI
              JOIN users u ON u.id::text = cs.user_id
              JOIN users op ON op.id::text = cs.operator_id
              WHERE u.role = 'user'
+               AND ${NON_FEMALE_USER_SQL('u')}
                AND COALESCE(u.account_status, 'active') = 'active'
                AND u.push_token IS NOT NULL
                AND TRIM(u.push_token) <> ''
@@ -249,6 +252,7 @@ async function queryVipBoostReminderCandidates({ todayStr, activeIds }) {
                 u.vip_level
              FROM users u
              WHERE u.role = 'user'
+               AND ${NON_FEMALE_USER_SQL('u')}
                AND COALESCE(u.account_status, 'active') = 'active'
                AND u.push_token IS NOT NULL
                AND TRIM(u.push_token) <> ''
@@ -293,6 +297,7 @@ async function queryFavoriteOnlineCandidates({ todayStr, activeIds }) {
              JOIN users op ON op.id::text = f.target_user_id::text
              JOIN operators o ON o.user_id::text = op.id::text
              WHERE u.role = 'user'
+               AND ${NON_FEMALE_USER_SQL('u')}
                AND COALESCE(u.account_status, 'active') = 'active'
                AND u.push_token IS NOT NULL
                AND TRIM(u.push_token) <> ''

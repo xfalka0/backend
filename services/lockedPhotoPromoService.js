@@ -1,8 +1,9 @@
 const db = require('../db');
-const { sendPushNotification } = require('../utils/notificationUtils');
+const { sendPushNotification, PUSH_TOKEN_VALID_SQL, isUninstalledPushResult } = require('../utils/notificationUtils');
 const { getActiveCustomerIds } = require('../utils/autoMessageSystem');
 const { ensureMessageAttributionColumns } = require('../utils/paymentAttribution');
 const { onChatMessagePersisted } = require('./chatEngagementHooks');
+const { isFemaleGender, NON_FEMALE_USER_SQL } = require('../utils/helpers');
 
 const TR_TZ = 'Europe/Istanbul';
 
@@ -320,6 +321,7 @@ async function deliverLockedPhotoToUser({
                 [userId]
             );
             if (preUserRes.rows.length === 0) return { sent: false, reason: 'user_not_found' };
+            if (isFemaleGender(preUserRes.rows[0].gender)) return { sent: false, reason: 'female_excluded' };
             operator = await selectOperatorForLockedPhoto(userId, preUserRes.rows[0].gender);
             if (!operator) {
                 return { sent: false, reason: 'no_eligible_operator' };
@@ -327,6 +329,9 @@ async function deliverLockedPhotoToUser({
 
             const dailyCap = Math.max(1, Number(settings.daily_cap || 1));
             const cooldownHours = Math.max(1, Number(settings.numara_cooldown_hours || 5));
+            const pushGuardClause = triggerType === 'evening_offline_push'
+                ? `AND ${PUSH_TOKEN_VALID_SQL('')}`
+                : '';
 
             const claimRes = await db.query(`
                 UPDATE users
@@ -335,6 +340,8 @@ async function deliverLockedPhotoToUser({
                   AND role IN ('user', 'customer')
                   AND account_status = 'active'
                   AND onboarding_completed = TRUE
+                  AND ${NON_FEMALE_USER_SQL('')}
+                  ${pushGuardClause}
                   AND NOT EXISTS (
                       SELECT 1 FROM payments p
                       WHERE p.user_id::text = users.id::text
@@ -373,6 +380,7 @@ async function deliverLockedPhotoToUser({
         }
 
         let chatId = operator.existing_chat_id;
+        let createdNewChat = false;
         if (!chatId) {
             const existingChat = await db.query(
                 'SELECT id FROM chats WHERE (user_id = $1 AND operator_id = $2) OR (user_id = $2 AND operator_id = $1) LIMIT 1',
@@ -386,6 +394,7 @@ async function deliverLockedPhotoToUser({
                     [userId, operator.id]
                 );
                 chatId = createdChat.rows[0].id;
+                createdNewChat = true;
             }
         }
 
@@ -396,6 +405,30 @@ async function deliverLockedPhotoToUser({
         const unlockCost = Number(photo.unlock_cost) > 0
             ? Number(photo.unlock_cost)
             : (Number(settings.default_unlock_cost) > 0 ? Number(settings.default_unlock_cost) : 100);
+
+        const isCurrentlyOnline = getActiveCustomerIds().includes(userIdStr);
+        let offlinePushSentEarly = false;
+        if (!bypassChecks && (triggerType === 'evening_offline_push' || !isCurrentlyOnline)) {
+            const earlyPushRes = await sendPushNotification(userId, {
+                title: opDisplayName,
+                body: preMessageText,
+                data: {
+                    chatId: chatIdStr,
+                    senderId: opIdStr,
+                    senderName: opDisplayName,
+                    senderAvatar: operator.avatar_url,
+                    type: 'message',
+                },
+            }).catch(() => ({ sent: false }));
+
+            if (isUninstalledPushResult(earlyPushRes)) {
+                if (createdNewChat) {
+                    await db.query('DELETE FROM chats WHERE id = $1', [chatId]).catch(() => {});
+                }
+                return { sent: false, reason: 'app_uninstalled' };
+            }
+            offlinePushSentEarly = true;
+        }
 
         // 1. Ön mesajı kaydet ve gönder
         await ensureMessageAttributionColumns();
@@ -503,8 +536,8 @@ async function deliverLockedPhotoToUser({
                 }
                 onChatMessagePersisted({ chatId, senderId: operator.id, contentType: 'locked_image', io }).catch(() => {});
 
-                const isCurrentlyOnline = getActiveCustomerIds().includes(userIdStr);
-                if (triggerType === 'evening_offline_push' || !isCurrentlyOnline) {
+                const isCurrentlyOnlineNow = getActiveCustomerIds().includes(userIdStr);
+                if (!offlinePushSentEarly && (triggerType === 'evening_offline_push' || !isCurrentlyOnlineNow)) {
                     await sendPushNotification(userId, {
                         title: opDisplayName,
                         body: preMessageText,
@@ -623,10 +656,10 @@ async function runLockedPhotoPromoSweep(io) {
                 SELECT u.id
                 FROM users u
                 WHERE u.role IN ('user', 'customer')
+                  AND ${NON_FEMALE_USER_SQL('u')}
                   AND u.account_status = 'active'
                   AND u.onboarding_completed = TRUE
-                  AND u.push_token IS NOT NULL
-                  AND u.push_token != ''
+                  AND ${PUSH_TOKEN_VALID_SQL('u')}
                   AND COALESCE(u.last_login_at, u.created_at) < NOW() - ($1 || ' hours')::interval
                   AND COALESCE(u.last_login_at, u.created_at) > NOW() - ($2 || ' days')::interval
                   AND NOT EXISTS (

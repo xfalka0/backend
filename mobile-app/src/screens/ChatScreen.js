@@ -1093,7 +1093,7 @@ export default function ChatScreen({ route, navigation }) {
                 ? 'Bugün mesajını attın — karşı taraf yanıtlayınca seri ilerleyecek.'
                 : 'Bugün en az 1 mesaj göndererek seriyi devam ettirebilirsin.';
         const milestoneLine = nextM
-            ? `\n\nSonraki hedef: ${nextM.days}. gün (${nextM.badgeTitle} • +${nextM.coins} Coin, ${nextM.remainingDays} gün kaldı)`
+            ? `\n\nSonraki hedef: ${nextM.days}. gün (${nextM.badgeTitle} • ${nextM.remainingDays} gün kaldı)`
             : '\n\nEn yüksek seri rozetine (Elmas Seri) ulaştın!';
         showAlert({
             title: `${streakInfo.badgeLabel || `${streakInfo.streak} Günlük Seri`} 🔥`,
@@ -1422,7 +1422,7 @@ export default function ChatScreen({ route, navigation }) {
                 }
                 setStreakMilestoneBanner({
                     title: `${m.days} Günlük ${m.badgeTitle} ${m.emoji || '🔥'}`,
-                    subtitle: `+${m.coins} Coin ödül ve seri rozeti açıldı!`,
+                    subtitle: m.coins > 0 ? `+${m.coins} Coin ödül ve seri rozeti açıldı!` : 'Yeni seri rozeti açıldı!',
                 });
                 if (streakBannerTimerRef.current) clearTimeout(streakBannerTimerRef.current);
                 streakBannerTimerRef.current = setTimeout(() => setStreakMilestoneBanner(null), 6000);
@@ -1452,7 +1452,7 @@ export default function ChatScreen({ route, navigation }) {
                 }
                 setStreakMilestoneBanner({
                     title: `Yakınlık Seviyesi ${lv.level}: ${lv.title} 💖`,
-                    subtitle: `+${lv.coins} Coin ve özel bağ rozeti açıldı!`,
+                    subtitle: lv.coins > 0 ? `+${lv.coins} Coin ve özel bağ rozeti açıldı!` : 'Yeni yakınlık rozeti açıldı!',
                 });
                 if (streakBannerTimerRef.current) clearTimeout(streakBannerTimerRef.current);
                 streakBannerTimerRef.current = setTimeout(() => setStreakMilestoneBanner(null), 6000);

@@ -171,10 +171,10 @@ describe('Chat Streak Unit & API Tests', () => {
         expect(res.streak).toBe(3);
         expect(res.tier).toBe('fire');
         expect(res.completedToday).toBe(true);
-        expect(res.milestoneAwarded).toEqual(expect.objectContaining({
+        expect(res.milestoneAwarded).toBeNull();
+        expect(res.milestoneBadgeUnlocked).toEqual(expect.objectContaining({
             days: 3,
-            coins: 10,
-            newBalance: 60,
+            badgeTitle: 'Ateş Seri',
         }));
         expect(mockIo.to).toHaveBeenCalledWith('chat-1');
     });
@@ -236,7 +236,7 @@ describe('Chat Streak Unit & API Tests', () => {
 
         expect(res.streak).toBe(3);
         expect(res.milestoneAwarded).toBeNull();
-        expect(res.dailyRewardCapReached).toBe(true);
+        expect(res.dailyRewardCapReached).toBe(false);
         expect(res.milestoneBadgeUnlocked).toEqual(expect.objectContaining({ days: 3 }));
     });
 

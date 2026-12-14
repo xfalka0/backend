@@ -89,7 +89,7 @@ describe('Profile Completion Unit & API Tests', () => {
         expect(result.missingItems.map(i => i.key)).toEqual(['album', 'bio']);
         expect(result.summaryMessage).toContain('2. fotoğraf');
         expect(result.summaryMessage).toContain('biyografi');
-        expect(result.summaryMessage).toContain('+30 Coin');
+        expect(result.summaryMessage).not.toContain('Coin');
     });
 
     test('GET /api/profile-completion/status hides card for operator role', async () => {
@@ -115,45 +115,12 @@ describe('Profile Completion Unit & API Tests', () => {
         expect(res.body.visible).toBe(false);
     });
 
-    test('POST /api/profile-completion/claim awards +30 Coin once when profile is 100% complete', async () => {
+    test('POST /api/profile-completion/claim returns 410 because profile completion coin reward is disabled', async () => {
         db.query.mockImplementation((sql) => {
             if (sql.includes('FROM users WHERE id') && !sql.includes('avatar_url, photos, bio')) {
                 return Promise.resolve({
                     rows: [{ id: 'user-1', role: 'user', account_status: 'active' }],
                 });
-            }
-            return Promise.resolve({ rows: [] });
-        });
-
-        mockPoolClient.query.mockImplementation((sql) => {
-            if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') {
-                return Promise.resolve({ rows: [] });
-            }
-            if (sql.includes('FROM users') && sql.includes('FOR UPDATE')) {
-                return Promise.resolve({
-                    rows: [{
-                        id: 'user-1',
-                        role: 'user',
-                        avatar_url: '/uploads/me.jpg',
-                        photos: ['/uploads/1.jpg', '/uploads/2.jpg'],
-                        bio: 'Merhaba, müzik ve kahve severim.',
-                        city: 'İstanbul',
-                        interests: 'Müzik, Gece Sohbeti',
-                        job: 'Tasarımcı',
-                        edu: 'Üniversite',
-                        relationship: 'Sohbet',
-                        balance: 50,
-                    }],
-                });
-            }
-            if (sql.includes('FROM pending_photos')) {
-                return Promise.resolve({ rows: [{ cnt: 0 }] });
-            }
-            if (sql.includes('INSERT INTO profile_completion_claims')) {
-                return Promise.resolve({ rows: [{ user_id: 'user-1' }] });
-            }
-            if (sql.includes('UPDATE users') && sql.includes('balance = COALESCE')) {
-                return Promise.resolve({ rows: [{ balance: 80 }] });
             }
             return Promise.resolve({ rows: [] });
         });
@@ -162,29 +129,20 @@ describe('Profile Completion Unit & API Tests', () => {
             .post('/api/profile-completion/claim')
             .set('Authorization', `Bearer ${userToken}`);
 
-        expect(res.status).toBe(200);
-        expect(res.body.success).toBe(true);
-        expect(res.body.coinsAwarded).toBe(30);
-        expect(res.body.newBalance).toBe(80);
-        expect(res.body.claimed).toBe(true);
+        expect(res.status).toBe(410);
+        expect(res.body.disabled).toBe(true);
+        expect(res.body.rewardCoins).toBe(0);
         expect(res.body.visible).toBe(false);
     });
 
-    test('POST /api/profile-completion/claim rejects duplicate claim', async () => {
+    test('GET /api/profile-completion/status hides card and returns 0 rewardCoins for standard users', async () => {
         db.query.mockImplementation((sql) => {
             if (sql.includes('FROM users WHERE id') && !sql.includes('avatar_url, photos, bio')) {
                 return Promise.resolve({
                     rows: [{ id: 'user-1', role: 'user', account_status: 'active' }],
                 });
             }
-            return Promise.resolve({ rows: [] });
-        });
-
-        mockPoolClient.query.mockImplementation((sql) => {
-            if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') {
-                return Promise.resolve({ rows: [] });
-            }
-            if (sql.includes('FROM users') && sql.includes('FOR UPDATE')) {
+            if (sql.includes('SELECT id, role, avatar_url, photos')) {
                 return Promise.resolve({
                     rows: [{
                         id: 'user-1',
@@ -196,25 +154,21 @@ describe('Profile Completion Unit & API Tests', () => {
                         interests: 'Müzik',
                         job: 'Tasarımcı',
                         relationship: 'Sohbet',
-                        balance: 80,
                     }],
                 });
-            }
-            if (sql.includes('FROM pending_photos')) {
-                return Promise.resolve({ rows: [{ cnt: 0 }] });
-            }
-            if (sql.includes('INSERT INTO profile_completion_claims')) {
-                return Promise.resolve({ rows: [] });
             }
             return Promise.resolve({ rows: [] });
         });
 
         const res = await request(app)
-            .post('/api/profile-completion/claim')
+            .get('/api/profile-completion/status')
             .set('Authorization', `Bearer ${userToken}`);
 
-        expect(res.status).toBe(400);
-        expect(res.body.alreadyClaimed).toBe(true);
+        expect(res.status).toBe(200);
+        expect(res.body.visible).toBe(false);
+        expect(res.body.disabled).toBe(true);
+        expect(res.body.rewardCoins).toBe(0);
+        expect(res.body.canClaim).toBe(false);
     });
 });
 

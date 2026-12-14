@@ -249,6 +249,84 @@ router.get('/admin/regulars', authenticateToken, authorizeRole('admin', 'super_a
     }
 });
 
+// GET UNANSWERED CHATS (Last message sent by customer - includes seen/read messages awaiting reply)
+router.get('/admin/unanswered', authenticateToken, authorizeRole('admin', 'super_admin', 'operator', 'moderator', 'staff'), async (req, res) => {
+    const limit = Math.min(300, Math.max(1, parseInt(req.query.limit, 10) || 200));
+    const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
+
+    try {
+        await ensureRegularCustomersSchema();
+        const result = await db.query(
+            `WITH unanswered_targets AS (
+                SELECT c.id,
+                       lm.content AS last_message,
+                       lm.content_type AS last_message_type,
+                       lm.sender_id AS last_message_sender_id,
+                       lm.created_at AS last_message_time
+                FROM chats c
+                JOIN LATERAL (
+                    SELECT m.content, m.content_type, m.sender_id, m.created_at
+                    FROM messages m
+                    WHERE m.chat_id = c.id
+                    ORDER BY m.created_at DESC
+                    LIMIT 1
+                ) lm ON true
+                WHERE lm.sender_id = c.user_id
+                ORDER BY COALESCE(lm.created_at, c.last_message_at) DESC NULLS LAST
+                LIMIT $1 OFFSET $2
+            )
+            SELECT c.*,
+                COALESCE(c.user_notes, c.notes, '') as user_notes,
+                COALESCE(c.notes, c.user_notes, '') as notes,
+                COALESCE(c.operator_notes, op.admin_notes, '') as operator_notes,
+                COALESCE(u.display_name, u.username, 'Bilinmeyen Kullanıcı') as user_name,
+                u.email as user_email,
+                u.avatar_url as user_avatar,
+                u.balance as user_balance,
+                u.is_premium as user_is_premium_flag,
+                u.premium_expire_date as user_premium_expire_date,
+                u.vip_expire_date as user_vip_expire_date,
+                u.role as user_role,
+                COALESCE(u.ai_messages_count, 0) as user_ai_messages_count,
+                COALESCE(u.ai_hook_sent, false) as user_ai_hook_sent,
+                EXISTS (
+                    SELECT 1 FROM payments p
+                    WHERE p.user_id::text = u.id::text
+                      AND COALESCE(p.status, 'completed') = 'completed'
+                ) as user_has_real_payment,
+                u.vip_level, u.age, u.gender, u.job,
+                u.interests as user_interests,
+                u.bio as user_bio,
+                u.city as user_city,
+                COALESCE(op.display_name, op.username, 'Bilinmeyen Operatör') as operator_name,
+                op.avatar_url as operator_avatar,
+                op.city as operator_city,
+                op.age as operator_age,
+                op.gender as operator_gender,
+                op.job as operator_job,
+                op.bio as operator_bio,
+                op.interests as operator_interests,
+                op.managed_by as managed_by_id,
+                lm.last_message,
+                lm.last_message_type,
+                lm.last_message_sender_id,
+                lm.last_message_time,
+                ${ADMIN_UNREAD_COUNT_SQL},
+                EXISTS (SELECT 1 FROM regular_customer_chats rc WHERE rc.chat_id = c.id) as is_regular_customer
+            FROM unanswered_targets lm
+            JOIN chats c ON c.id = lm.id
+            LEFT JOIN users u ON c.user_id = u.id
+            LEFT JOIN users op ON c.operator_id = op.id
+            ORDER BY COALESCE(lm.last_message_time, c.last_message_at) DESC NULLS LAST`,
+            [limit, offset]
+        );
+        res.json(result.rows.map((row) => sanitizeAdminChatRow(row, req)));
+    } catch (err) {
+        console.error('GET /api/chats/admin/unanswered ERROR:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
 // ADD CHAT (USER + OPERATOR PAIR) TO REGULAR CUSTOMERS
 router.post('/admin/:chatId/regular', authenticateToken, authorizeRole('admin', 'super_admin', 'operator', 'moderator', 'staff'), async (req, res) => {
     try {

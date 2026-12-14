@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
     Wallet,
     MessageSquare,
@@ -192,10 +191,10 @@ export default function StaffDashboard() {
 
     const staffName = user?.display_name || user?.username || 'Personel';
 
-    const welcomeOverlay = showIntro ? createPortal(
+    const welcomeOverlay = showIntro ? (
         <div
             onClick={dismissIntro}
-            className={`fixed inset-0 z-[100] flex items-center justify-center bg-[#05060f] cursor-pointer transition-all duration-700 ease-out ${introFading ? 'opacity-0 scale-[1.015] pointer-events-none' : 'opacity-100 scale-100'}`}
+            className={`absolute inset-0 z-20 flex items-center justify-center bg-[#05060f] cursor-pointer transition-all duration-700 ease-out ${introFading ? 'opacity-0 scale-[1.015] pointer-events-none' : 'opacity-100 scale-100'}`}
         >
             <div className="relative text-center px-6 py-10 max-w-3xl">
                 <div className="absolute -inset-28 bg-gradient-to-tr from-rose-500/18 via-fuchsia-500/14 to-emerald-400/10 blur-[100px] rounded-full pointer-events-none animate-soft-glow" />
@@ -218,14 +217,20 @@ export default function StaffDashboard() {
                     Geçmek için tıklayın
                 </p>
             </div>
-        </div>,
-        document.body
+        </div>
     ) : null;
+
+    if (showIntro) {
+        return (
+            <div className="relative flex-1 flex items-center justify-center bg-[#05060f] min-h-[calc(100vh-5rem)] overflow-hidden">
+                {welcomeOverlay}
+            </div>
+        );
+    }
 
     if (loading) {
         return (
             <div className="min-h-[80vh] flex items-center justify-center">
-                {welcomeOverlay}
                 <HeartLoader size={58} label="Personel Özeti Yükleniyor..." />
             </div>
         );
@@ -268,7 +273,6 @@ export default function StaffDashboard() {
 
     return (
         <div className="p-4 sm:p-8 space-y-6 max-w-[1440px] mx-auto w-full">
-            {welcomeOverlay}
 
             {overviewError && (
                 <div className="rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs text-rose-200 flex items-center justify-between gap-3">

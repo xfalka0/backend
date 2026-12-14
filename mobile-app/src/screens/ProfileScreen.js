@@ -17,7 +17,8 @@ import {
     TextInput,
     Linking,
     RefreshControl,
-    Keyboard
+    Keyboard,
+    InteractionManager
 } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -39,6 +40,7 @@ import ProfileCompletionCard, { buildLocalProfileCompletionStatus } from '../com
 import * as Haptics from 'expo-haptics';
 import { useAlert } from '../contexts/AlertContext';
 import { useAppStore } from '../store/useAppStore';
+import { isUserPremium } from '../utils/vipCheck';
 import { preventScreenshots } from '../utils/security';
 import GlassCard from '../components/ui/GlassCard';
 import VipFrame from '../components/ui/VipFrame';
@@ -550,18 +552,32 @@ const ProfileScreen = ({ route }) => {
             }
 
             if (balanceData) {
-                const newBalance = balanceData.balance ?? balanceData.coins ?? balanceData.hearts ?? balance;
-                setBalance(newBalance);
+                const newBalance = balanceData.balance ?? balanceData.coins ?? balanceData.hearts;
+                if (newBalance !== undefined) setBalance(newBalance);
             }
             fetchProfileCompletion();
         } catch (error) {
             console.error('Sync error:', error);
         }
-    }, [user?.id, balance]);
+    }, [user?.id]);
+
+    const lastProfileSyncRef = React.useRef(0);
 
     useFocusEffect(
         React.useCallback(() => {
-            syncUserData();
+            let active = true;
+            const task = InteractionManager.runAfterInteractions(() => {
+                if (!active) return;
+                const now = Date.now();
+                if (now - lastProfileSyncRef.current > 10000) {
+                    lastProfileSyncRef.current = now;
+                    syncUserData();
+                }
+            });
+            return () => {
+                active = false;
+                task?.cancel?.();
+            };
         }, [syncUserData])
     );
 
@@ -1202,16 +1218,6 @@ const ProfileScreen = ({ route }) => {
                     </View>
                 </View>
 
-                {/* Profile Completion Progress Card (Standard Customers) */}
-                {!isFemaleOrOperator && (
-                    <ProfileCompletionCard
-                        status={effectiveCompletionStatus}
-                        claiming={claimingCompletion}
-                        onClaim={handleClaimProfileCompletion}
-                        onItemPress={handleCompletionAction}
-                    />
-                )}
-
                 {/* VIP Daily Boost Claim Card */}
                 {parseInt(user?.vip_level) > 0 && (
                     <VipBoostClaimWidget
@@ -1331,31 +1337,35 @@ const ProfileScreen = ({ route }) => {
                         </View>
                     )}
 
-                    <TouchableOpacity style={styles.unifiedCardItem} activeOpacity={0.7} onPress={() => setShowDailyStreakModal(true)}>
-                        <View style={styles.boostCard}>
-                            <View style={styles.boostLeft}>
-                                <Animated.View
-                                    style={[
-                                        styles.boostIconCircle,
-                                        {
-                                            transform: [
-                                                { rotate: streakFlameRotate },
-                                                { scale: streakFlameScale },
-                                            ],
-                                        },
-                                    ]}
-                                >
-                                    <GradientIcon IconComponent={Ionicons} name="flame" size={20} colors={['#f59e0b', '#ec4899']} />
-                                </Animated.View>
-                                <View style={{ flex: 1, minWidth: 0 }}>
-                                    <Text style={styles.boostMainText}>Günlük Giriş Serisi</Text>
-                                    <Text style={styles.boostSubText} numberOfLines={1}>Her gün 10, 7. günde 100 Coin!</Text>
+                    {isUserPremium(user) && (
+                        <>
+                            <TouchableOpacity style={styles.unifiedCardItem} activeOpacity={0.7} onPress={() => setShowDailyStreakModal(true)}>
+                                <View style={styles.boostCard}>
+                                    <View style={styles.boostLeft}>
+                                        <Animated.View
+                                            style={[
+                                                styles.boostIconCircle,
+                                                {
+                                                    transform: [
+                                                        { rotate: streakFlameRotate },
+                                                        { scale: streakFlameScale },
+                                                    ],
+                                                },
+                                            ]}
+                                        >
+                                            <GradientIcon IconComponent={Ionicons} name="flame" size={20} colors={['#f59e0b', '#ec4899']} />
+                                        </Animated.View>
+                                        <View style={{ flex: 1, minWidth: 0 }}>
+                                            <Text style={styles.boostMainText}>Günlük Giriş Serisi</Text>
+                                            <Text style={styles.boostSubText} numberOfLines={1}>Her gün 10, 7. günde 100 Coin!</Text>
+                                        </View>
+                                    </View>
+                                    <Ionicons name="chevron-forward" size={16} color="#8e85a6" />
                                 </View>
-                            </View>
-                            <Ionicons name="chevron-forward" size={16} color="#8e85a6" />
-                        </View>
-                    </TouchableOpacity>
-                    <View style={styles.unifiedDivider} />
+                            </TouchableOpacity>
+                            <View style={styles.unifiedDivider} />
+                        </>
+                    )}
 
                     <View>
                         <TouchableOpacity style={styles.unifiedCardItem} activeOpacity={0.7} onPress={handleBoost}>
@@ -2009,7 +2019,7 @@ const ProfileScreen = ({ route }) => {
             )}
             {/* Daily Login Streak Modal */}
             <DailyStreakModal
-                visible={showDailyStreakModal}
+                visible={showDailyStreakModal && isUserPremium(user)}
                 onClose={() => setShowDailyStreakModal(false)}
                 onClaimSuccess={(res) => {
                     if (res?.newBalance !== undefined) setBalance(res.newBalance);

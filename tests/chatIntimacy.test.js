@@ -83,7 +83,7 @@ describe('Chat Intimacy Unit & API Tests', () => {
             level: 3,
             title: 'Yakınlaşma',
             remainingXp: 150,
-            bonusCoins: 15,
+            bonusCoins: 0,
         }));
 
         const maxLvl = formatIntimacyPayload({ xp: 1500, level: 4 });
@@ -93,7 +93,7 @@ describe('Chat Intimacy Unit & API Tests', () => {
         expect(maxLvl.nextLevel).toBeNull();
     });
 
-    test('recordChatIntimacyOnMessage advances tier and awards +5 Coin on Samimiyet level up', async () => {
+    test('recordChatIntimacyOnMessage advances tier and unlocks badge without awarding free coins', async () => {
         const mockRoomEmit = jest.fn();
         const mockIo = {
             to: jest.fn(() => ({ emit: mockRoomEmit })),
@@ -158,10 +158,10 @@ describe('Chat Intimacy Unit & API Tests', () => {
         expect(res).not.toBeNull();
         expect(res.level).toBe(2);
         expect(res.title).toBe('Samimiyet');
-        expect(res.levelUpAwarded).toEqual(expect.objectContaining({
+        expect(res.levelUpAwarded).toBeNull();
+        expect(res.levelUpBadgeUnlocked).toEqual(expect.objectContaining({
             level: 2,
-            coins: 5,
-            newBalance: 105,
+            title: 'Samimiyet',
         }));
         expect(mockIo.to).toHaveBeenCalledWith('chat-1');
     });

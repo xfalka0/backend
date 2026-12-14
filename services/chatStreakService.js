@@ -6,9 +6,9 @@ const SKIP_CONTENT_TYPES = new Set(['call_stub', 'call_audio', 'call_video', 'sy
 const MANAGEMENT_ROLES = new Set(['operator', 'moderator', 'admin', 'super_admin', 'staff']);
 
 const STREAK_MILESTONES = [
-    { days: 3, coins: 10, badgeKey: 'fire', badgeTitle: 'Ateş Seri', emoji: '🔥', field: 'milestone_3_claimed' },
-    { days: 7, coins: 25, badgeKey: 'gold', badgeTitle: 'Altın Seri', emoji: '🔥', field: 'milestone_7_claimed' },
-    { days: 14, coins: 60, badgeKey: 'diamond', badgeTitle: 'Elmas Seri', emoji: '💎', field: 'milestone_14_claimed' },
+    { days: 3, coins: 0, badgeKey: 'fire', badgeTitle: 'Ateş Seri', emoji: '🔥', field: 'milestone_3_claimed' },
+    { days: 7, coins: 0, badgeKey: 'gold', badgeTitle: 'Altın Seri', emoji: '🔥', field: 'milestone_7_claimed' },
+    { days: 14, coins: 0, badgeKey: 'diamond', badgeTitle: 'Elmas Seri', emoji: '💎', field: 'milestone_14_claimed' },
 ];
 
 let streakSchemaPromise = null;
@@ -358,7 +358,7 @@ async function recordChatStreakOnMessage({ chatId, senderId, contentType = 'text
                 const customer = customerRes.rows?.[0];
                 const isCustomer = customer && !MANAGEMENT_ROLES.has(String(customer.role || 'user').toLowerCase());
 
-                if (isCustomer) {
+                if (isCustomer && reachedMilestone.coins > 0) {
                     const capRes = await client.query(
                         `SELECT COUNT(DISTINCT chat_id)::int AS cnt
                          FROM chat_streak_milestone_rewards

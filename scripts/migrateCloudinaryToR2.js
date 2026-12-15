@@ -251,7 +251,8 @@ async function main() {
         dryRun,
     }));
 
-    await db.end?.();
+    await db.pool?.end?.();
+    process.exit(0);
 }
 
 if (require.main === module) {

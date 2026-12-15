@@ -425,6 +425,7 @@ export default function MessagesScreen({ navigation, route }) {
                                 <VipFrame
                                     level={item.gender === 'coin_bayisi' ? 'dealer' : (item.vip_level || 0)}
                                     avatar={item.avatar_url}
+                                    gender={item.gender}
                                     size={56}
                                     isStatic={true}
                                 />

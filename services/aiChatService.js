@@ -4,6 +4,7 @@ const { sendPushNotification } = require('../utils/notificationUtils');
 const { ensureMessageAttributionColumns } = require('../utils/paymentAttribution');
 const { onChatMessagePersisted } = require('./chatEngagementHooks');
 const { isFemaleGender, NON_FEMALE_USER_SQL } = require('../utils/helpers');
+const { resolveMessageForClient } = require('./r2StorageService');
 
 // Zamandan bağımsız flörtöz kısa mesaj havuzu (noktalamasız, tamamen küçük harf)
 const TIMELESS_FALLBACKS = [
@@ -2020,7 +2021,7 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
                     [selectedFreePhoto.id]
                 ).catch(() => {});
 
-                const imgToEmit = {
+                const imgToEmit = await resolveMessageForClient({
                     ...savedImg,
                     chat_id: chatIdStr,
                     type: 'image',
@@ -2029,7 +2030,7 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
                     sender_username: operator.username,
                     sender_avatar: operator.avatar_url,
                     created_at: savedImg.created_at || new Date().toISOString()
-                };
+                });
 
                 if (io) {
                     io.to(chatIdStr).emit('receive_message', imgToEmit);

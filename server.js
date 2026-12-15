@@ -109,6 +109,7 @@ async function uploadMediaWithCloudFallback({
     req = null,
     forceCloudinaryResourceType = null,
     useLegacyCloudinaryOpts = false,
+    isPrivate = false,
 }) {
     const filePath = file.path;
     const ext = path.extname(file.originalname || file.filename || '').toLowerCase();
@@ -126,12 +127,19 @@ async function uploadMediaWithCloudFallback({
                 mimeType: file.mimetype || '',
                 folder,
                 optimizeImages: isImage,
+                isPrivate,
             });
             if (fs.existsSync(filePath)) {
                 try { fs.unlinkSync(filePath); } catch (_) {}
             }
-            console.log('[UPLOAD] R2 Success:', r2Res.url);
-            return { url: r2Res.url, relativePath: '', provider: 'r2' };
+            console.log(`[UPLOAD] R2${r2Res.isPrivate ? ' (Private)' : ''} Success:`, r2Res.storedRef || r2Res.url);
+            return {
+                url: r2Res.url,
+                storedRef: r2Res.storedRef || r2Res.url,
+                isPrivate: Boolean(r2Res.isPrivate),
+                relativePath: '',
+                provider: r2Res.isPrivate ? 'r2-private' : 'r2',
+            };
         } catch (r2Err) {
             console.error('[UPLOAD] R2 FAILED:', r2Err.message);
         }
@@ -2785,7 +2793,7 @@ app.get('/api/debug/users-list', async (req, res) => {
 const helmet = require('helmet');
 
 const r2PublicOrigin = getR2PublicOrigin();
-const r2MediaSources = ['https://*.r2.dev', ...(r2PublicOrigin ? [r2PublicOrigin] : [])];
+const r2MediaSources = ['https://*.r2.dev', 'https://*.r2.cloudflarestorage.com', ...(r2PublicOrigin ? [r2PublicOrigin] : [])];
 
 // Security Middleware
 app.use(helmet({
@@ -4143,15 +4151,32 @@ app.post('/api/media-upload', authenticateToken, upload.any(), async (req, res) 
         console.log(`[UPLOAD] Processing file: ${file.filename}, ext: ${ext}, path: ${filePath}`);
 
         const isImage = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic'].includes(ext);
+        const scope = String(req.body?.scope || req.query?.scope || '').trim().toLowerCase();
+        const isPrivateUpload = (
+            scope === 'chat'
+            || scope === 'locked_pool'
+            || scope === 'private'
+            || req.body?.isPrivate === '1'
+            || req.body?.isPrivate === 'true'
+            || req.query?.private === '1'
+        );
+        const targetFolder = scope === 'locked_pool'
+            ? 'locked_photo_pool'
+            : (scope === 'chat'
+                ? (isImage ? 'chat_images' : 'chat_media')
+                : (isImage ? 'dating_app_avatars' : 'dating_app_media'));
         const uploadResult = await uploadMediaWithCloudFallback({
             file,
-            folder: isImage ? 'dating_app_avatars' : 'dating_app_media',
+            folder: targetFolder,
             req,
+            isPrivate: isPrivateUpload,
         });
 
-        console.log(`[UPLOAD] Success! (${uploadResult.provider}) Final URL: ${uploadResult.url}`);
+        console.log(`[UPLOAD] Success! (${uploadResult.provider}) Final Ref: ${uploadResult.storedRef || uploadResult.url}`);
         res.json({
             url: uploadResult.url,
+            storedRef: uploadResult.storedRef || uploadResult.url,
+            isPrivate: Boolean(uploadResult.isPrivate),
             relativePath: uploadResult.relativePath,
             provider: uploadResult.provider,
         });

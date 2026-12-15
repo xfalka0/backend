@@ -137,6 +137,7 @@ export default function LockedPhotos() {
             for (let i = 0; i < files.length; i += 1) {
                 const f = files[i];
                 const fd = new FormData();
+                fd.append('scope', 'locked_pool');
                 fd.append('file', f);
                 const upRes = await axios.post(`${API_URL}/api/media-upload`, fd, {
                     headers: {
@@ -144,7 +145,7 @@ export default function LockedPhotos() {
                         'Content-Type': 'multipart/form-data',
                     },
                 });
-                const url = upRes.data?.url;
+                const url = upRes.data?.storedRef || upRes.data?.url;
                 if (url) {
                     const itemTitle = title
                         ? (files.length > 1 ? `${title.trim()} #${i + 1}` : title.trim())

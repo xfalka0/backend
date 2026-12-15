@@ -142,16 +142,38 @@ const HeroPackageCard = React.memo(({ pack, handlePurchaseIntent, baseRate, bord
     const product = pack.product;
     const coinAmount = getCoinAmount(pack);
     const realAdvantage = computeAdvantage(coinAmount, product.price, baseRate);
+    const pressScale = useRef(new Animated.Value(1)).current;
+
+    const handlePressIn = () => {
+        Animated.spring(pressScale, {
+            toValue: 0.965,
+            tension: 260,
+            friction: 18,
+            useNativeDriver: true,
+        }).start();
+    };
+
+    const handlePressOut = () => {
+        Animated.spring(pressScale, {
+            toValue: 1,
+            tension: 220,
+            friction: 14,
+            useNativeDriver: true,
+        }).start();
+    };
 
     const beamSweepX = borderBeamAnim
         ? borderBeamAnim.interpolate({ inputRange: [0, 0.58, 1], outputRange: [-140, width, width] })
         : -140;
 
     return (
+        <Animated.View style={{ transform: [{ scale: pressScale }] }}>
         <TouchableOpacity
             style={styles.heroCardOuter}
             onPress={() => handlePurchaseIntent(pack)}
-            activeOpacity={0.8}
+            onPressIn={handlePressIn}
+            onPressOut={handlePressOut}
+            activeOpacity={0.92}
             accessibilityLabel={`En Popüler, ${coinAmount} coin, ${product.priceString}`}
         >
                 {/* Lightweight Horizontal Border Light Beam Frame */}
@@ -174,7 +196,7 @@ const HeroPackageCard = React.memo(({ pack, handlePurchaseIntent, baseRate, bord
                     )}
 
                     <LinearGradient
-                        colors={['#331B0A', '#220E12', '#3A1F0C']}
+                        colors={['#3A1F0B', '#241013', '#42230E']}
                         start={{ x: 0, y: 0 }}
                         end={{ x: 1, y: 1 }}
                         style={styles.heroCard}
@@ -189,7 +211,7 @@ const HeroPackageCard = React.memo(({ pack, handlePurchaseIntent, baseRate, bord
                                 ]}
                             >
                                 <LinearGradient
-                                    colors={['transparent', 'rgba(255, 224, 125, 0.12)', 'transparent']}
+                                    colors={['transparent', 'rgba(255, 224, 125, 0.14)', 'transparent']}
                                     start={{ x: 0, y: 0 }}
                                     end={{ x: 1, y: 0 }}
                                     style={StyleSheet.absoluteFill}
@@ -221,17 +243,20 @@ const HeroPackageCard = React.memo(({ pack, handlePurchaseIntent, baseRate, bord
                                 </View>
                             </View>
 
-                            <LinearGradient
-                                colors={['#FFE07D', '#F59E0B']}
-                                start={{ x: 0, y: 0 }}
-                                end={{ x: 1, y: 1 }}
-                                style={styles.heroCtaBtn}
-                            >
-                                <Text style={styles.heroCtaPrice}>{product.priceString}</Text>
-                                <View style={styles.heroCtaArrow}>
-                                    <Ionicons name="chevron-forward" size={14} color="#FFE07D" />
-                                </View>
-                            </LinearGradient>
+                            <View style={styles.heroCtaCushionWrap}>
+                                <LinearGradient
+                                    colors={['#FFF0A6', '#FFD451', '#E89B0C']}
+                                    start={{ x: 0, y: 0 }}
+                                    end={{ x: 0, y: 1 }}
+                                    style={styles.heroCtaBtn}
+                                >
+                                    <View pointerEvents="none" style={styles.cushionGlossTop} />
+                                    <Text style={styles.heroCtaPrice}>{product.priceString}</Text>
+                                    <View style={styles.heroCtaArrow}>
+                                        <Ionicons name="chevron-forward" size={14} color="#FFE07D" />
+                                    </View>
+                                </LinearGradient>
+                            </View>
                         </View>
                     </LinearGradient>
                 </View>
@@ -249,37 +274,73 @@ const HeroPackageCard = React.memo(({ pack, handlePurchaseIntent, baseRate, bord
                     </LinearGradient>
                 </View>
             </TouchableOpacity>
+        </Animated.View>
     );
 });
 
-const CoinPackageCard = React.memo(({ pack, handlePurchaseIntent, isCheapest, baseRate, isFullWidth }) => {
+const CoinPackageCard = React.memo(({ pack, handlePurchaseIntent, isCheapest, baseRate, isFullWidth, borderBeamAnim }) => {
     const product = pack.product;
     const coinAmount = getCoinAmount(pack);
     const realAdvantage = computeAdvantage(coinAmount, product.price, baseRate);
+    const isGoldPopular = coinAmount === 700;
+    const isMatteRoseTier = coinAmount <= 400;
 
-    const cardColors = isCheapest
-        ? ['rgba(255, 61, 110, 0.14)', 'rgba(38, 10, 22, 0.9)']
-        : ['rgba(255, 255, 255, 0.06)', 'rgba(255, 255, 255, 0.02)'];
+    const pressScale = useRef(new Animated.Value(1)).current;
+    const handlePressIn = () => {
+        Animated.spring(pressScale, {
+            toValue: 0.96,
+            tension: 260,
+            friction: 18,
+            useNativeDriver: true,
+        }).start();
+    };
+    const handlePressOut = () => {
+        Animated.spring(pressScale, {
+            toValue: 1,
+            tension: 220,
+            friction: 14,
+            useNativeDriver: true,
+        }).start();
+    };
 
-    const borderColor = isCheapest
-        ? 'rgba(255, 61, 110, 0.55)'
-        : STORE_THEME.colors.surfaceDarkBorder;
+    const beamSweepX = borderBeamAnim
+        ? borderBeamAnim.interpolate({ inputRange: [0, 0.58, 1], outputRange: [-140, width, width] })
+        : -140;
+
+    const cardColors = isGoldPopular
+        ? ['#3A1F0B', '#241013', '#42230E']
+        : isCheapest
+        ? ['#3A0E20', '#230914', '#2E0B1A']
+        : isMatteRoseTier
+        ? ['#29121C', '#1D0C14']
+        : ['#301321', '#210C16'];
+
+    const borderColor = isGoldPopular
+        ? 'rgba(255, 212, 81, 0.62)'
+        : isCheapest
+        ? 'rgba(255, 77, 121, 0.6)'
+        : isMatteRoseTier
+        ? 'rgba(244, 114, 142, 0.30)'
+        : 'rgba(255, 130, 165, 0.36)';
 
     if (isFullWidth) {
         return (
+            <Animated.View style={{ transform: [{ scale: pressScale }] }}>
             <TouchableOpacity
                 style={styles.cardContainerFull}
                 onPress={() => handlePurchaseIntent(pack)}
-                activeOpacity={0.8}
+                onPressIn={handlePressIn}
+                onPressOut={handlePressOut}
+                activeOpacity={0.92}
                 accessibilityLabel={`${coinAmount} coin, ${product.priceString}`}
             >
                     <LinearGradient
-                        colors={isCheapest ? ['#3A0E20', '#210813', '#2E0B1A'] : cardColors}
+                        colors={cardColors}
                         start={{ x: 0, y: 0 }}
                         end={{ x: 1, y: 1 }}
                         style={[
                             styles.cardFull,
-                            { borderColor: isCheapest ? 'rgba(255, 77, 121, 0.6)' : borderColor }
+                            { borderColor }
                         ]}
                     >
                         {isCheapest && (
@@ -308,17 +369,20 @@ const CoinPackageCard = React.memo(({ pack, handlePurchaseIntent, isCheapest, ba
                             </View>
                         </View>
 
-                        <LinearGradient
-                            colors={STORE_THEME.colors.primaryGradient}
-                            start={{ x: 0, y: 0 }}
-                            end={{ x: 1, y: 1 }}
-                            style={styles.priceButtonFull}
-                        >
-                            <Text style={styles.priceButtonText}>{product.priceString}</Text>
-                            <View style={styles.priceButtonFullArrow}>
-                                <Ionicons name="chevron-forward" size={13} color="#FFF" />
-                            </View>
-                        </LinearGradient>
+                        <View style={styles.priceCushionFullWrap}>
+                            <LinearGradient
+                                colors={['#FF6594', '#E83E50', '#B5123E']}
+                                start={{ x: 0, y: 0 }}
+                                end={{ x: 0, y: 1 }}
+                                style={styles.priceButtonFull}
+                            >
+                                <View pointerEvents="none" style={styles.cushionGlossTop} />
+                                <Text style={styles.priceButtonText}>{product.priceString}</Text>
+                                <View style={styles.priceButtonFullArrow}>
+                                    <Ionicons name="chevron-forward" size={13} color="#FFF" />
+                                </View>
+                            </LinearGradient>
+                        </View>
                     </LinearGradient>
 
                     {isCheapest && (
@@ -335,37 +399,41 @@ const CoinPackageCard = React.memo(({ pack, handlePurchaseIntent, isCheapest, ba
                         </View>
                     )}
                 </TouchableOpacity>
+            </Animated.View>
         );
     }
 
-    const CardContainerComponent = isCheapest ? LinearGradient : View;
-    const cardBgProps = isCheapest
-        ? {
-            colors: ['rgba(255, 61, 110, 0.14)', 'rgba(38, 10, 22, 0.9)'],
-            start: { x: 0, y: 0 },
-            end: { x: 1, y: 1 },
-            style: [styles.card, { borderColor }],
-        }
-        : {
-            style: [styles.card, { borderColor, backgroundColor: 'rgba(255, 255, 255, 0.045)' }],
-        };
-
     return (
+        <Animated.View style={[styles.cardContainer, { transform: [{ scale: pressScale }] }]}>
         <TouchableOpacity
-            style={styles.cardContainer}
             onPress={() => handlePurchaseIntent(pack)}
-            activeOpacity={0.8}
+            onPressIn={handlePressIn}
+            onPressOut={handlePressOut}
+            activeOpacity={0.92}
             accessibilityLabel={`${coinAmount} coin, ${product.priceString}`}
         >
-                <CardContainerComponent {...cardBgProps}>
-                    {/* Top Badge (only for best value, crisp vector icon) */}
-                    {isCheapest && (
-                        <View style={styles.badgeRow}>
-                            <View style={[styles.ribbon, { backgroundColor: '#FF3D6E' }]}>
-                                <Ionicons name="trophy" size={9} color="#FFF" />
-                                <Text style={styles.ribbonText}>KRAL PAKET</Text>
-                            </View>
-                        </View>
+                <LinearGradient
+                    colors={cardColors}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={[styles.card, { borderColor }]}
+                >
+                    {/* Subtle golden light sweep for 700 Coin En Populer card */}
+                    {isGoldPopular && borderBeamAnim && (
+                        <Animated.View
+                            pointerEvents="none"
+                            style={[
+                                styles.heroSurfaceSheen,
+                                { transform: [{ translateX: beamSweepX }, { rotate: '22deg' }] }
+                            ]}
+                        >
+                            <LinearGradient
+                                colors={['transparent', 'rgba(255, 224, 125, 0.16)', 'transparent']}
+                                start={{ x: 0, y: 0 }}
+                                end={{ x: 1, y: 0 }}
+                                style={StyleSheet.absoluteFill}
+                            />
+                        </Animated.View>
                     )}
 
                     {/* Tiered Coin Visual */}
@@ -375,10 +443,10 @@ const CoinPackageCard = React.memo(({ pack, handlePurchaseIntent, isCheapest, ba
 
                     {/* Coin Count */}
                     <View style={styles.packageInfo}>
-                        <Text style={[styles.coinCount, { color: STORE_THEME.colors.textWhite }]}>
+                        <Text style={[styles.coinCount, { color: isGoldPopular ? '#FFD451' : STORE_THEME.colors.textWhite }]}>
                             {coinAmount.toLocaleString('tr-TR')}
                         </Text>
-                        <Text style={styles.coinLabel}>COIN</Text>
+                        <Text style={[styles.coinLabel, isGoldPopular && { color: '#FDE68A', opacity: 0.95 }]}>COIN</Text>
                     </View>
 
                     {/* High-Contrast Advantage Pill */}
@@ -394,17 +462,46 @@ const CoinPackageCard = React.memo(({ pack, handlePurchaseIntent, isCheapest, ba
                         )}
                     </View>
 
-                    {/* Price CTA Button */}
-                    <LinearGradient
-                        colors={STORE_THEME.colors.primaryGradient}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
-                        style={styles.priceButton}
-                    >
-                        <Text style={styles.priceButtonText}>{product.priceString}</Text>
-                    </LinearGradient>
-                </CardContainerComponent>
+                    {/* 3D Cushion Price CTA Button */}
+                    <View style={isGoldPopular ? styles.priceCushionGoldWrap : styles.priceCushionRoseWrap}>
+                        <LinearGradient
+                            colors={isGoldPopular ? ['#FFF0A6', '#FFD451', '#E89B0C'] : ['#FF6594', '#E83E50', '#B5123E']}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 0, y: 1 }}
+                            style={styles.priceButton}
+                        >
+                            <View pointerEvents="none" style={styles.cushionGlossTop} />
+                            <Text style={[styles.priceButtonText, isGoldPopular && { color: '#1A0A00' }]}>
+                                {product.priceString}
+                            </Text>
+                        </LinearGradient>
+                    </View>
+                </LinearGradient>
+
+                {isGoldPopular && (
+                    <View style={styles.cardTopRibbonWrap} pointerEvents="none">
+                        <LinearGradient
+                            colors={['#FFE07D', '#F59E0B']}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 0 }}
+                            style={styles.heroPopularBadge}
+                        >
+                            <Ionicons name="flame" size={10} color="#1A0A00" />
+                            <Text style={styles.heroPopularText}>EN POPÜLER</Text>
+                        </LinearGradient>
+                    </View>
+                )}
+
+                {!isGoldPopular && isCheapest && (
+                    <View style={styles.cardTopRibbonWrap} pointerEvents="none">
+                        <View style={[styles.ribbon, { backgroundColor: '#FF3D6E' }]}>
+                            <Ionicons name="trophy" size={9} color="#FFF" />
+                            <Text style={styles.ribbonText}>KRAL PAKET</Text>
+                        </View>
+                    </View>
+                )}
             </TouchableOpacity>
+        </Animated.View>
     );
 });
 
@@ -1055,6 +1152,7 @@ export default function ShopScreen({ navigation, route }) {
                                         handlePurchaseIntent={handlePurchaseIntent}
                                         isCheapest={pack.product.identifier === cheapestPackId}
                                         baseRate={dynamicBaseRate}
+                                        borderBeamAnim={shouldAnimate ? borderBeamAnim : null}
                                     />
                                 ))}
                             </View>
@@ -1294,16 +1392,38 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         marginTop: 3,
     },
+    heroCtaCushionWrap: {
+        borderRadius: 99,
+        borderTopWidth: 1,
+        borderTopColor: 'rgba(255, 251, 230, 0.85)',
+        borderBottomWidth: 3.5,
+        borderBottomColor: '#A15C00',
+        shadowColor: '#F59E0B',
+        shadowOffset: { width: 0, height: 3 },
+        shadowOpacity: 0.35,
+        shadowRadius: 6,
+        elevation: 5,
+        overflow: 'hidden',
+    },
     heroCtaBtn: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
         gap: 6,
-        paddingLeft: 11,
+        paddingLeft: 12,
         paddingRight: 8,
         paddingVertical: 7.5,
         borderRadius: 99,
         overflow: 'hidden',
+    },
+    cushionGlossTop: {
+        position: 'absolute',
+        top: 1,
+        left: 6,
+        right: 6,
+        height: '44%',
+        borderRadius: 99,
+        backgroundColor: 'rgba(255, 255, 255, 0.24)',
     },
     ctaShimmer: {
         position: 'absolute',
@@ -1340,13 +1460,20 @@ const styles = StyleSheet.create({
     },
     card: {
         alignItems: 'center',
-        paddingTop: 10,
+        paddingTop: 12,
         paddingBottom: 9,
         paddingHorizontal: 8,
-        borderRadius: 14,
+        borderRadius: 15,
         borderWidth: 1,
-        minHeight: 118,
+        minHeight: 124,
         justifyContent: 'space-between',
+        overflow: 'hidden',
+    },
+    cardTopRibbonWrap: {
+        position: 'absolute',
+        top: -8,
+        left: 10,
+        zIndex: 10,
     },
     cardFull: {
         flexDirection: 'row',
@@ -1381,6 +1508,19 @@ const styles = StyleSheet.create({
         fontWeight: '800',
         letterSpacing: 0.6,
     },
+    priceCushionFullWrap: {
+        borderRadius: 99,
+        borderTopWidth: 1,
+        borderTopColor: 'rgba(255, 215, 228, 0.6)',
+        borderBottomWidth: 3.5,
+        borderBottomColor: '#7D0B2B',
+        shadowColor: '#E83E50',
+        shadowOffset: { width: 0, height: 3 },
+        shadowOpacity: 0.32,
+        shadowRadius: 6,
+        elevation: 5,
+        overflow: 'hidden',
+    },
     priceButtonFull: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -1390,6 +1530,7 @@ const styles = StyleSheet.create({
         paddingRight: 8,
         paddingVertical: 8,
         borderRadius: 99,
+        overflow: 'hidden',
     },
     priceButtonFullArrow: {
         width: 18,
@@ -1498,13 +1639,43 @@ const styles = StyleSheet.create({
         fontSize: 7.5,
         fontWeight: '600',
     },
+    priceCushionRoseWrap: {
+        width: '100%',
+        marginTop: 3,
+        borderRadius: 11,
+        borderTopWidth: 1,
+        borderTopColor: 'rgba(255, 215, 228, 0.52)',
+        borderBottomWidth: 3.5,
+        borderBottomColor: '#7D0B2B',
+        shadowColor: '#E83E50',
+        shadowOffset: { width: 0, height: 3 },
+        shadowOpacity: 0.28,
+        shadowRadius: 5,
+        elevation: 4,
+        overflow: 'hidden',
+    },
+    priceCushionGoldWrap: {
+        width: '100%',
+        marginTop: 3,
+        borderRadius: 11,
+        borderTopWidth: 1,
+        borderTopColor: 'rgba(255, 251, 230, 0.85)',
+        borderBottomWidth: 3.5,
+        borderBottomColor: '#A15C00',
+        shadowColor: '#F59E0B',
+        shadowOffset: { width: 0, height: 3 },
+        shadowOpacity: 0.34,
+        shadowRadius: 6,
+        elevation: 5,
+        overflow: 'hidden',
+    },
     priceButton: {
-        paddingVertical: 6,
+        paddingVertical: 6.5,
         paddingHorizontal: 8,
         borderRadius: 10,
         width: '100%',
         alignItems: 'center',
-        marginTop: 2,
+        overflow: 'hidden',
     },
     priceButtonText: {
         color: 'white',

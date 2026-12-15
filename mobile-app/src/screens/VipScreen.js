@@ -369,7 +369,8 @@ const VipScreen = ({ route, navigation }) => {
                                     <View style={styles.avatarWrapper}>
                                         <VipFrame
                                             level={selectedLevel}
-                                            avatar={user.profile_image || `https://ui-avatars.com/api/?name=${user.name || 'User'}&background=1e293b&color=fff`}
+                                            avatar={user.profile_image || user.avatar_url}
+                                            gender={user.gender}
                                             size={84}
                                         />
                                     </View>

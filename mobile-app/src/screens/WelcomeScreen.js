@@ -75,12 +75,26 @@ const LoadingHeart = () => {
     );
 };
 
+const getInitialOnlineState = () => {
+    const hour = new Date().getHours();
+    const isPeakHours = hour >= 19 || hour < 2;
+    const min = isPeakHours ? 205 : 175;
+    const max = isPeakHours ? 335 : 305;
+    // Sometimes opens around 190, sometimes 230-300+ naturally
+    const initial = Math.floor(min + Math.random() * (max - min + 1));
+    return { initial, min: min - 20, max: max + 20 };
+};
+
 export default function WelcomeScreen({ navigation }) {
     const insets = useSafeAreaInsets();
     const { shouldAnimate } = useScreenActive();
     const bubbleY = useSharedValue(0);
     const [loading, setLoading] = useState(false);
-    const [onlineCount, setOnlineCount] = useState(142);
+    const initialOnlineRef = React.useRef(null);
+    if (!initialOnlineRef.current) {
+        initialOnlineRef.current = getInitialOnlineState();
+    }
+    const [onlineCount, setOnlineCount] = useState(() => initialOnlineRef.current.initial);
 
     useEffect(() => {
         if (!shouldAnimate) {
@@ -113,16 +127,51 @@ export default function WelcomeScreen({ navigation }) {
             console.error('GoogleSignin Config Error:', err);
         }
 
-        const interval = setInterval(() => {
-            setOnlineCount(prev => {
-                const change = Math.floor(Math.random() * 5) - 2;
-                const newCount = prev + change;
-                return newCount < 120 ? 120 : (newCount > 300 ? 300 : newCount);
-            });
-        }, 3000);
+        let timeoutId = null;
+        let cancelled = false;
+        let driftBias = Math.random() < 0.5 ? 1 : -1;
+
+        const scheduleNextTick = () => {
+            if (cancelled) return;
+            // Natural irregular interval (5.5s - 12s) so updates feel real, not mechanical
+            const delayMs = 5500 + Math.floor(Math.random() * 6500);
+            timeoutId = setTimeout(() => {
+                if (cancelled) return;
+                // Occasionally flip/neutralize drift direction
+                if (Math.random() < 0.25) {
+                    driftBias = [-1, 0, 1][Math.floor(Math.random() * 3)];
+                }
+                setOnlineCount((prev) => {
+                    const { min, max } = initialOnlineRef.current;
+                    const roll = Math.random();
+                    let delta = 0;
+                    if (roll < 0.28) {
+                        delta = 0; // Pause without changing every tick
+                    } else if (roll < 0.85) {
+                        delta = Math.random() < 0.62 ? (driftBias || (Math.random() < 0.5 ? 1 : -1)) : (Math.random() < 0.5 ? 1 : -1);
+                    } else {
+                        delta = Math.random() < 0.5 ? 2 : -2;
+                    }
+                    const next = prev + delta;
+                    if (next <= min) {
+                        driftBias = 1;
+                        return min + Math.floor(Math.random() * 3);
+                    }
+                    if (next >= max) {
+                        driftBias = -1;
+                        return max - Math.floor(Math.random() * 3);
+                    }
+                    return next;
+                });
+                scheduleNextTick();
+            }, delayMs);
+        };
+
+        scheduleNextTick();
 
         return () => {
-            clearInterval(interval);
+            cancelled = true;
+            if (timeoutId) clearTimeout(timeoutId);
         };
     }, []);
 

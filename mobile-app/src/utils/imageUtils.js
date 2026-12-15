@@ -1,5 +1,37 @@
 import { API_URL } from '../config';
 
+export const DEFAULT_BOY_AVATAR = require('../../assets/boypp.png');
+export const DEFAULT_GIRL_AVATAR = require('../../assets/girlpp.jpg');
+
+export const isFemaleGenderValue = (gender) => {
+    if (!gender || typeof gender !== 'string') return false;
+    const norm = gender
+        .trim()
+        .toLowerCase()
+        .replace(/ı/g, 'i')
+        .replace(/ş/g, 's')
+        .replace(/ğ/g, 'g')
+        .replace(/ü/g, 'u')
+        .replace(/ö/g, 'o')
+        .replace(/ç/g, 'c');
+    return norm === 'kadin' || norm === 'female' || norm === 'woman' || norm === 'f' || norm === 'girl' || norm === 'bayan';
+};
+
+export const getDefaultAvatarByGender = (gender) => (
+    isFemaleGenderValue(gender) ? DEFAULT_GIRL_AVATAR : DEFAULT_BOY_AVATAR
+);
+
+export const isPlaceholderAvatarUrl = (url) => {
+    if (!url || typeof url !== 'string') return !url;
+    const trimmed = url.trim().toLowerCase();
+    if (!trimmed) return true;
+    return (
+        trimmed.includes('via.placeholder.com')
+        || trimmed.includes('ui-avatars.com')
+        || trimmed.startsWith('r2-private://')
+    );
+};
+
 /**
  * Safely encodes URL components, specifically spaces, to avoid breaking Image rendering
  * while preserving valid URL structures like http:// and ://
@@ -52,6 +84,9 @@ export const resolveImageUrl = (url, type = 'medium') => {
     }
 
     let trimmedUrl = url.trim();
+    if (trimmedUrl.startsWith('r2-private://')) {
+        return null;
+    }
 
     // 1. If it's a localhost/emulator URL leaking from backend, strip it to get the relative part
     const isLocalUrl =
@@ -92,4 +127,16 @@ export const resolveImageUrl = (url, type = 'medium') => {
 
     const resolvedUrl = safeEncodeUrl(`${baseUrl}${cleanRelativePath}`);
     return resolvedUrl;
+};
+
+/**
+ * Resolves an avatar image source for <Image source={...} />, falling back to gender-appropriate local asset.
+ */
+export const getAvatarImageSource = (url, gender, type = 'avatar') => {
+    if (typeof url === 'number') return url;
+    if (isPlaceholderAvatarUrl(url)) {
+        return getDefaultAvatarByGender(gender);
+    }
+    const resolved = resolveImageUrl(url, type);
+    return resolved ? { uri: resolved } : getDefaultAvatarByGender(gender);
 };

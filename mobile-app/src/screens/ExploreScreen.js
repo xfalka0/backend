@@ -995,6 +995,7 @@ export default function ExploreScreen({ navigation, route }) {
                                 <VipFrame
                                     level={0}
                                     avatar={user?.avatar_url || user?.avatar}
+                                    gender={user?.gender}
                                     size={STORY_AVATAR_SIZE}
                                     isStatic={true}
                                 />
@@ -1004,6 +1005,7 @@ export default function ExploreScreen({ navigation, route }) {
                                 <VipFrame
                                     level={0}
                                     avatar={user?.avatar_url || user?.avatar}
+                                    gender={user?.gender}
                                     size={STORY_AVATAR_SIZE}
                                     isStatic={true}
                                 />
@@ -1035,6 +1037,7 @@ export default function ExploreScreen({ navigation, route }) {
                         <VipFrame
                             level={0}
                             avatar={item.avatar}
+                            gender={item.gender}
                             size={STORY_AVATAR_SIZE}
                             isStatic={true}
                         />
@@ -1225,6 +1228,7 @@ export default function ExploreScreen({ navigation, route }) {
                             <VipFrame
                                 level={(item.gender === 'coin_bayisi') ? 'dealer' : (item.vipLevel || item.vip_level || 0)}
                                 avatar={item.avatar}
+                                gender={item.gender}
                                 size={46}
                                 isStatic={true}
                             />

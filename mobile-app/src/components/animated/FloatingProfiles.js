@@ -7,8 +7,9 @@ import Animated, {
     withTiming,
     cancelAnimation,
     Easing,
+    ReduceMotion,
 } from 'react-native-reanimated';
-import { BlurView } from 'expo-blur';
+import { PERFORMANCE } from '../../config';
 import { useScreenActive } from '../../utils/useScreenActive';
 
 const { width, height } = Dimensions.get('window');
@@ -24,37 +25,46 @@ const PROFILES = [
     require('../../../assets/fake_profiles/p8.png'),
 ];
 
-const CARD_WIDTH = width * 0.4;
-const CARD_HEIGHT = CARD_WIDTH * 1.3;
-const GAP = 15;
+const CARD_WIDTH = Math.round(width * 0.34);
+const CARD_HEIGHT = Math.round(CARD_WIDTH * 1.26);
+const GAP = 0;
 
-const Column = React.memo(({ images, speed, reverse = false, shouldAnimate = true }) => {
-    const SET_HEIGHT = images.length * (CARD_HEIGHT + GAP);
-    const translateY = useSharedValue(reverse ? -SET_HEIGHT : 0);
+const CARD_STEP = CARD_HEIGHT + GAP - 1;
+
+const Column = React.memo(({ images, speed, reverse = true, shouldAnimate = true }) => {
+    const SET_HEIGHT = images.length * CARD_STEP;
+    const startY = reverse ? -SET_HEIGHT : 0;
+    const endY = reverse ? 0 : -SET_HEIGHT;
+    const translateY = useSharedValue(startY);
 
     useEffect(() => {
         if (!shouldAnimate) {
             cancelAnimation(translateY);
             return;
         }
+        cancelAnimation(translateY);
+        translateY.value = startY;
         translateY.value = withRepeat(
-            withTiming(reverse ? 0 : -SET_HEIGHT, {
+            withTiming(endY, {
                 duration: speed,
                 easing: Easing.linear,
+                reduceMotion: ReduceMotion.Never,
             }),
             -1,
-            false
+            false,
+            undefined,
+            ReduceMotion.Never
         );
         return () => {
             cancelAnimation(translateY);
         };
-    }, [shouldAnimate, SET_HEIGHT, speed, reverse]);
+    }, [shouldAnimate, startY, endY, speed]);
 
     const animatedStyle = useAnimatedStyle(() => ({
         transform: [{ translateY: translateY.value }],
     }));
 
-    // Duplicate images to create seamless loop (at least 2 sets)
+    // Duplicate images so tilted top/bottom edges stay covered cleanly at 60fps
     const displayImages = [...images, ...images, ...images];
 
     return (
@@ -70,18 +80,21 @@ const Column = React.memo(({ images, speed, reverse = false, shouldAnimate = tru
 });
 
 export default function FloatingProfiles() {
-    const { shouldAnimate } = useScreenActive();
+    const { isActive } = useScreenActive();
+    const shouldAnimate = Boolean(isActive && !PERFORMANCE.reduceMotion);
     // Split profiles into three distinct sets for variety
     const col1 = [PROFILES[0], PROFILES[1], PROFILES[2]];
     const col2 = [PROFILES[3], PROFILES[4], PROFILES[5]];
     const col3 = [PROFILES[6], PROFILES[7], PROFILES[0]];
+    const col4 = [PROFILES[2], PROFILES[5], PROFILES[7]];
 
     return (
         <View style={styles.container} pointerEvents="none">
             <View style={styles.columnsWrapper}>
-                <Column images={col1} speed={40000} reverse={false} shouldAnimate={shouldAnimate} />
-                <Column images={col2} speed={35000} reverse={true} shouldAnimate={shouldAnimate} />
-                <Column images={col3} speed={45000} reverse={false} shouldAnimate={shouldAnimate} />
+                <Column images={col1} speed={32000} reverse={true} shouldAnimate={shouldAnimate} />
+                <Column images={col2} speed={26000} reverse={true} shouldAnimate={shouldAnimate} />
+                <Column images={col3} speed={36000} reverse={true} shouldAnimate={shouldAnimate} />
+                <Column images={col4} speed={29000} reverse={true} shouldAnimate={shouldAnimate} />
             </View>
         </View>
     );
@@ -94,20 +107,28 @@ const styles = StyleSheet.create({
         overflow: 'hidden',
     },
     columnsWrapper: {
+        position: 'absolute',
+        top: -80,
+        bottom: -80,
+        left: -width * 0.25,
+        width: width * 1.5,
         flexDirection: 'row',
-        justifyContent: 'space-between',
-        paddingHorizontal: 10,
-        transform: [{ rotate: '-10deg' }, { scale: 1.2 }], // Slight tilt for style
+        justifyContent: 'center',
+        alignItems: 'flex-start',
+        gap: 0,
+        transform: [{ rotate: '-8deg' }, { scale: 1.16 }],
     },
     column: {
-        gap: GAP,
+        gap: 0,
+        marginRight: -1,
     },
     cardContainer: {
         width: CARD_WIDTH,
         height: CARD_HEIGHT,
-        borderRadius: 20,
+        marginBottom: -1,
+        borderRadius: 0,
         overflow: 'hidden',
-        backgroundColor: 'rgba(255,255,255,0.1)',
+        backgroundColor: '#000',
     },
     card: {
         width: '100%',

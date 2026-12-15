@@ -145,7 +145,8 @@ export default function ProfileVisitorsScreen({ navigation, route }) {
                             <View style={styles.avatarWrapper}>
                                 <VipFrame
                                     level={item.vip_level || 0}
-                                    avatar={displayBlurred ? null : (item.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(item.username || 'User')}&background=random&color=fff`)}
+                                    avatar={displayBlurred ? null : item.avatar_url}
+                                    gender={item.gender}
                                     size={50}
                                     isStatic={true}
                                 />

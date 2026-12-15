@@ -12,6 +12,8 @@ const {
     deliverLockedPhotoToUser,
     runLockedPhotoPromoSweep,
 } = require('../services/lockedPhotoPromoService');
+const { resolveMediaUrlForClient, toStoredMediaRef } = require('../services/r2StorageService');
+const { deleteCloudinaryUrlIfUnused } = require('../services/cloudinaryCleanupService');
 
 const adminOnly = [authenticateToken, authorizeRole('admin', 'super_admin', 'moderator')];
 const staffAllowed = [authenticateToken, authorizeRole('admin', 'super_admin', 'moderator', 'staff', 'operator')];
@@ -51,15 +53,19 @@ router.get('/pool-for-user/:userId', ...staffAllowed, async (req, res) => {
         const deliveryMap = new Map(deliveriesRes.rows.map((r) => [Number(r.photo_id), r.sent_at]));
         const msgMap = new Map(sentMsgsRes.rows.map((r) => [String(r.content || '').trim(), r.sent_at]));
 
-        const photos = poolRes.rows.map((p) => {
+        const photos = await Promise.all(poolRes.rows.map(async (p) => {
             const promoSentAt = deliveryMap.get(Number(p.id)) || null;
-            const chatSentAt = msgMap.get(String(p.image_url || '').trim()) || null;
+            const rawImageUrl = String(p.image_url || '').trim();
+            const chatSentAt = msgMap.get(rawImageUrl) || null;
+            const signedImageUrl = await resolveMediaUrlForClient(rawImageUrl);
             return {
                 ...p,
+                image_url: signedImageUrl || rawImageUrl,
+                stored_ref: rawImageUrl,
                 already_sent: Boolean(promoSentAt || chatSentAt),
                 sent_at: promoSentAt || chatSentAt || null,
             };
-        });
+        }));
 
         res.json({ photos });
     } catch (err) {
@@ -117,11 +123,22 @@ router.get('/', ...adminOnly, async (req, res) => {
         ]);
 
         const clock = getIstanbulClock();
+        const [resolvedPhotos, resolvedDeliveries] = await Promise.all([
+            Promise.all(photosRes.rows.map(async (p) => ({
+                ...p,
+                stored_ref: p.image_url,
+                image_url: (await resolveMediaUrlForClient(p.image_url)) || p.image_url,
+            }))),
+            Promise.all(deliveriesRes.rows.map(async (d) => ({
+                ...d,
+                photo_url: d.photo_url ? ((await resolveMediaUrlForClient(d.photo_url)) || d.photo_url) : d.photo_url,
+            }))),
+        ]);
         res.json({
-            photos: photosRes.rows,
+            photos: resolvedPhotos,
             summary: summaryRes.rows[0] || {},
             settings,
-            recentDeliveries: deliveriesRes.rows,
+            recentDeliveries: resolvedDeliveries,
             status: {
                 istanbulHour: clock.hour,
                 istanbulMinute: clock.minute,
@@ -151,8 +168,9 @@ router.post('/', ...adminOnly, async (req, res) => {
 
         const inserted = [];
         for (const entry of entries) {
-            const url = String(entry?.image_url || '').trim();
-            if (!url) continue;
+            const rawUrl = String(entry?.image_url || '').trim();
+            if (!rawUrl) continue;
+            const storedUrl = toStoredMediaRef(rawUrl);
             const cleanTitle = entry?.title ? String(entry.title).trim().slice(0, 150) : null;
             const parsedCost = Math.max(1, parseInt(entry?.unlock_cost, 10) || 100);
             const cleanPre = entry?.pre_message ? String(entry.pre_message).trim() : null;
@@ -162,9 +180,14 @@ router.post('/', ...adminOnly, async (req, res) => {
                 `INSERT INTO locked_photo_pool (title, image_url, unlock_cost, pre_message, is_active)
                  VALUES ($1, $2, $3, $4, $5)
                  RETURNING *`,
-                [cleanTitle, url, parsedCost, cleanPre, active]
+                [cleanTitle, storedUrl, parsedCost, cleanPre, active]
             );
-            inserted.push(r.rows[0]);
+            const row = r.rows[0];
+            inserted.push({
+                ...row,
+                stored_ref: row.image_url,
+                image_url: (await resolveMediaUrlForClient(row.image_url)) || row.image_url,
+            });
         }
 
         if (inserted.length === 0) {
@@ -218,7 +241,11 @@ router.delete('/:id', ...adminOnly, async (req, res) => {
         await ensureLockedPhotoPromoSchema();
         const id = parseInt(req.params.id, 10);
         if (!id) return res.status(400).json({ error: 'Geçersiz fotoğraf ID.' });
-        await db.query('DELETE FROM locked_photo_pool WHERE id = $1', [id]);
+        const delRes = await db.query('DELETE FROM locked_photo_pool WHERE id = $1 RETURNING image_url', [id]);
+        const deletedUrl = delRes.rows[0]?.image_url;
+        if (deletedUrl) {
+            deleteCloudinaryUrlIfUnused(db, deletedUrl).catch(() => {});
+        }
         res.json({ success: true });
     } catch (err) {
         console.error('[ADMIN_LOCKED_PHOTOS] DELETE error:', err.message);

@@ -19,6 +19,8 @@ router.post('/social/story', authenticateToken, socialController.userCreateStory
 const { authorizeRole } = require('../middleware/auth');
 router.post('/admin/social/post', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), socialController.adminCreatePost);
 router.post('/admin/social/story', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), socialController.adminCreateStory);
+router.put('/admin/social/:type/:id', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), socialController.updateSocialContent);
+router.patch('/admin/social/:type/:id', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), socialController.updateSocialContent);
 router.delete('/admin/social/:type/:id', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), socialController.deleteSocialContent);
 
 // Voice Party Rooms router integration

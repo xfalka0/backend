@@ -9,10 +9,9 @@ import Animated, {
     cancelAnimation,
     Easing
 } from 'react-native-reanimated';
-import { Ionicons } from '@expo/vector-icons';
 
 import { useTheme } from '../../contexts/ThemeContext';
-import { resolveImageUrl } from '../../utils/imageUtils';
+import { resolveImageUrl, getDefaultAvatarByGender, isPlaceholderAvatarUrl } from '../../utils/imageUtils';
 import { useScreenActive } from '../../utils/useScreenActive';
 
 /**
@@ -130,7 +129,7 @@ const PulsingFrameWrapper = memo(({ isStatic, wrapperStyle, children }) => {
     );
 });
 
-const VipFrame = memo(({ level = 0, avatar, size = 80, isStatic = false }) => {
+const VipFrame = memo(({ level = 0, avatar, gender, size = 80, isStatic = false }) => {
     const { theme } = useTheme();
     const config = VIP_FRAME_CONFIGS[level];
     const [imgFailed, setImgFailed] = useState(false);
@@ -141,12 +140,15 @@ const VipFrame = memo(({ level = 0, avatar, size = 80, isStatic = false }) => {
 
     // Robust image source handler
     const getAvatarSource = () => {
+        if (typeof avatar === 'number') {
+            return avatar;
+        }
+        if (isPlaceholderAvatarUrl(avatar)) {
+            return null;
+        }
         const resolved = resolveImageUrl(avatar, 'avatar');
         if (resolved) {
             return { uri: resolved };
-        }
-        if (typeof avatar === 'number') {
-            return avatar;
         }
         return null;
     };
@@ -154,15 +156,17 @@ const VipFrame = memo(({ level = 0, avatar, size = 80, isStatic = false }) => {
     const renderAvatarInternal = (innerSizeValue, isInsideFrame = false) => {
         const source = getAvatarSource();
         const avatarOffset = config?.avatarOffset || { top: 0, left: 0 };
+        const defaultAvatarAsset = getDefaultAvatarByGender(gender);
 
         const fallback = (
             <View style={{
                 width: innerSizeValue,
                 height: innerSizeValue,
                 borderRadius: innerSizeValue / 2,
-                backgroundColor: theme.colors.backgroundSecondary || '#1e293b',
+                backgroundColor: '#ffffff',
                 alignItems: 'center',
                 justifyContent: 'center',
+                overflow: 'hidden',
                 position: 'absolute',
                 top: 0,
                 left: 0,
@@ -171,7 +175,10 @@ const VipFrame = memo(({ level = 0, avatar, size = 80, isStatic = false }) => {
                     { translateY: avatarOffset.top }
                 ] : []
             }}>
-                <Ionicons name="person" size={innerSizeValue * 0.6} color={theme.colors.textSecondary || '#64748b'} />
+                <Image
+                    source={defaultAvatarAsset}
+                    style={{ width: '100%', height: '100%', resizeMode: 'cover' }}
+                />
             </View>
         );
 

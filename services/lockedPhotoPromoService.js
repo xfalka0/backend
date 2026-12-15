@@ -4,6 +4,7 @@ const { getActiveCustomerIds } = require('../utils/autoMessageSystem');
 const { ensureMessageAttributionColumns } = require('../utils/paymentAttribution');
 const { onChatMessagePersisted } = require('./chatEngagementHooks');
 const { isFemaleGender, NON_FEMALE_USER_SQL } = require('../utils/helpers');
+const { resolveMessageForClient } = require('./r2StorageService');
 
 const TR_TZ = 'Europe/Istanbul';
 
@@ -513,7 +514,7 @@ async function deliverLockedPhotoToUser({
                     [photo.id]
                 );
 
-                const lockedMsgToEmit = {
+                const lockedMsgToEmit = await resolveMessageForClient({
                     ...savedLockedMsg,
                     chat_id: chatIdStr,
                     type: 'locked_image',
@@ -522,7 +523,7 @@ async function deliverLockedPhotoToUser({
                     sender_username: operator.username,
                     sender_avatar: operator.avatar_url,
                     created_at: savedLockedMsg.created_at || new Date().toISOString(),
-                };
+                });
 
                 if (io) {
                     io.to(chatIdStr).emit('receive_message', lockedMsgToEmit);

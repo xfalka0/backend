@@ -33,7 +33,7 @@ import axios from 'axios';
 import { API_URL, PERFORMANCE } from '../config';
 import { useTheme } from '../contexts/ThemeContext';
 import * as ImagePicker from 'expo-image-picker';
-import { resolveImageUrl } from '../utils/imageUtils';
+import { resolveImageUrl, getAvatarImageSource } from '../utils/imageUtils';
 import ImageViewing from 'react-native-image-viewing';
 import DailyStreakModal from '../components/DailyStreakModal';
 import ProfileCompletionCard, { buildLocalProfileCompletionStatus } from '../components/ProfileCompletionCard';
@@ -1124,6 +1124,7 @@ const ProfileScreen = ({ route }) => {
                             <VipFrame
                                 level={parseInt(user?.vip_level)}
                                 avatar={user?.avatar_url || user?.profile_image}
+                                gender={user?.gender}
                                 size={110}
                                 isStatic={false}
                             />
@@ -1139,8 +1140,8 @@ const ProfileScreen = ({ route }) => {
                                 style={styles.avatarGlow}
                             />
                             <Image
-                                source={{ uri: user?.avatar_url || user?.profile_image || 'https://via.placeholder.com/150' }}
-                                style={[styles.avatarImage, { borderColor: theme.colors.background, backgroundColor: theme.colors.background }]}
+                                source={getAvatarImageSource(user?.avatar_url || user?.profile_image, user?.gender)}
+                                style={[styles.avatarImage, { borderColor: theme.colors.background, backgroundColor: '#ffffff' }]}
                             />
                             <View style={[styles.cameraBadge, { borderColor: theme.colors.background, top: 4, right: 4 }]}>
                                 <Ionicons name="camera" size={16} color="#fff" />

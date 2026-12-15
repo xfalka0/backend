@@ -699,6 +699,7 @@ router.get('/', authenticateToken, async (req, res) => {
                             WHEN content_type = 'image' THEN '📷 Fotoğraf'
                             WHEN content_type = 'locked_image' THEN '🔒 Kilitli Resim'
                             WHEN content_type = 'video' THEN '🎥 Video'
+                            WHEN content_type = 'locked_video' THEN '🔒 Kilitli Video'
                             WHEN content_type = 'gift' THEN '🎁 Hediye'
                             WHEN content_type = 'location' THEN '📍 Konum'
                             ELSE content 

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import {
     Plus, Camera, Trash2, Video, Image as ImageIcon,
-    Send, User, Loader2, Calendar, Clock, Eye
+    Send, User, Loader2, Calendar, Clock, Eye, Pencil, X
 } from 'lucide-react';
 import HeartLoader from '../components/HeartLoader';
 
@@ -25,6 +25,14 @@ export default function SocialPage() {
     });
 
     const fileInputRef = useRef(null);
+    const editFileInputRef = useRef(null);
+
+    // Edit Modal State
+    const [editingItem, setEditingItem] = useState(null);
+    const [editImageUrl, setEditImageUrl] = useState('');
+    const [editContent, setEditContent] = useState('');
+    const [editUploading, setEditUploading] = useState(false);
+    const [editSaving, setEditSaving] = useState(false);
 
     // DEBUG STATE
     const [debugLogs, setDebugLogs] = useState([]);
@@ -142,6 +150,74 @@ export default function SocialPage() {
             alert('Hata oluştu: ' + (err.response?.data?.error || err.message));
         } finally {
             setUploading(false);
+        }
+    };
+
+    const openEditModal = (type, item) => {
+        setEditingItem({ ...item, _type: type });
+        setEditImageUrl(item.image_url || '');
+        setEditContent(item.content || '');
+    };
+
+    const closeEditModal = () => {
+        if (editSaving || editUploading) return;
+        setEditingItem(null);
+        setEditImageUrl('');
+        setEditContent('');
+    };
+
+    const handleEditFileUpload = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        const uploadData = new FormData();
+        uploadData.append('file', file);
+
+        try {
+            setEditUploading(true);
+            const token = localStorage.getItem('token');
+            const res = await axios.post(`${API_URL}/api/media-upload`, uploadData, {
+                headers: {
+                    'Content-Type': 'multipart/form-data',
+                    Authorization: `Bearer ${token}`
+                }
+            });
+            setEditImageUrl(res.data.url);
+            addLog(`Edit media uploaded: ${res.data.url}`, 'success');
+        } catch (err) {
+            const errMsg = err.response?.data?.error || err.message;
+            addLog(`Edit Upload Failed: ${errMsg}`, 'error');
+            alert(`Görsel yüklenirken bir hata oluştu: ${errMsg}`);
+        } finally {
+            setEditUploading(false);
+            if (editFileInputRef.current) editFileInputRef.current.value = '';
+        }
+    };
+
+    const handleSaveEdit = async (e) => {
+        e.preventDefault();
+        if (!editingItem || !editImageUrl) {
+            alert('Görsel boş olamaz.');
+            return;
+        }
+        try {
+            setEditSaving(true);
+            const token = localStorage.getItem('token');
+            const payload = editingItem._type === 'story'
+                ? { image_url: editImageUrl }
+                : { image_url: editImageUrl, content: editContent };
+            await axios.put(`${API_URL}/api/admin/social/${editingItem._type}/${editingItem.id}`, payload, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            addLog(`Updated ${editingItem._type} #${editingItem.id}`, 'success');
+            setEditingItem(null);
+            fetchData();
+        } catch (err) {
+            const errMsg = err.response?.data?.error || err.message;
+            addLog(`Update Failed: ${errMsg}`, 'error');
+            alert('Güncelleme hatası: ' + errMsg);
+        } finally {
+            setEditSaving(false);
         }
     };
 
@@ -284,12 +360,24 @@ export default function SocialPage() {
                                         <img src={item.image_url} className="w-full h-full object-cover" alt="" />
                                         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
 
-                                        <button
-                                            onClick={() => handleDelete(activeTab === 'stories' ? 'story' : 'post', item.id)}
-                                            className="absolute top-3 right-3 p-2 bg-rose-500/20 hover:bg-rose-500 text-rose-500 hover:text-white rounded-lg backdrop-blur-md border border-rose-500/20 transition-all opacity-0 group-hover:opacity-100"
-                                        >
-                                            <Trash2 size={16} />
-                                        </button>
+                                        <div className="absolute top-3 right-3 flex items-center gap-2 transition-all opacity-90 group-hover:opacity-100">
+                                            <button
+                                                type="button"
+                                                title="Resmi / İçeriği Düzenle"
+                                                onClick={() => openEditModal(activeTab === 'stories' ? 'story' : 'post', item)}
+                                                className="p-2 bg-purple-600/80 hover:bg-purple-500 text-white rounded-lg backdrop-blur-md border border-purple-400/30 transition-all shadow-lg"
+                                            >
+                                                <Pencil size={15} />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                title="Sil"
+                                                onClick={() => handleDelete(activeTab === 'stories' ? 'story' : 'post', item.id)}
+                                                className="p-2 bg-rose-500/75 hover:bg-rose-500 text-white rounded-lg backdrop-blur-md border border-rose-400/30 transition-all shadow-lg"
+                                            >
+                                                <Trash2 size={15} />
+                                            </button>
+                                        </div>
 
                                         <div className="absolute bottom-4 left-4 right-4">
                                             <div className="flex items-center gap-2 mb-2">
@@ -322,6 +410,89 @@ export default function SocialPage() {
                     )}
                 </div>
             </div>
+
+            {editingItem && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+                    <div className="w-full max-w-md bg-slate-900 border border-white/10 rounded-3xl overflow-hidden shadow-2xl">
+                        <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
+                            <h3 className="text-sm font-black uppercase tracking-wider text-white">
+                                {editingItem._type === 'story' ? 'Hikaye Görselini Değiştir' : 'Gönderiyi Düzenle'}
+                            </h3>
+                            <button
+                                type="button"
+                                onClick={closeEditModal}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <form onSubmit={handleSaveEdit} className="p-6 space-y-5">
+                            <div className="space-y-2">
+                                <p className="text-[10px] font-black uppercase text-slate-400 ml-1">Yeni Görsel Seç</p>
+                                <div
+                                    onClick={() => !editUploading && editFileInputRef.current?.click()}
+                                    className="group/edit relative aspect-square max-h-64 w-full rounded-2xl overflow-hidden border-2 border-dashed border-white/15 hover:border-purple-500/60 transition-all cursor-pointer bg-slate-800/40 flex flex-col items-center justify-center"
+                                >
+                                    {editUploading ? (
+                                        <Loader2 className="animate-spin text-purple-400" size={32} />
+                                    ) : editImageUrl ? (
+                                        <>
+                                            <img src={editImageUrl} className="w-full h-full object-cover" alt="Preview" />
+                                            <div className="absolute inset-0 bg-black/45 opacity-0 group-hover/edit:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1.5">
+                                                <Camera className="text-white" size={26} />
+                                                <span className="text-[11px] font-bold text-white uppercase tracking-wider">Yeni Resim Yükle</span>
+                                            </div>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Camera className="text-slate-500 mb-2" size={32} />
+                                            <span className="text-[11px] font-bold text-slate-400 uppercase">Resim Seç</span>
+                                        </>
+                                    )}
+                                    <input
+                                        type="file"
+                                        ref={editFileInputRef}
+                                        className="hidden"
+                                        accept="image/*,video/*"
+                                        onChange={handleEditFileUpload}
+                                    />
+                                </div>
+                            </div>
+
+                            {editingItem._type === 'post' && (
+                                <div className="space-y-2">
+                                    <p className="text-[10px] font-black uppercase text-slate-400 ml-1">Açıklama</p>
+                                    <textarea
+                                        rows="3"
+                                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all resize-none font-medium"
+                                        placeholder="Açıklama..."
+                                        value={editContent}
+                                        onChange={(e) => setEditContent(e.target.value)}
+                                    />
+                                </div>
+                            )}
+
+                            <div className="flex items-center gap-3 pt-1">
+                                <button
+                                    type="button"
+                                    onClick={closeEditModal}
+                                    disabled={editSaving || editUploading}
+                                    className="flex-1 py-3 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-bold uppercase tracking-wider transition-all"
+                                >
+                                    İptal
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={editSaving || editUploading || !editImageUrl}
+                                    className="flex-1 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-purple-900/30 disabled:opacity-50 transition-all"
+                                >
+                                    {editSaving ? 'Kaydediliyor...' : 'Kaydet'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
 
             {/* DEBUG CONSOLE */}
             <div className="mt-8 p-4 bg-black text-green-400 font-mono text-xs rounded-xl border border-gray-700 h-64 overflow-y-auto shadow-2xl">

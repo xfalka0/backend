@@ -41,7 +41,7 @@ const Dot = ({ index, shouldAnimate }) => {
     );
 };
 
-const TypingIndicator = ({ avatar, vipLevel = 0, onAvatarPress }) => {
+const TypingIndicator = ({ avatar, avatarGender, vipLevel = 0, onAvatarPress }) => {
     const { shouldAnimate } = useScreenActive();
     return (
         <View style={styles.row}>
@@ -54,6 +54,7 @@ const TypingIndicator = ({ avatar, vipLevel = 0, onAvatarPress }) => {
                 <VipFrame
                     level={vipLevel}
                     avatar={avatar}
+                    gender={avatarGender}
                     size={35}
                     isStatic={true}
                 />

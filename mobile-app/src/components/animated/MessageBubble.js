@@ -25,7 +25,7 @@ const REACTION_EMOJIS = [
     { type: 'like', icon: '👍' },
 ];
 
-const MessageBubble = React.memo(({ children, messageId, isMine, animateEntrance = false, isRead, avatar, vipLevel = 0, timestamp, reaction, onReaction, isReplied, earnedDiamonds, isOperator, onAvatarPress, disableBubblePress = false }) => {
+const MessageBubble = React.memo(({ children, messageId, isMine, animateEntrance = false, isRead, avatar, avatarGender, vipLevel = 0, timestamp, reaction, onReaction, isReplied, earnedDiamonds, isOperator, onAvatarPress, disableBubblePress = false }) => {
     const { theme, themeMode } = useTheme();
     const { isLowPerf, reducedMotion } = useMotionPreferences();
     const disableMotion = isLowPerf || reducedMotion;
@@ -147,6 +147,7 @@ const MessageBubble = React.memo(({ children, messageId, isMine, animateEntrance
                     <VipFrame
                         level={vipLevel}
                         avatar={avatar}
+                        gender={avatarGender}
                         size={35}
                         isStatic={true}
                     />
@@ -323,6 +324,7 @@ const MessageBubble = React.memo(({ children, messageId, isMine, animateEntrance
                     <VipFrame
                         level={vipLevel}
                         avatar={avatar}
+                        gender={avatarGender}
                         size={35}
                         isStatic={true}
                     />

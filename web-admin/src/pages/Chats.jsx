@@ -1115,6 +1115,7 @@ const Chats = () => {
 
         setUploading(true);
         const formData = new FormData();
+        formData.append('scope', 'chat');
         formData.append('file', file);
 
         try {
@@ -1127,6 +1128,7 @@ const Chats = () => {
             });
 
             const fileUrl = res.data.url;
+            const storedContent = res.data.storedRef || fileUrl;
             const tempId = Date.now().toString();
 
             const isVideo = Boolean(
@@ -1140,7 +1142,7 @@ const Chats = () => {
             const msgData = {
                 chatId: selectedChat.id,
                 senderId: selectedChat.operator_id,
-                content: fileUrl,
+                content: storedContent,
                 type: msgType,
                 unlockCost: isLockedImage ? Number(lockedImageCost) : 0,
                 tempId: tempId
@@ -1428,7 +1430,9 @@ const Chats = () => {
                                     >
                                         <img
                                             src={msg.content}
-                                            className="max-w-full rounded-xl opacity-35 blur-2xl scale-105 group-hover/img:opacity-100 group-hover/img:blur-none group-hover/img:scale-100 transition-all duration-200"
+                                            draggable={false}
+                                            onContextMenu={(e) => e.preventDefault()}
+                                            className="max-w-full rounded-xl opacity-35 blur-2xl scale-105 group-hover/img:opacity-100 group-hover/img:blur-none group-hover/img:scale-100 transition-all duration-200 select-none"
                                             alt="Resim"
                                         />
                                         <div className="absolute inset-0 bg-[#070a15]/55 backdrop-blur-md flex items-center justify-center pointer-events-none transition-opacity duration-200 group-hover/img:opacity-0">
@@ -1458,6 +1462,9 @@ const Chats = () => {
                                         src={getPlayableVideoUrl(msg.content)}
                                         poster={getVideoPosterUrl(msg.content)}
                                         controls
+                                        controlsList="nodownload"
+                                        disablePictureInPicture
+                                        onContextMenu={(e) => e.preventDefault()}
                                         playsInline
                                         preload="metadata"
                                         onError={(e) => {
@@ -1550,6 +1557,7 @@ const Chats = () => {
     const handleSendPresetMedia = (photo) => {
         if (!selectedChat || !photo?.image_url || !socketRef.current) return;
         const url = photo.image_url;
+        const storedContent = photo.stored_ref || url;
         const isVideoUrl = /\.(mp4|mov|webm|m4v|avi)(\?.*)?$/i.test(url) || url.includes('/video/');
         const msgType = isVideoUrl
             ? (presetMediaLocked ? 'locked_video' : 'video')
@@ -1560,7 +1568,7 @@ const Chats = () => {
         socketRef.current.emit('send_message', {
             chatId: selectedChat.id,
             senderId: selectedChat.operator_id,
-            content: url,
+            content: storedContent,
             type: msgType,
             unlockCost: cost,
             tempId

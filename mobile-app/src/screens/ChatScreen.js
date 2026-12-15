@@ -31,7 +31,7 @@ import { useAppStore } from '../store/useAppStore';
 import { Modal } from 'react-native';
 import { preventScreenshots } from '../utils/security';
 
-import { resolveImageUrl } from '../utils/imageUtils';
+import { resolveImageUrl, getAvatarImageSource } from '../utils/imageUtils';
 
 import { SHADOWS, COLORS } from '../theme';
 import ReportModal from '../components/ReportModal';
@@ -1381,9 +1381,10 @@ export default function ChatScreen({ route, navigation }) {
             console.log('[SOCKET] message_unlocked received:', data);
             if (data && (data.messageId || data.id)) {
                 const targetId = (data.messageId || data.id).toString().toLowerCase();
+                const unlockedContent = data.message?.content;
                 setMessages(prev => prev.map(m =>
                     (m.id && m.id.toString().toLowerCase() === targetId)
-                        ? { ...m, is_unlocked: true }
+                        ? { ...m, is_unlocked: true, ...(unlockedContent ? { content: unlockedContent } : {}) }
                         : m
                 ));
             }
@@ -1688,16 +1689,22 @@ export default function ChatScreen({ route, navigation }) {
             console.log('[ChatScreen] Unlock API res:', res.data);
 
             if (res.data && res.data.success) {
+                const unlockedContent = res.data.message?.content || msg.content;
+                const isVideoMsg = msg.content_type === 'locked_video' || msg.type === 'locked_video';
                 setMessages(prev => prev.map(m => 
                     (m.id?.toString() === msg.id?.toString() || String(m.id) === String(msg.id))
-                        ? { ...m, is_unlocked: true }
+                        ? { ...m, is_unlocked: true, content: unlockedContent }
                         : m
                 ));
                 setCurrentBalance(prev => Math.max(0, prev - cost));
                 Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                 // Fotoğraf açıldığı gibi otomatik tam ekran görüntüleyiciyi de aç
                 setTimeout(() => {
-                    setSelectedImage(msg.content);
+                    if (isVideoMsg) {
+                        setSelectedVideo(unlockedContent);
+                    } else {
+                        setSelectedImage(unlockedContent);
+                    }
                 }, 300);
             } else {
                 showAlert({ title: 'Hata', message: res.data?.error || 'Fotoğraf açılamadı.', type: 'error' });
@@ -2050,6 +2057,7 @@ export default function ChatScreen({ route, navigation }) {
     const uploadAndSendImage = async (uri, isLocked = false, unlockCost = 0) => {
         try {
             const formData = new FormData();
+            formData.append('scope', 'chat');
             formData.append('file', {
                 uri: uri,
                 type: 'image/jpeg',
@@ -2064,7 +2072,8 @@ export default function ChatScreen({ route, navigation }) {
                 },
             });
 
-            const imageUrl = res.data.url || `${API_URL}${res.data.relativePath}`; // Handle both formats if flexible
+            const imageUrl = res.data.url || `${API_URL}${res.data.relativePath}`; // Signed preview for immediate UI
+            const storedContent = res.data.storedRef || imageUrl;
 
             const tempId = Date.now().toString();
             const optimisticMsg = {
@@ -2087,7 +2096,7 @@ export default function ChatScreen({ route, navigation }) {
             const msgData = {
                 chatId: chatId,
                 senderId: user.id,
-                content: imageUrl,
+                content: storedContent,
                 type: isLocked ? 'locked_image' : 'image',
                 tempId: tempId,
                 unlockCost: unlockCost
@@ -2224,6 +2233,7 @@ export default function ChatScreen({ route, navigation }) {
         }
         try {
             const formData = new FormData();
+            formData.append('scope', 'chat');
             formData.append('file', { uri: uri, type: 'audio/m4a', name: 'voice_message.m4a' });
             const token = await AsyncStorage.getItem('token');
             const res = await axios.post(API_URL + '/media-upload', formData, {
@@ -2232,6 +2242,7 @@ export default function ChatScreen({ route, navigation }) {
             // Strip /api suffix from base URL for file uploads (they live at root /uploads/...)
             const baseUrl = API_URL.replace(/\/api$/, '');
             const audioUrl = res.data.url || (baseUrl + res.data.relativePath);
+            const storedAudioContent = res.data.storedRef || audioUrl;
             const tempId = Date.now().toString();
             setMessages(prev => [{
                 id: tempId, chat_id: chatId, sender_id: user.id,
@@ -2240,7 +2251,7 @@ export default function ChatScreen({ route, navigation }) {
             }, ...prev]);
             scrollToBottom(true);
             socketRef.current && socketRef.current.emit('send_message', {
-                chatId: chatId, senderId: user.id, content: audioUrl,
+                chatId: chatId, senderId: user.id, content: storedAudioContent,
                 type: 'audio', tempId: tempId, duration: durationStr
             });
         } catch (error) {
@@ -2253,6 +2264,7 @@ export default function ChatScreen({ route, navigation }) {
     const resolveAudioUrl = (url) => {
         if (!url || typeof url !== 'string') return null;
         const trimmed = url.trim();
+        if (trimmed.startsWith('r2-private://')) return null;
 
         // Local device file (recorded audio on device) - pass through as-is
         if (trimmed.startsWith('file://')) {
@@ -2959,6 +2971,7 @@ export default function ChatScreen({ route, navigation }) {
                     animateEntrance={index === 0 && liveAnimatedIdsRef.current.has(String(item._clientKey || item.id))}
                 isRead={item.is_read}
                 avatar={resolveImageUrl(isUser ? (user.avatar_url || user.avatar) : (isFamilyChat ? item.avatar_url : (partnerAvatar || avatar_url)))}
+                avatarGender={isUser ? user.gender : gender}
                 vipLevel={isFamilyChat ? 0 : (isUser ? user.vip_level : (gender === 'coin_bayisi' ? 'dealer' : vip_level))}
                 onAvatarPress={!isUser && !isFamilyChat ? handlePartnerAvatarPress : undefined}
                 timestamp={item.created_at}
@@ -3154,6 +3167,7 @@ export default function ChatScreen({ route, navigation }) {
                     >
                         <VipFrame
                             avatar={partnerAvatar || avatar_url}
+                            gender={gender}
                             level={vip_level}
                             size={40}
                             isStatic={true}
@@ -3212,13 +3226,10 @@ export default function ChatScreen({ route, navigation }) {
                                 <Animated.View style={[styles.fakeCallPulseRing, { transform: [{ scale: fakeCallPulse }] }]} />
                             )}
                             <View style={[styles.fakeCallAvatarWrapper, fakeCallEndStatus && { borderColor: fakeCallEndStatus.color }]}>
-                                {partnerAvatar ? (
-                                    <Image source={{ uri: partnerAvatar }} style={styles.fakeCallAvatarImg} />
-                                ) : (
-                                    <View style={[styles.fakeCallAvatarImg, styles.fakeCallAvatarPlaceholder]}>
-                                        <Ionicons name="person" size={54} color="rgba(255,255,255,0.7)" />
-                                    </View>
-                                )}
+                                <Image
+                                    source={getAvatarImageSource(partnerAvatar || avatar_url, gender)}
+                                    style={styles.fakeCallAvatarImg}
+                                />
                             </View>
                         </View>
                         <Text style={styles.fakeCallPartnerName}>{partnerName || name || 'Kullanıcı'}</Text>
@@ -3372,6 +3383,7 @@ export default function ChatScreen({ route, navigation }) {
                 {isTyping && (
                     <TypingIndicator
                         avatar={resolveImageUrl(partnerAvatar || avatar_url)}
+                        avatarGender={gender}
                         vipLevel={gender === 'coin_bayisi' ? 'dealer' : vip_level}
                         onAvatarPress={!isFamilyChat ? handlePartnerAvatarPress : undefined}
                     />

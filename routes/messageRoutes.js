@@ -24,13 +24,27 @@ const getRestMessageCost = (type) => {
 };
 const { recordLockedPhotoInsufficientHit, recordLockedPhotoUnlock } = require('../services/lockedPhotoPromoService');
 const { onUserBalanceDepleted } = require('../services/firstBuyerPromiseService');
+const { toStoredMediaRef, resolveMessageForClient, resolveMessagesForClient } = require('../services/r2StorageService');
+
+const MEDIA_MESSAGE_TYPES = new Set(['image', 'locked_image', 'video', 'locked_video', 'audio']);
 
 // GET MESSAGES FOR A CHAT
-router.get('/:chatId', async (req, res) => {
+router.get('/:chatId', authenticateToken, async (req, res) => {
     const { chatId } = req.params;
     const limit = parseInt(req.query.limit) || 50;
     const offset = parseInt(req.query.offset) || 0;
     try {
+        if (!isManagementRole(req.user?.role)) {
+            const chatAccess = await db.query('SELECT user_id, operator_id FROM chats WHERE id = $1 LIMIT 1', [chatId]);
+            if (chatAccess.rows.length === 0) {
+                return res.status(404).json({ error: 'Sohbet bulunamadı' });
+            }
+            const c = chatAccess.rows[0];
+            const viewerId = String(req.user?.id || '');
+            if (String(c.user_id) !== viewerId && String(c.operator_id) !== viewerId) {
+                return res.status(403).json({ error: 'Bu sohbete erişim yetkiniz yok.' });
+            }
+        }
         const result = await db.query(`
             SELECT * FROM (
                 SELECT m.*, COALESCE(u.display_name, u.username, 'Bilinmeyen') as sender_name,
@@ -45,7 +59,8 @@ router.get('/:chatId', async (req, res) => {
                 WHERE m.chat_id = $1 ORDER BY m.created_at DESC LIMIT $2 OFFSET $3
             ) sub ORDER BY created_at ASC
         `, [chatId, limit, offset]);
-        res.json(result.rows);
+        const resolvedRows = await resolveMessagesForClient(result.rows);
+        res.json(resolvedRows);
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
@@ -105,13 +120,21 @@ router.post('/', authenticateToken, async (req, res) => {
             );
         }
 
+        const msgType = type || 'text';
+        const storedContent = MEDIA_MESSAGE_TYPES.has(msgType) ? toStoredMediaRef(content) : content;
+        const lastMsgPreview = msgType === 'image' ? '📷 Resim'
+            : msgType === 'locked_image' ? '🔒 Kilitli Resim'
+            : msgType === 'video' ? '📹 Video'
+            : msgType === 'locked_video' ? '🔒 Kilitli Video'
+            : msgType === 'audio' ? '🎤 Ses Kaydı'
+            : storedContent;
         const sentByStaffId = isManagement ? String(req.user.id) : null;
         const senderSource = isManagement ? 'staff' : 'user';
         const result = await client.query(
             'INSERT INTO messages (chat_id, sender_id, content, content_type, sent_by_staff_id, sender_source) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
-            [chatId, finalSenderId, content, type || 'text', sentByStaffId, senderSource]
+            [chatId, finalSenderId, storedContent, msgType, sentByStaffId, senderSource]
         );
-        await client.query('UPDATE chats SET last_message_at = NOW(), last_message = $2 WHERE id = $1', [chatId, content]);
+        await client.query('UPDATE chats SET last_message_at = NOW(), last_message = $2 WHERE id = $1', [chatId, lastMsgPreview]);
         const chatMetaRes = await client.query('SELECT user_id, operator_id FROM chats WHERE id = $1', [chatId]);
         const chatMeta = chatMetaRes.rows[0] || null;
         if (isManagement && chatMeta?.user_id && String(finalSenderId) !== String(chatMeta.user_id)) {
@@ -148,7 +171,8 @@ router.post('/', authenticateToken, async (req, res) => {
             }).catch(() => {});
         }
 
-        res.json(result.rows[0]);
+        const resolvedSavedMsg = await resolveMessageForClient(result.rows[0]);
+        res.json(resolvedSavedMsg);
     } catch (err) {
         await client.query('ROLLBACK').catch(() => {});
         res.status(500).json({ error: err.message });
@@ -336,7 +360,7 @@ router.post('/:messageId/unlock', authenticateToken, async (req, res) => {
             onUserBalanceDepleted({ io: req.app.get('io'), userId }).catch(() => {});
         }
 
-        const updatedMsg = updated.rows[0];
+        const updatedMsg = await resolveMessageForClient(updated.rows[0]);
 
         // Broadcast to socket room and global io so operator panel & clients update in real time
         try {

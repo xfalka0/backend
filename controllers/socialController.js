@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const jwt = require('jsonwebtoken');
 const { SECRET_KEY } = require('../middleware/auth');
+const { deleteCloudinaryUrlIfUnused } = require('../services/cloudinaryCleanupService');
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const INT_ID_REGEX = /^\d+$/;
@@ -413,13 +414,75 @@ exports.userCreateStory = async (req, res) => {
     }
 };
 
+// UPDATE Social Content (image and optional post caption)
+exports.updateSocialContent = async (req, res) => {
+    const { type, id } = req.params;
+    const table = type === 'story' ? 'stories' : (type === 'post' ? 'posts' : null);
+    if (!table) {
+        return res.status(400).json({ error: 'Geçersiz içerik türü.' });
+    }
+    if (!isValidEntityId(id)) {
+        return res.status(400).json({ error: 'Geçersiz içerik ID.' });
+    }
+
+    const { image_url, content } = req.body || {};
+    const nextImageUrl = typeof image_url === 'string' ? image_url.trim() : undefined;
+    if (nextImageUrl !== undefined && !nextImageUrl) {
+        return res.status(400).json({ error: 'Görsel URL boş olamaz.' });
+    }
+
+    try {
+        const existingRes = await db.query(`SELECT * FROM ${table} WHERE id::text = $1::text LIMIT 1`, [String(id)]);
+        if (existingRes.rows.length === 0) {
+            return res.status(404).json({ error: 'İçerik bulunamadı.' });
+        }
+        const existing = existingRes.rows[0];
+        const finalImageUrl = nextImageUrl !== undefined ? nextImageUrl : existing.image_url;
+
+        let updatedRow;
+        if (table === 'posts') {
+            const finalContent = content !== undefined ? String(content) : existing.content;
+            const updRes = await db.query(
+                'UPDATE posts SET image_url = $1, content = $2 WHERE id::text = $3::text RETURNING *',
+                [finalImageUrl, finalContent, String(id)]
+            );
+            updatedRow = updRes.rows[0];
+        } else {
+            const updRes = await db.query(
+                'UPDATE stories SET image_url = $1 WHERE id::text = $2::text RETURNING *',
+                [finalImageUrl, String(id)]
+            );
+            updatedRow = updRes.rows[0];
+        }
+
+        if (existing.image_url && existing.image_url !== finalImageUrl) {
+            deleteCloudinaryUrlIfUnused(db, existing.image_url).catch(() => {});
+        }
+        try {
+            req.app?.get('io')?.emit(
+                table === 'stories' ? 'new_social_story' : 'new_social_post',
+                table === 'stories' ? { storyId: updatedRow.id } : { postId: updatedRow.id }
+            );
+        } catch (e) {}
+
+        res.json({ success: true, item: updatedRow });
+    } catch (err) {
+        console.error('[SOCIAL] Update Content Error:', err.message);
+        res.status(500).json({ error: 'İçerik güncellenemedi: ' + err.message });
+    }
+};
+
 // DELETE Social Content
 exports.deleteSocialContent = async (req, res) => {
     const { type, id } = req.params;
     const table = type === 'story' ? 'stories' : 'posts';
 
     try {
-        await db.query(`DELETE FROM ${table} WHERE id = $1`, [id]);
+        const delRes = await db.query(`DELETE FROM ${table} WHERE id = $1 RETURNING image_url`, [id]);
+        const deletedUrl = delRes.rows[0]?.image_url;
+        if (deletedUrl) {
+            deleteCloudinaryUrlIfUnused(db, deletedUrl).catch(() => {});
+        }
         res.json({ success: true });
     } catch (err) {
         res.status(500).json({ error: err.message });

@@ -372,6 +372,7 @@ export default function OperatorProfileScreen({ route, navigation }) {
                                     <VipFrame
                                         level={operator.gender === 'coin_bayisi' ? 'dealer' : operator.vip_level}
                                         avatar={resolveImageUrl(operator.avatar_url || operator.avatar)}
+                                        gender={operator.gender}
                                         size={95}
                                     />
                                 </View>

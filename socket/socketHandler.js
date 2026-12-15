@@ -8,6 +8,9 @@ const { ensureMessageAttributionColumns } = require('../utils/paymentAttribution
 const { onChatMessagePersisted } = require('../services/chatEngagementHooks');
 const { recordCallIntimacy } = require('../services/chatIntimacyService');
 const { onUserBalanceDepleted } = require('../services/firstBuyerPromiseService');
+const { toStoredMediaRef, resolveMessageForClient } = require('../services/r2StorageService');
+
+const SOCKET_MEDIA_TYPES = new Set(['image', 'locked_image', 'video', 'locked_video', 'audio']);
 
 const MANAGEMENT_ROLES = ['admin', 'super_admin', 'moderator', 'staff', 'operator'];
 const isManagementRole = (role) => MANAGEMENT_ROLES.includes((role || '').toString().trim().toLowerCase());
@@ -819,11 +822,13 @@ function initializeSockets(io) {
                 }
 
                 // --- 3. SAVE MESSAGE ---
+                const msgTypeNormalized = type || 'text';
+                const storedContent = SOCKET_MEDIA_TYPES.has(msgTypeNormalized) ? toStoredMediaRef(content) : content;
                 const sentByStaffId = (!isSenderUser && isManagement) ? String(senderId) : null;
                 const senderSource = (!isSenderUser && isManagement) ? 'staff' : 'user';
                 const res = await client.query(
                     'INSERT INTO messages (chat_id, sender_id, content, content_type, gift_id, unlock_cost, is_unlocked, duration, sent_by_staff_id, sender_source) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *',
-                    [chatId, finalSenderId, content, type || 'text', giftId || null, (type === 'locked_image' || type === 'locked_video') ? (unlockCost || 200) : 0, (type === 'locked_image' || type === 'locked_video') ? false : true, duration || null, sentByStaffId, senderSource]
+                    [chatId, finalSenderId, storedContent, msgTypeNormalized, giftId || null, (type === 'locked_image' || type === 'locked_video') ? (unlockCost || 200) : 0, (type === 'locked_image' || type === 'locked_video') ? false : true, duration || null, sentByStaffId, senderSource]
                 );
                 const savedMsg = res.rows[0];
 
@@ -946,7 +951,7 @@ function initializeSockets(io) {
                     }
                 }
 
-                const msgToEmit = { 
+                const rawMsgToEmit = { 
                     ...savedMsg, 
                     ...staffMeta,
                     chat_id: savedMsg.chat_id.toString(), 
@@ -962,6 +967,7 @@ function initializeSockets(io) {
                     nobility_badge_url: senderNobility.nobility_badge_url || null,
                     nobility_name_color: senderNobility.nobility_name_color || null
                 };
+                const msgToEmit = await resolveMessageForClient(rawMsgToEmit);
                 io.to(chatId.toString()).emit('receive_message', msgToEmit);
                 
                 // Notify recipient globally for unread badge updates

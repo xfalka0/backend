@@ -43,7 +43,7 @@ const { withTransaction } = require('./utils/dbUtils');
 const { isSyntheticTransactionId, isCanonicalStoreTxId, ensurePaymentSchema, verifyRevenueCatPurchase, creditCoinPurchaseAtomic, autoClaimPendingWebhookPurchase } = require('./utils/revenuecatUtils');
 const { saveOptionalRegistrationMeta, touchUserSession } = require('./utils/registrationMeta');
 const { recordOperatorCommission } = require('./utils/commissionUtils');
-const { isPanelActive, getOnlineSocketUserIds, isProfileOnline, registerSocketConnection } = require('./utils/presenceManager');
+const { isPanelActive, getOnlineSocketUserIds, isProfileOnline, getRotatedOnlineOperatorIds, registerSocketConnection } = require('./utils/presenceManager');
 const { AGENCY_SYSTEM_ENABLED } = require('./utils/featureFlags');
 const jwt = require('jsonwebtoken');
 const socialRoutes = require('./routes/socialRoutes');
@@ -1908,7 +1908,31 @@ app.get('/api/discovery', authenticateToken, async (req, res) => {
 
         const panelActive = isPanelActive();
         const onlineSocketIds = getOnlineSocketUserIds();
-        const liveOnlineSql = `(u.id::text = ANY($5::text[]) OR ($6::boolean AND (u.role = 'operator' OR o.user_id IS NOT NULL OR u.gender = 'coin_bayisi')))`;
+        const activeUserChatOpIds = new Set();
+        let effectiveOnlineIds = onlineSocketIds;
+        if (panelActive) {
+            const [rotatedOpIds, recentChatOpsRes] = await Promise.all([
+                getRotatedOnlineOperatorIds(db),
+                db.query(`
+                    SELECT DISTINCT c.operator_id::text AS op_id
+                    FROM chats c
+                    JOIN messages m ON m.chat_id = c.id
+                    WHERE c.user_id::text = $1::text
+                      AND c.operator_id IS NOT NULL
+                      AND m.sender_id::text = $1::text
+                      AND m.created_at >= NOW() - INTERVAL '12 hours'
+                `, [userId]).catch(() => ({ rows: [] }))
+            ]);
+            (recentChatOpsRes.rows || []).forEach((r) => {
+                if (r.op_id) activeUserChatOpIds.add(String(r.op_id));
+            });
+            effectiveOnlineIds = Array.from(new Set([
+                ...onlineSocketIds,
+                ...rotatedOpIds,
+                ...activeUserChatOpIds,
+            ]));
+        }
+        const liveOnlineSql = `(u.id::text = ANY($5::text[]) OR ($6::boolean AND u.gender = 'coin_bayisi'))`;
         let usesLiveOnlineSql = false;
 
         let whereClause = `WHERE (LOWER(u.gender) = LOWER($1) OR u.gender = 'coin_bayisi' OR (LOWER($1) = 'kadin' AND LOWER(u.gender) IN ('kadin', 'kadın', 'female')) OR (LOWER($1) = 'erkek' AND LOWER(u.gender) IN ('erkek', 'male'))) AND u.role NOT IN ('admin', 'super_admin', 'moderator', 'staff') AND (u.gender_confirmed_at IS NOT NULL OR u.role = 'operator' OR u.gender = 'coin_bayisi') AND u.id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = $2 UNION SELECT blocker_id FROM blocks WHERE blocked_id = $2)`;
@@ -1977,7 +2001,7 @@ app.get('/api/discovery', authenticateToken, async (req, res) => {
         `;
 
         const queryParams = usesLiveOnlineSql
-            ? [targetGender, userId, limitNum, offset, onlineSocketIds, panelActive]
+            ? [targetGender, userId, limitNum, offset, effectiveOnlineIds, panelActive]
             : [targetGender, userId, limitNum, offset];
         const startTime = Date.now();
         const result = await db.query(query, queryParams);
@@ -2002,7 +2026,10 @@ app.get('/api/discovery', authenticateToken, async (req, res) => {
             }
             return {
                 ...row,
-                is_online: isProfileOnline(row),
+                is_online: isProfileOnline({
+                    ...row,
+                    has_active_user_chat: activeUserChatOpIds.has(String(row.id)),
+                }),
                 photos: parsedPhotos,
                 avatar_url: row.avatar_url || (parsedPhotos.length > 0 ? parsedPhotos[0] : null)
             };
@@ -3235,7 +3262,7 @@ app.get('/api/admin/users', authenticateToken, authorizeRole('admin', 'super_adm
     try {
         console.log(`[ADMIN] Fetching users list for admin: ${req.user.id}`);
         const result = await db.query(`
-            SELECT id, username, display_name, email, phone, role, account_status, balance, 
+            SELECT id, username, display_name, email, phone, gender, gender_confirmed_at, role, account_status, balance, 
                    is_vip, created_at, last_login_at, ban_expires_at, avatar_url 
             FROM users 
             ORDER BY created_at DESC
@@ -3453,6 +3480,45 @@ app.put('/api/admin/users/:id/role', authenticateToken, authorizeRole('admin', '
         }
 
         res.json(result.rows[0]);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// UPDATE USER GENDER (Manager/Admin Only)
+app.put('/api/admin/users/:id/gender', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+    const { id } = req.params;
+    const rawGender = String(req.body?.gender || '').trim().toLowerCase()
+        .replace(/ı/g, 'i')
+        .replace(/İ/g, 'i')
+        .replace(/ş/g, 's')
+        .replace(/ğ/g, 'g')
+        .replace(/ü/g, 'u')
+        .replace(/ö/g, 'o')
+        .replace(/ç/g, 'c');
+
+    let normalizedGender = null;
+    if (rawGender === 'erkek' || rawGender === 'male' || rawGender === 'man') normalizedGender = 'erkek';
+    else if (rawGender === 'kadin' || rawGender === 'female' || rawGender === 'woman') normalizedGender = 'kadin';
+
+    if (!normalizedGender) {
+        return res.status(400).json({ error: 'Geçersiz cinsiyet. "erkek" veya "kadin" olmalıdır.' });
+    }
+
+    try {
+        const result = await db.query(
+            `UPDATE users
+             SET gender = $1,
+                 gender_confirmed_at = COALESCE(gender_confirmed_at, NOW())
+             WHERE id = $2
+             RETURNING id, username, display_name, gender, gender_confirmed_at`,
+            [normalizedGender, id]
+        );
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
+        }
+        console.log(`[ADMIN] User ${id} gender updated to "${normalizedGender}" by admin ${req.user?.id}`);
+        res.json({ success: true, user: result.rows[0] });
     } catch (err) {
         res.status(500).json({ error: err.message });
     }

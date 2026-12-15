@@ -9,7 +9,7 @@ const { checkProfileText, checkPhotoSecurity } = require('../utils/moderationFil
 const { autoClaimPendingWebhookPurchase } = require('../utils/revenuecatUtils');
 const { ensureChatStreakSchema, getIstanbulDates, formatChatStreak } = require('../services/chatStreakService');
 const { ensureRetentionNotificationSchema } = require('../services/retentionNotificationService');
-const { isProfileOnline } = require('../utils/presenceManager');
+const { isProfileOnline, isPanelActive, isOperatorLike } = require('../utils/presenceManager');
 
 const normalizeGenderValue = (gender) => {
     const raw = (gender || '').toString().trim().toLowerCase();
@@ -215,29 +215,53 @@ router.get('/:id', async (req, res) => {
         userData.following_count = parseInt(followingRes.rows[0]?.count || 0, 10);
         userData.followers_count = parseInt(followersRes.rows[0]?.count || 0, 10);
         userData.gifts_count = parseInt(giftsRes.rows[0]?.count || 0, 10);
-        userData.is_online = isProfileOnline(userData);
 
-        // Push notification on profile view (non-blocking)
         const authHeader = req.headers['authorization'];
-        let isOwnerOrAdmin = false;
+        let viewerId = null;
+        let decodedViewer = null;
         if (authHeader) {
             try {
                 const jwt = require('jsonwebtoken');
                 const { SECRET_KEY } = require('../middleware/auth');
                 const token = authHeader.split(' ')[1];
                 const decoded = jwt.verify(token, SECRET_KEY);
-                if (decoded) {
-                    if (decoded.id && decoded.id.toString() !== targetUserId.toString()) {
-                        const { sendPushNotification } = require('../utils/notificationUtils');
-                        sendPushNotification(targetUserId, {
-                            title: '👀 Profiline Bakan Biri Var!',
-                            body: 'Biri senin profilini inceledi. Hemen tıkla ve kim olduğuna bak!',
-                            data: { type: 'profile_view', viewerId: decoded.id }
-                        }).catch(() => {});
-                    }
-                    if (decoded.id?.toString() === targetUserId.toString() || decoded.role === 'admin' || decoded.role === 'super_admin') {
-                        isOwnerOrAdmin = true;
-                    }
+                if (decoded?.id) {
+                    decodedViewer = decoded;
+                    viewerId = decoded.id;
+                }
+            } catch (_) {}
+        }
+
+        let hasActiveUserChat = false;
+        if (viewerId && String(viewerId) !== String(targetUserId) && isPanelActive() && isOperatorLike(userData) && !isProfileOnline(userData)) {
+            const activeChatRes = await db.query(`
+                SELECT 1
+                FROM chats c
+                JOIN messages m ON m.chat_id = c.id
+                WHERE c.user_id::text = $1::text
+                  AND c.operator_id::text = $2::text
+                  AND m.sender_id::text = $1::text
+                  AND m.created_at >= NOW() - INTERVAL '12 hours'
+                LIMIT 1
+            `, [viewerId, targetUserId]).catch(() => ({ rows: [] }));
+            hasActiveUserChat = activeChatRes.rows.length > 0;
+        }
+        userData.is_online = isProfileOnline({ ...userData, has_active_user_chat: hasActiveUserChat });
+
+        // Push notification on profile view (non-blocking)
+        let isOwnerOrAdmin = false;
+        if (decodedViewer?.id) {
+            try {
+                if (decodedViewer.id.toString() !== targetUserId.toString()) {
+                    const { sendPushNotification } = require('../utils/notificationUtils');
+                    sendPushNotification(targetUserId, {
+                        title: '👀 Profiline Bakan Biri Var!',
+                        body: 'Biri senin profilini inceledi. Hemen tıkla ve kim olduğuna bak!',
+                        data: { type: 'profile_view', viewerId: decodedViewer.id }
+                    }).catch(() => {});
+                }
+                if (decodedViewer.id.toString() === targetUserId.toString() || decodedViewer.role === 'admin' || decodedViewer.role === 'super_admin') {
+                    isOwnerOrAdmin = true;
                 }
             } catch (e) {}
         }
@@ -465,6 +489,12 @@ router.get('/:userId/chats', async (req, res) => {
                 u.vip_level, u.is_verified, u.gender,
                 u.id as partner_id, u.role as partner_role,
                 (o.user_id IS NOT NULL) as is_operator,
+                EXISTS (
+                    SELECT 1 FROM messages m
+                    WHERE m.chat_id = c.id
+                      AND m.sender_id::text = $1::text
+                      AND m.created_at >= NOW() - INTERVAL '12 hours'
+                ) as has_active_user_chat,
                 un.expires_at as nobility_expires_at, 
                 nt.key as nobility_key, 
                 nt.name as nobility_name, 
@@ -505,6 +535,7 @@ router.get('/:userId/chats', async (req, res) => {
                     role: row.partner_role,
                     gender: row.gender,
                     is_operator: row.is_operator,
+                    has_active_user_chat: Boolean(row.has_active_user_chat),
                 }),
                 streak_count: streakInfo.streak,
                 streak_longest: streakInfo.longestStreak,

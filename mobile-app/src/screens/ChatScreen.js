@@ -399,13 +399,9 @@ export default function ChatScreen({ route, navigation }) {
     useEffect(() => {
         if (!socket || isFamilyChat || !operatorId) return;
 
-        const handlePanelPresenceChanged = (data) => {
+        const handlePanelPresenceChanged = () => {
             if (!partnerIsOperatorRef.current) return;
-            if (data?.isPanelActive) {
-                setPartnerOnline(true);
-            } else {
-                fetchPartnerStatus();
-            }
+            fetchPartnerStatus();
         };
 
         const handleUserPresenceChanged = (data) => {

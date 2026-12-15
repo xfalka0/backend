@@ -1,10 +1,13 @@
 const MANAGEMENT_ROLES = new Set(['admin', 'super_admin', 'moderator', 'staff', 'operator']);
 const PANEL_FALLBACK_ROLES = new Set(['admin', 'super_admin', 'moderator', 'staff']);
 const PANEL_HEARTBEAT_TTL_MS = 120 * 1000;
+const ROTATION_SLOT_MS = 30 * 60 * 1000;
+const OPERATOR_LIST_CACHE_TTL_MS = 60 * 1000;
 
 const onlineUserSockets = new Map(); // userIdStr -> Set<socketId>
 const onlineCustomerSockets = new Map(); // customer (role === 'user') userIdStr -> Set<socketId>
 const panelSockets = new Map(); // socketId -> { userId: string, role: string, lastSeenAt: number }
+let activeOperatorCache = { list: [], expiresAt: 0, inFlight: null };
 
 function normalizeRole(role) {
     return String(role || '').trim().toLowerCase();
@@ -60,13 +63,79 @@ function getOnlineCustomerSocketUserIds() {
     return ids;
 }
 
-function isProfileOnline(profile) {
+function hashPresenceKey(input) {
+    let hash = 2166136261;
+    const str = String(input || '');
+    for (let i = 0; i < str.length; i++) {
+        hash ^= str.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+    }
+    return hash >>> 0;
+}
+
+function getRotationTargetPct(nowMs = Date.now()) {
+    const trHour = (Math.floor((nowMs + 3 * 3600 * 1000) / 3600000) % 24 + 24) % 24;
+    if (trHour >= 19 || trHour <= 1) return 52;
+    if (trHour >= 10 && trHour <= 18) return 46;
+    return 38;
+}
+
+function isRotatedSlotActive(uid, nowMs = Date.now()) {
+    if (uid === null || uid === undefined) return false;
+    const idStr = String(uid);
+    const phaseOffsetMs = (hashPresenceKey(`${idStr}:phase`) % 30) * 60 * 1000;
+    const personalSlot = Math.floor((nowMs + phaseOffsetMs) / ROTATION_SLOT_MS);
+    const score = hashPresenceKey(`${idStr}:${personalSlot}:rot`) % 100;
+    return score < getRotationTargetPct(nowMs);
+}
+
+function isProfileOnline(profile, nowMs = Date.now()) {
     if (!profile || typeof profile !== 'object') return false;
     const uid = profile.id ?? profile.user_id ?? profile.operator_id;
+    if (isUserSocketOnline(uid)) return true;
+
     if (isOperatorLike(profile)) {
-        return isPanelActive() || isUserSocketOnline(uid);
+        if (!isPanelActive()) return false;
+        if (normalizeRole(profile.gender) === 'coin_bayisi') return true;
+        if (profile.has_active_user_chat) return true;
+        return isRotatedSlotActive(uid, nowMs);
     }
-    return isUserSocketOnline(uid);
+    return false;
+}
+
+async function getRotatedOnlineOperatorIds(db, nowMs = Date.now()) {
+    if (!isPanelActive() || !db) return [];
+    if (nowMs >= activeOperatorCache.expiresAt) {
+        if (!activeOperatorCache.inFlight) {
+            activeOperatorCache.inFlight = db.query(`
+                SELECT DISTINCT u.id::text AS id, u.gender
+                FROM users u
+                LEFT JOIN operators o ON u.id::text = o.user_id::text
+                WHERE (u.role = 'operator' OR o.user_id IS NOT NULL OR u.gender = 'coin_bayisi')
+                  AND COALESCE(u.account_status, 'active') = 'active'
+            `).then((res) => {
+                activeOperatorCache = {
+                    list: res.rows || [],
+                    expiresAt: Date.now() + OPERATOR_LIST_CACHE_TTL_MS,
+                    inFlight: null,
+                };
+                return activeOperatorCache.list;
+            }).catch(() => {
+                activeOperatorCache.inFlight = null;
+                return activeOperatorCache.list;
+            });
+        }
+        await activeOperatorCache.inFlight;
+    }
+
+    return activeOperatorCache.list
+        .filter((op) => isProfileOnline({
+            id: op.id,
+            role: 'operator',
+            gender: op.gender,
+            is_operator: true,
+        }, nowMs))
+        .map((op) => op.id);
 }
 
 function isPanelClientSocket(socket) {
@@ -195,6 +264,8 @@ module.exports = {
     getOnlineSocketUserIds,
     getOnlineCustomerSocketUserIds,
     isProfileOnline,
+    isRotatedSlotActive,
+    getRotatedOnlineOperatorIds,
     registerSocketConnection,
     markPanelSocketActive,
     markPanelSocketInactive,

@@ -22,6 +22,9 @@ export default function UsersPage() {
     // Modals
     const [banModal, setBanModal] = useState({ open: false, user: null });
     const [balanceModal, setBalanceModal] = useState({ open: false, user: null });
+    const [genderModal, setGenderModal] = useState({ open: false, user: null });
+    const [selectedGender, setSelectedGender] = useState('erkek');
+    const [savingGender, setSavingGender] = useState(false);
 
     // Form States
     const [banDuration, setBanDuration] = useState('permanent'); // 'permanent', '1', '24', '168'
@@ -136,6 +139,45 @@ export default function UsersPage() {
             fetchUsers();
         } catch (err) {
             alert('Hata: ' + err.response?.data?.error || err.message);
+        }
+    };
+
+    const normalizeGenderKey = (raw) => {
+        const g = String(raw || '').trim().toLowerCase()
+            .replace(/ı/g, 'i')
+            .replace(/İ/g, 'i');
+        if (g === 'erkek' || g === 'male') return 'erkek';
+        if (g === 'kadin' || g === 'kadın' || g === 'female') return 'kadin';
+        return '';
+    };
+
+    const openGenderModal = (targetUser) => {
+        const current = normalizeGenderKey(targetUser?.gender) || 'erkek';
+        setSelectedGender(current);
+        setGenderModal({ open: true, user: targetUser });
+    };
+
+    const handleUpdateGender = async () => {
+        if (!genderModal.user) return;
+        setSavingGender(true);
+        try {
+            const token = localStorage.getItem('token');
+            const res = await axios.put(
+                `${API_URL}/api/admin/users/${genderModal.user.id}/gender`,
+                { gender: selectedGender },
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+            const updatedUser = res.data?.user;
+            setUsers((prev) => prev.map((u) => (
+                u.id === genderModal.user.id
+                    ? { ...u, gender: updatedUser?.gender || selectedGender, gender_confirmed_at: updatedUser?.gender_confirmed_at || u.gender_confirmed_at }
+                    : u
+            )));
+            setGenderModal({ open: false, user: null });
+        } catch (err) {
+            alert('Hata: ' + (err.response?.data?.error || err.message));
+        } finally {
+            setSavingGender(false);
         }
     };
 
@@ -303,6 +345,24 @@ export default function UsersPage() {
                                                 }`}>
                                                     {user.role}
                                                 </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openGenderModal(user)}
+                                                    title="Cinsiyeti Değiştir"
+                                                    className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md border w-fit transition hover:brightness-125 ${
+                                                        normalizeGenderKey(user.gender) === 'erkek'
+                                                            ? 'bg-sky-500/15 border-sky-500/30 text-sky-300'
+                                                            : normalizeGenderKey(user.gender) === 'kadin'
+                                                                ? 'bg-pink-500/15 border-pink-500/30 text-pink-300'
+                                                                : 'bg-slate-800 border-white/10 text-slate-400'
+                                                    }`}
+                                                >
+                                                    {normalizeGenderKey(user.gender) === 'erkek'
+                                                        ? '♂ Erkek'
+                                                        : normalizeGenderKey(user.gender) === 'kadin'
+                                                            ? '♀ Kadın'
+                                                            : 'Cinsiyet Seç'}
+                                                </button>
                                             </div>
                                         </td>
                                         <td className="px-8 py-5 text-sm font-bold text-slate-500 uppercase tabular-nums tracking-tighter">
@@ -486,6 +546,61 @@ export default function UsersPage() {
                                 }`}
                         >
                             İşlemi Onayla
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* GENDER MODAL */}
+            {genderModal.open && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+                    <div className="bg-slate-900 border border-white/10 rounded-2xl w-full max-w-sm p-6 relative">
+                        <button onClick={() => setGenderModal({ open: false, user: null })} className="absolute top-4 right-4 text-slate-500 hover:text-white">
+                            <X size={20} />
+                        </button>
+
+                        <div className="mb-5">
+                            <div className="w-12 h-12 rounded-full bg-sky-500/20 flex items-center justify-center mb-4 text-sky-400">
+                                <User size={22} />
+                            </div>
+                            <h3 className="text-xl font-bold text-white">Cinsiyet Güncelle</h3>
+                            <p className="text-slate-400 text-sm mt-1">
+                                <span className="text-white font-bold">{genderModal.user?.username}</span> kullanıcısının cinsiyetini seçin.
+                            </p>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3 mb-6">
+                            <button
+                                type="button"
+                                onClick={() => setSelectedGender('erkek')}
+                                className={`py-3 rounded-xl font-bold text-sm border transition-all ${
+                                    selectedGender === 'erkek'
+                                        ? 'bg-sky-600 border-sky-400 text-white shadow-lg shadow-sky-900/30'
+                                        : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
+                                }`}
+                            >
+                                ♂ Erkek
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setSelectedGender('kadin')}
+                                className={`py-3 rounded-xl font-bold text-sm border transition-all ${
+                                    selectedGender === 'kadin'
+                                        ? 'bg-pink-600 border-pink-400 text-white shadow-lg shadow-pink-900/30'
+                                        : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
+                                }`}
+                            >
+                                ♀ Kadın
+                            </button>
+                        </div>
+
+                        <button
+                            type="button"
+                            disabled={savingGender}
+                            onClick={handleUpdateGender}
+                            className="w-full py-3 font-bold rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white transition-all shadow-lg"
+                        >
+                            {savingGender ? 'Kaydediliyor...' : 'Kaydet'}
                         </button>
                     </div>
                 </div>

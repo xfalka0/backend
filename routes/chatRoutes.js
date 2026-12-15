@@ -714,7 +714,13 @@ router.get('/', authenticateToken, async (req, res) => {
                 COALESCE(u.avatar_url, 'https://via.placeholder.com/150') as avatar_url,
                 u.vip_level, u.is_verified, u.gender,
                 u.id as partner_id, u.role as partner_role,
-                (o.user_id IS NOT NULL) as is_operator
+                (o.user_id IS NOT NULL) as is_operator,
+                EXISTS (
+                    SELECT 1 FROM messages m
+                    WHERE m.chat_id = c.id
+                      AND m.sender_id::text = $1::text
+                      AND m.created_at >= NOW() - INTERVAL '12 hours'
+                ) as has_active_user_chat
             FROM chats c
             JOIN users u ON (CASE WHEN c.user_id::text = $1::text THEN c.operator_id = u.id ELSE c.user_id = u.id END)
             LEFT JOIN operators o ON u.id::text = o.user_id::text
@@ -730,6 +736,7 @@ router.get('/', authenticateToken, async (req, res) => {
                 role: row.partner_role,
                 gender: row.gender,
                 is_operator: row.is_operator,
+                has_active_user_chat: Boolean(row.has_active_user_chat),
             }),
         }));
         res.json(rows);

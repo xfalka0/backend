@@ -3,7 +3,7 @@ const router = express.Router();
 const db = require('../db');
 const { authenticateToken, authorizeRole } = require('../middleware/auth');
 const { sanitizeUser } = require('../utils/helpers');
-const { isPanelActive, getOnlineSocketUserIds } = require('../utils/presenceManager');
+const { isPanelActive, getOnlineSocketUserIds, getRotatedOnlineOperatorIds } = require('../utils/presenceManager');
 
 // GET ADMIN STATS (Dashboard)
 router.get('/stats', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
@@ -12,15 +12,17 @@ router.get('/stats', authenticateToken, authorizeRole('admin', 'super_admin'), a
         const userResult = await db.query("SELECT COUNT(*) as count FROM users WHERE role = 'user'");
         const msgResult = await db.query('SELECT COUNT(*) as count FROM messages');
         let onlineOperatorsCount = 0;
+        const onlineIds = getOnlineSocketUserIds();
         if (isPanelActive()) {
-            const opResult = await db.query("SELECT COUNT(*) as count FROM users WHERE role = 'operator' AND account_status = 'active'");
-            onlineOperatorsCount = parseInt(opResult.rows[0].count || 0, 10);
-        } else {
-            const onlineIds = getOnlineSocketUserIds();
-            if (onlineIds.length > 0) {
-                const opResult = await db.query("SELECT COUNT(*) as count FROM users WHERE role = 'operator' AND account_status = 'active' AND id::text = ANY($1::text[])", [onlineIds]);
+            const rotatedIds = await getRotatedOnlineOperatorIds(db);
+            const combined = Array.from(new Set([...onlineIds, ...rotatedIds]));
+            if (combined.length > 0) {
+                const opResult = await db.query("SELECT COUNT(*) as count FROM users WHERE role = 'operator' AND account_status = 'active' AND id::text = ANY($1::text[])", [combined]);
                 onlineOperatorsCount = parseInt(opResult.rows[0].count || 0, 10);
             }
+        } else if (onlineIds.length > 0) {
+            const opResult = await db.query("SELECT COUNT(*) as count FROM users WHERE role = 'operator' AND account_status = 'active' AND id::text = ANY($1::text[])", [onlineIds]);
+            onlineOperatorsCount = parseInt(opResult.rows[0].count || 0, 10);
         }
 
         const revenueChart = await db.query(`

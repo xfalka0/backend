@@ -1,11 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, Image, TouchableOpacity, Dimensions, Modal, TextInput, FlatList, Alert, ActivityIndicator, RefreshControl, Platform, Share, InteractionManager, Keyboard, KeyboardAvoidingView } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Animated, {
-    useSharedValue,
-    useAnimatedStyle,
-    useAnimatedScrollHandler
-} from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import LikeAnimation from '../components/animated/LikeAnimation';
@@ -16,7 +11,7 @@ import { resolveImageUrl } from '../utils/imageUtils';
 import { maskContactInfo } from '../utils/textUtils';
 import GradientText from '../components/ui/GradientText';
 
-import { API_URL } from '../config';
+import { API_URL, PERFORMANCE } from '../config';
 import axios from 'axios';
 import { useFocusEffect } from '@react-navigation/native';
 import { useAlert } from '../contexts/AlertContext';
@@ -101,9 +96,9 @@ const FallbackImage = ({ url, style, isAvatar = false, theme, fallbackName = '' 
 
     return (
         <Image
-            key={url}
             source={{ uri: url }}
             style={style}
+            fadeDuration={0}
             onError={() => setHasError(true)}
         />
     );
@@ -199,6 +194,326 @@ const EXPLORE_TABS = [
     { key: 'following', label: 'Takip Edilen' },
 ];
 
+const getVipColor = (level) => {
+    if (level >= 5) return ['#9333ea', '#6b21a8'];
+    if (level >= 4) return ['#3b82f6', '#1d4ed8'];
+    if (level >= 3) return ['#eab308', '#a16207'];
+    if (level >= 2) return ['#94a3b8', '#475569'];
+    return ['#fbbf24', '#d97706'];
+};
+
+const arePostCardPropsEqual = (prev, next) => {
+    if (
+        prev.item !== next.item ||
+        prev.isConnected !== next.isConnected ||
+        prev.isFav !== next.isFav ||
+        prev.themeMode !== next.themeMode ||
+        prev.theme !== next.theme ||
+        prev.c0Liked !== next.c0Liked ||
+        prev.c1Liked !== next.c1Liked ||
+        prev.commentCount !== next.commentCount
+    ) {
+        return false;
+    }
+    if (prev.previewComments === next.previewComments) return true;
+    const prevLen = prev.previewComments?.length || 0;
+    const nextLen = next.previewComments?.length || 0;
+    if (prevLen !== nextLen) return false;
+    for (let i = 0; i < prevLen; i++) {
+        const a = prev.previewComments[i];
+        const b = next.previewComments[i];
+        if (a?.id !== b?.id || a?.content !== b?.content) return false;
+    }
+    return true;
+};
+
+const ExplorePostCard = React.memo(({
+    item,
+    isConnected,
+    isFav,
+    previewComments,
+    commentCount,
+    c0Liked,
+    c1Liked,
+    theme,
+    themeMode,
+    onOpenAuthor,
+    onHiPress,
+    onImagePress,
+    onDoubleTapLike,
+    onLikePost,
+    onFetchComments,
+    onToggleFavorite,
+    onOpenOptions,
+    onOpenCommentProfile,
+    onToggleCommentHeart,
+}) => {
+    const isDark = themeMode === 'dark';
+    const actionMuted = isDark ? 'rgba(255,255,255,0.45)' : 'rgba(100,116,139,0.55)';
+    const postImageUrl = resolveImageUrl(item.image_url || item.image);
+    const vipGradient = item.gender === 'coin_bayisi'
+        ? ['#10b981', '#059669']
+        : getVipColor(item.vipLevel || item.vip_level);
+
+    return (
+        <View style={[
+            styles.restructuredCard,
+            {
+                backgroundColor: 'transparent',
+                borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)'
+            }
+        ]}>
+            {/* Header Row */}
+            <View style={styles.cardHeaderRow}>
+                <TouchableOpacity
+                    onPress={() => onOpenAuthor(item)}
+                    style={styles.headerLeftCol}
+                >
+                    <View style={styles.headerAvatarContainer}>
+                        <VipFrame
+                            level={(item.gender === 'coin_bayisi') ? 'dealer' : (item.vipLevel || item.vip_level || 0)}
+                            avatar={item.avatar}
+                            gender={item.gender}
+                            size={46}
+                            isStatic={true}
+                        />
+                    </View>
+                    <View style={styles.headerMetaCol}>
+                        <View style={styles.headerNameBadgeRow}>
+                            <Text style={[styles.headerNameText, { color: theme.colors.text }]} numberOfLines={1}>
+                                {cleanUsername(item.userName || item.name)}
+                            </Text>
+                            <View style={[styles.headerAgeBadge, { backgroundColor: (item.gender === 'male' || item.gender === 'erkek') ? '#3b82f6' : '#ec4899' }]}>
+                                <Ionicons name={(item.gender === 'male' || item.gender === 'erkek') ? "male" : "female"} size={8} color="white" />
+                                <Text style={styles.headerAgeText}>{item.age || '18'}</Text>
+                            </View>
+                            {item.is_verified && (
+                                <Ionicons name="checkmark-circle" size={13} color="#3b82f6" />
+                            )}
+                            {(item.vipLevel > 0 || item.gender === 'coin_bayisi') && (
+                                <LinearGradient
+                                    colors={vipGradient}
+                                    style={styles.headerVipBadge}
+                                >
+                                    <Text style={styles.headerVipText}>
+                                        {item.gender === 'coin_bayisi' ? 'BAYI' : 'VIP'}
+                                    </Text>
+                                </LinearGradient>
+                            )}
+                        </View>
+                        <Text style={[styles.headerTimeText, { color: theme.colors.textSecondary }]}>
+                            {formatDate(item.created_at)}
+                        </Text>
+                    </View>
+                </TouchableOpacity>
+
+                {/* Pill Hi Button */}
+                <TouchableOpacity
+                    onPress={() => onHiPress(item)}
+                    style={styles.pillHiButton}
+                    activeOpacity={0.8}
+                >
+                    <LinearGradient
+                        colors={isConnected ? ['#10B981', '#059669'] : ['#8b5cf6', '#d946ef']}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 0 }}
+                        style={styles.pillHiGradient}
+                    >
+                        <Text style={styles.pillHiButtonText}>
+                            {isConnected ? "💬 Mesaj" : "👋 Hi"}
+                        </Text>
+                    </LinearGradient>
+                </TouchableOpacity>
+            </View>
+
+            {/* Caption / Content text */}
+            {(item.content || item.caption) ? (
+                <Text style={[styles.restructuredCaption, { color: theme.colors.text }]} numberOfLines={2}>
+                    {maskContactInfo(item.content || item.caption)}
+                </Text>
+            ) : null}
+
+            {/* Centered Post Image */}
+            <TouchableOpacity
+                activeOpacity={0.9}
+                onPress={() => onImagePress(postImageUrl)}
+                style={[
+                    styles.imageCardContainer,
+                    { backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : theme.colors.backgroundSecondary }
+                ]}
+            >
+                <FallbackImage
+                    url={postImageUrl}
+                    style={styles.restructuredImage}
+                    theme={theme}
+                />
+                <LikeAnimation
+                    onLike={() => onDoubleTapLike(item.id)}
+                    showIcon={false}
+                />
+            </TouchableOpacity>
+
+            {/* Horizontal Footer row */}
+            <View style={styles.restructuredFooter}>
+                <View style={styles.footerLeftActions}>
+                    <TouchableOpacity onPress={() => onLikePost(item.id)} style={styles.footerActionBtn}>
+                        <Ionicons
+                            name={item.liked ? "heart" : "heart-outline"}
+                            size={22}
+                            color={item.liked ? "#ff4d8d" : actionMuted}
+                        />
+                        <Text style={[styles.footerActionText, { color: item.liked ? "#ff4d8d" : actionMuted }]}>
+                            {item.likes_count || 0}
+                        </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity onPress={() => onFetchComments(item.id)} style={styles.footerActionBtn}>
+                        <Ionicons name="chatbubble-outline" size={20} color={actionMuted} />
+                        <Text style={[styles.footerActionText, { color: actionMuted }]}>
+                            {commentCount > 99 ? '99+' : commentCount}
+                        </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        onPress={() => {
+                            const author = item.operator_name || item.username || 'Fiora';
+                            const text = item.content ? `${author}: "${item.content}"` : `${author} Fiora'da bir gönderi paylaştı!`;
+                            Share.share({ message: `${text}\n\nFiora'da keşfet!` }).catch(() => {});
+                        }}
+                        style={styles.footerActionBtn}
+                    >
+                        <Ionicons name="paper-plane-outline" size={20} color={actionMuted} />
+                    </TouchableOpacity>
+
+                    <TouchableOpacity onPress={() => onToggleFavorite(item.operator_id || item.user_id)} style={styles.footerActionBtn}>
+                        <Ionicons
+                            name={isFav ? "bookmark" : "bookmark-outline"}
+                            size={20}
+                            color={isFav ? "#FFD700" : actionMuted}
+                        />
+                    </TouchableOpacity>
+                </View>
+
+                <TouchableOpacity onPress={() => onOpenOptions(item)} style={styles.footerMoreBtn}>
+                    <Ionicons name="ellipsis-horizontal" size={20} color={actionMuted} />
+                </TouchableOpacity>
+            </View>
+
+            {/* Modern Unified Lifted Satin Comment Card */}
+            {(previewComments.length > 0 || commentCount > 0) && (
+                <LinearGradient
+                    colors={isDark
+                        ? ['rgba(84, 34, 54, 0.52)', 'rgba(54, 22, 36, 0.62)']
+                        : ['#FFFFFF', '#FAF5FF']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={[
+                        styles.commentPreviewBlock,
+                        {
+                            borderColor: isDark ? 'rgba(255, 184, 204, 0.16)' : '#E5E7EB',
+                        }
+                    ]}
+                >
+                    {previewComments.map((comment, idx) => {
+                        const authorName = cleanUsername(comment.userName || comment.name) || 'Üye';
+                        const isCommentLiked = idx === 0 ? c0Liked : c1Liked;
+                        const showDivider = idx < previewComments.length - 1;
+                        return (
+                            <View key={comment.id}>
+                                <TouchableOpacity
+                                    style={styles.commentThreadRow}
+                                    activeOpacity={0.78}
+                                    onPress={() => onOpenCommentProfile(comment)}
+                                >
+                                    <FallbackImage
+                                        url={resolveImageUrl(comment.avatar, 'avatar')}
+                                        style={styles.commentPreviewAvatar}
+                                        isAvatar={true}
+                                        fallbackName={authorName}
+                                        theme={theme}
+                                    />
+                                    <View style={styles.commentCapsuleBody}>
+                                        <View style={styles.commentCapsuleMeta}>
+                                            <Text style={[styles.commentPreviewName, { color: theme.colors.text }]} numberOfLines={1}>
+                                                {authorName}
+                                            </Text>
+                                            {!!comment.created_at && (
+                                                <Text style={[styles.commentPreviewTime, { color: isDark ? '#CCA6B5' : '#64748B' }]}>
+                                                    · {formatCommentTime(comment.created_at)}
+                                                </Text>
+                                            )}
+                                        </View>
+                                        <Text
+                                            style={[
+                                                styles.commentPreviewText,
+                                                { color: isDark ? '#F5E7ED' : '#334155' }
+                                            ]}
+                                            numberOfLines={2}
+                                        >
+                                            {maskContactInfo(comment.content || '')}
+                                        </Text>
+                                    </View>
+                                    <TouchableOpacity
+                                        onPress={() => onToggleCommentHeart(comment.id)}
+                                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                        style={styles.commentCapsuleHeartBtn}
+                                    >
+                                        <Ionicons
+                                            name={isCommentLiked ? "heart" : "heart-outline"}
+                                            size={13}
+                                            color={isCommentLiked ? "#FF5C7A" : (isDark ? 'rgba(255, 210, 224, 0.45)' : 'rgba(100,116,139,0.5)')}
+                                        />
+                                    </TouchableOpacity>
+                                </TouchableOpacity>
+                                {showDivider && (
+                                    <View
+                                        style={[
+                                            styles.commentRowDivider,
+                                            { backgroundColor: isDark ? 'rgba(255, 190, 210, 0.08)' : '#F1F5F9' }
+                                        ]}
+                                    />
+                                )}
+                            </View>
+                        );
+                    })}
+
+                    {commentCount > 0 && (
+                        <TouchableOpacity
+                            onPress={() => onFetchComments(item.id)}
+                            activeOpacity={0.78}
+                            style={[
+                                styles.viewAllFooterBar,
+                                {
+                                    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.04)' : '#F8FAFC',
+                                    borderTopWidth: previewComments.length > 0 ? 1 : 0,
+                                    borderTopColor: isDark ? 'rgba(255, 184, 204, 0.10)' : '#F1F5F9',
+                                }
+                            ]}
+                        >
+                            <Text style={[styles.viewAllFooterText, { color: isDark ? '#FFB4C6' : '#E83E50' }]}>
+                                Tüm yorumları gör
+                            </Text>
+                            <View style={styles.viewAllFooterRight}>
+                                <View
+                                    style={[
+                                        styles.viewAllCountBadge,
+                                        { backgroundColor: isDark ? 'rgba(232, 62, 80, 0.24)' : 'rgba(232, 62, 80, 0.12)' }
+                                    ]}
+                                >
+                                    <Text style={[styles.viewAllCountText, { color: isDark ? '#FFD2DD' : '#E83E50' }]}>
+                                        {commentCount}
+                                    </Text>
+                                </View>
+                                <Ionicons name="chevron-forward" size={13} color={isDark ? '#FFB4C6' : '#E83E50'} />
+                            </View>
+                        </TouchableOpacity>
+                    )}
+                </LinearGradient>
+            )}
+        </View>
+    );
+}, arePostCardPropsEqual);
+
 export default function ExploreScreen({ navigation, route }) {
     const { showAlert } = useAlert();
     const { handleInsufficientCoins } = useStarterPack();
@@ -237,7 +552,6 @@ export default function ExploreScreen({ navigation, route }) {
     }, [isCommentsVisible]);
     const [isOptionsVisible, setOptionsVisible] = useState(false);
     const [selectedPostForOptions, setSelectedPostForOptions] = useState(null);
-    const scrollY = useSharedValue(0);
     const lastFetchedUserId = useRef(null);
     const flatListRef = useRef(null);
     const [refreshing, setRefreshing] = useState(false);
@@ -991,7 +1305,11 @@ export default function ExploreScreen({ navigation, route }) {
                 >
                     <View style={styles.addStoryContainer}>
                         {hasStory ? (
-                            <StoryRing hasNewStory={true} size={STORY_RING_SIZE}>
+                            <StoryRing
+                                hasNewStory={true}
+                                size={STORY_RING_SIZE}
+                                isStatic={!PERFORMANCE.enableExtendedIdleAnimations}
+                            >
                                 <VipFrame
                                     level={0}
                                     avatar={user?.avatar_url || user?.avatar}
@@ -1033,7 +1351,11 @@ export default function ExploreScreen({ navigation, route }) {
                 activeOpacity={0.8}
             >
                 <View style={styles.addStoryContainer}>
-                    <StoryRing hasNewStory={true} size={STORY_RING_SIZE}>
+                    <StoryRing
+                        hasNewStory={true}
+                        size={STORY_RING_SIZE}
+                        isStatic={!PERFORMANCE.enableExtendedIdleAnimations}
+                    >
                         <VipFrame
                             level={0}
                             avatar={item.avatar}
@@ -1103,389 +1425,144 @@ export default function ExploreScreen({ navigation, route }) {
         }
     }, [posts, commentPreviewMap]);
 
-    const scrollHandler = useAnimatedScrollHandler({
-        onScroll: (event) => {
-            scrollY.value = event.contentOffset.y;
-        },
-    });
-
-    const getVipColor = (level) => {
-        if (level >= 5) return ['#9333ea', '#6b21a8']; // Purple/Glitch
-        if (level >= 4) return ['#3b82f6', '#1d4ed8']; // Blue
-        if (level >= 3) return ['#eab308', '#a16207']; // Gold
-        if (level >= 2) return ['#94a3b8', '#475569']; // Silver
-        return ['#fbbf24', '#d97706']; // Bronze/Yellow default
-    };
+    const storiesData = useMemo(() => [{ id: 'add', online: false }, ...stories], [stories]);
+    const storyKeyExtractor = React.useCallback((item) => String(item.id), []);
 
     const headerComponent = useMemo(() => (
-        <View style={styles.feedHeaderWrap}>
-            <LinearGradient
-                colors={themeMode === 'dark'
-                    ? ['rgba(168, 85, 247, 0.18)', 'rgba(236, 72, 153, 0.08)', 'rgba(13, 20, 41, 0)']
-                    : ['rgba(139, 92, 246, 0.16)', 'rgba(217, 70, 239, 0.07)', 'rgba(248, 250, 252, 0)']}
-                locations={[0, 0.55, 1]}
-                style={styles.referenceHeaderBg}
-            />
-            <View style={styles.feedTopBar}>
-                <View style={styles.feedTabs}>
-                    {EXPLORE_TABS.map(tab => {
-                        const isActive = activeFeedTab === tab.key;
-                        return (
-                            <TouchableOpacity
-                                key={tab.key}
-                                activeOpacity={0.8}
-                                onPress={() => setActiveFeedTab(tab.key)}
-                                style={styles.feedTabButton}
-                            >
-                                {isActive ? (
-                                    <GradientText style={[styles.feedTabText, styles.feedTabTextActive]}>
-                                        {tab.label}
-                                    </GradientText>
-                                ) : (
-                                    <Text style={[styles.feedTabText, { color: theme.colors.textSecondary }]}>{tab.label}</Text>
-                                )}
-                                <View style={[
-                                    styles.feedTabIndicator,
-                                    { backgroundColor: isActive ? '#ec4899' : 'transparent' }
-                                ]} />
-                            </TouchableOpacity>
-                        );
-                    })}
-                </View>
-
-                <TouchableOpacity
-                    activeOpacity={0.85}
-                    style={[
-                        styles.notificationButton,
-                        {
-                            backgroundColor: 'transparent',
-                            borderColor: 'transparent'
-                        }
-                    ]}
-                    onPress={() => navigation.navigate('Notifications', { user })}
-                >
-                    <Ionicons name="notifications" size={24} color={theme.colors.accent} />
-                </TouchableOpacity>
-            </View>
-
+        <View style={styles.storiesHeaderWrap}>
             <View style={[styles.storiesContainer, { borderBottomWidth: 0 }]}>
                 <FlatList
                     horizontal
-                    data={[{ id: 'add', online: false }, ...stories]}
+                    data={storiesData}
                     renderItem={renderStory}
-                    keyExtractor={item => item.id}
+                    keyExtractor={storyKeyExtractor}
                     showsHorizontalScrollIndicator={false}
                     contentContainerStyle={styles.storiesList}
+                    initialNumToRender={6}
+                    maxToRenderPerBatch={6}
+                    windowSize={5}
+                    removeClippedSubviews={Platform.OS === 'android'}
                 />
             </View>
         </View>
-    ), [themeMode, theme, activeFeedTab, user, stories, renderStory, navigation]);
+    ), [storiesData, renderStory, storyKeyExtractor]);
 
     const [isLightboxVisible, setIsLightboxVisible] = useState(false);
     const [selectedImage, setSelectedImage] = useState(null);
 
-    const handleImagePress = (imageUrl) => {
+    const handleImagePress = React.useCallback((imageUrl) => {
         setSelectedImage(imageUrl);
         setIsLightboxVisible(true);
+    }, []);
+
+    const cardActionsRef = useRef({});
+    cardActionsRef.current = {
+        likePost,
+        handleDoubleTapLike,
+        fetchComments,
+        toggleFavorite,
+        handleHiPress,
+        handleOpenOptions,
+        handleImagePress,
+        toggleCommentHeart,
+        navigation,
+        user,
     };
 
+    const onCardOpenAuthor = React.useCallback((item) => {
+        const { navigation: nav, user: curUser } = cardActionsRef.current;
+        nav.navigate('OperatorProfile', {
+            operator: {
+                ...item,
+                id: item.operator_id || item.user_id,
+                name: item.userName || item.name,
+                avatar_url: item.avatar,
+            },
+            user: curUser,
+        });
+    }, []);
+    const onCardHiPress = React.useCallback((item) => cardActionsRef.current.handleHiPress(item), []);
+    const onCardImagePress = React.useCallback((url) => cardActionsRef.current.handleImagePress(url), []);
+    const onCardDoubleTapLike = React.useCallback((id) => cardActionsRef.current.handleDoubleTapLike(id), []);
+    const onCardLikePost = React.useCallback((id) => cardActionsRef.current.likePost(id), []);
+    const onCardFetchComments = React.useCallback((id) => cardActionsRef.current.fetchComments(id), []);
+    const onCardToggleFavorite = React.useCallback((opId) => cardActionsRef.current.toggleFavorite(opId), []);
+    const onCardOpenOptions = React.useCallback((item) => cardActionsRef.current.handleOpenOptions(item), []);
+    const onCardToggleCommentHeart = React.useCallback((commentId) => cardActionsRef.current.toggleCommentHeart(commentId), []);
+    const onCardOpenCommentProfile = React.useCallback((comment) => {
+        const { navigation: nav, user: curUser } = cardActionsRef.current;
+        nav.navigate('OperatorProfile', {
+            operator: {
+                id: comment.user_id || comment.operator_id,
+                name: comment.userName || comment.name,
+                avatar_url: comment.avatar,
+                gender: comment.gender,
+                vip_level: comment.vip_level || 0,
+            },
+            user: curUser,
+        });
+    }, []);
+
     const renderPost = React.useCallback(({ item }) => {
-        const isConnected = !!(chatMap[(item.operator_id || item.user_id).toString()] || sentHiList.has((item.operator_id || item.user_id).toString()));
+        const targetOpId = (item.operator_id || item.user_id).toString();
+        const isConnected = !!(chatMap[targetOpId] || sentHiList.has(targetOpId));
         const isFav = favoriteIds.has(item.operator_id || item.user_id);
-        const actionMuted = themeMode === 'dark' ? 'rgba(255,255,255,0.45)' : 'rgba(100,116,139,0.55)';
-        const previewComments = Array.isArray(item.preview_comments) && item.preview_comments.length > 0
-            ? item.preview_comments.slice(0, 2)
+        const rawPreview = Array.isArray(item.preview_comments) && item.preview_comments.length > 0
+            ? item.preview_comments
             : Array.isArray(commentPreviewMap[item.id])
-                ? commentPreviewMap[item.id].slice(0, 2)
+                ? commentPreviewMap[item.id]
                 : Array.isArray(item.comments)
-                    ? item.comments.slice(0, 2)
+                    ? item.comments
                     : [];
+        const previewComments = rawPreview.slice(0, 2);
         const commentCount = parseInt(item.comments_count) || 0;
-        
+        const c0Liked = !!(previewComments[0] && likedCommentsMap[previewComments[0].id]);
+        const c1Liked = !!(previewComments[1] && likedCommentsMap[previewComments[1].id]);
+
         return (
-            <View style={[
-                styles.restructuredCard,
-                {
-                    backgroundColor: 'transparent',
-                    borderColor: themeMode === 'dark' ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)'
-                }
-            ]}>
-                {/* Header Row */}
-                <View style={styles.cardHeaderRow}>
-                    <TouchableOpacity 
-                        onPress={() => navigation.navigate('OperatorProfile', { 
-                            operator: {
-                                ...item,
-                                id: item.operator_id || item.user_id,
-                                name: item.userName || item.name,
-                                avatar_url: item.avatar
-                            }, 
-                            user 
-                        })}
-                        style={styles.headerLeftCol}
-                    >
-                        <View style={styles.headerAvatarContainer}>
-                            <VipFrame
-                                level={(item.gender === 'coin_bayisi') ? 'dealer' : (item.vipLevel || item.vip_level || 0)}
-                                avatar={item.avatar}
-                                gender={item.gender}
-                                size={46}
-                                isStatic={true}
-                            />
-                        </View>
-                        <View style={styles.headerMetaCol}>
-                            <View style={styles.headerNameBadgeRow}>
-                                <Text style={[styles.headerNameText, { color: theme.colors.text }]} numberOfLines={1}>
-                                    {cleanUsername(item.userName || item.name)}
-                                </Text>
-                                <View style={[styles.headerAgeBadge, { backgroundColor: (item.gender === 'male' || item.gender === 'erkek') ? '#3b82f6' : '#ec4899' }]}>
-                                    <Ionicons name={(item.gender === 'male' || item.gender === 'erkek') ? "male" : "female"} size={8} color="white" />
-                                    <Text style={styles.headerAgeText}>{item.age || '18'}</Text>
-                                </View>
-                                {item.is_verified && (
-                                    <Ionicons name="checkmark-circle" size={13} color="#3b82f6" />
-                                )}
-                                {(item.vipLevel > 0 || item.gender === 'coin_bayisi') && (
-                                    <LinearGradient
-                                        colors={item.gender === 'coin_bayisi' ? ['#10b981', '#059669'] : getVipColor(item.vipLevel || item.vip_level)}
-                                        style={styles.headerVipBadge}
-                                    >
-                                        <Text style={styles.headerVipText}>
-                                            {item.gender === 'coin_bayisi' ? 'BAYI' : 'VIP'}
-                                        </Text>
-                                    </LinearGradient>
-                                )}
-                            </View>
-                            <Text style={[styles.headerTimeText, { color: theme.colors.textSecondary }]}>
-                                {formatDate(item.created_at)}
-                            </Text>
-                        </View>
-                    </TouchableOpacity>
-
-                    {/* Pill Hi Button */}
-                    <TouchableOpacity 
-                        onPress={() => handleHiPress(item)} 
-                        style={styles.pillHiButton}
-                        activeOpacity={0.8}
-                    >
-                        <LinearGradient
-                            colors={isConnected ? ['#10B981', '#059669'] : ['#8b5cf6', '#d946ef']}
-                            start={{ x: 0, y: 0 }}
-                            end={{ x: 1, y: 0 }}
-                            style={styles.pillHiGradient}
-                        >
-                            <Text style={styles.pillHiButtonText}>
-                                {isConnected ? "💬 Mesaj" : "👋 Hi"}
-                            </Text>
-                        </LinearGradient>
-                    </TouchableOpacity>
-                </View>
-
-                {/* Caption / Content text (Moved above the image) */}
-                {(item.content || item.caption) ? (
-                    <Text style={[styles.restructuredCaption, { color: theme.colors.text }]} numberOfLines={2}>
-                        {maskContactInfo(item.content || item.caption)}
-                    </Text>
-                ) : null}
-
-                {/* Centered Post Image */}
-                <TouchableOpacity 
-                    activeOpacity={0.9} 
-                    onPress={() => handleImagePress(resolveImageUrl(item.image_url || item.image))}
-                    style={[
-                        styles.imageCardContainer,
-                        { backgroundColor: themeMode === 'dark' ? 'rgba(255,255,255,0.05)' : theme.colors.backgroundSecondary }
-                    ]}
-                >
-                    <FallbackImage 
-                        url={resolveImageUrl(item.image_url || item.image)} 
-                        style={styles.restructuredImage} 
-                        theme={theme} 
-                    />
-                    <LikeAnimation
-                        onLike={() => handleDoubleTapLike(item.id)}
-                        showIcon={false}
-                    />
-                </TouchableOpacity>
-
-                {/* Horizontal Footer row */}
-                <View style={styles.restructuredFooter}>
-                    <View style={styles.footerLeftActions}>
-                        {/* Like Action */}
-                        <TouchableOpacity onPress={() => likePost(item.id)} style={styles.footerActionBtn}>
-                            <Ionicons
-                                name={item.liked ? "heart" : "heart-outline"}
-                                size={22}
-                                color={item.liked ? "#ff4d8d" : actionMuted}
-                            />
-                            <Text style={[styles.footerActionText, { color: item.liked ? "#ff4d8d" : actionMuted }]}>
-                                {item.likes_count || 0}
-                            </Text>
-                        </TouchableOpacity>
-
-                        {/* Comment Action */}
-                        <TouchableOpacity onPress={() => fetchComments(item.id)} style={styles.footerActionBtn}>
-                            <Ionicons name="chatbubble-outline" size={20} color={actionMuted} />
-                            <Text style={[styles.footerActionText, { color: actionMuted }]}>
-                                {commentCount > 99 ? '99+' : commentCount}
-                            </Text>
-                        </TouchableOpacity>
-
-                        {/* Share Action */}
-                        <TouchableOpacity
-                            onPress={() => {
-                                const author = item.operator_name || item.username || 'Fiora';
-                                const text = item.content ? `${author}: "${item.content}"` : `${author} Fiora'da bir gönderi paylaştı!`;
-                                Share.share({ message: `${text}\n\nFiora'da keşfet!` }).catch(() => {});
-                            }}
-                            style={styles.footerActionBtn}
-                        >
-                            <Ionicons name="paper-plane-outline" size={20} color={actionMuted} />
-                        </TouchableOpacity>
-
-                        {/* Favorite Action / Follow */}
-                        <TouchableOpacity onPress={() => toggleFavorite(item.operator_id || item.user_id)} style={styles.footerActionBtn}>
-                            <Ionicons 
-                                name={isFav ? "bookmark" : "bookmark-outline"} 
-                                size={20} 
-                                color={isFav ? "#FFD700" : actionMuted} 
-                            />
-                        </TouchableOpacity>
-                    </View>
-
-                    {/* More Menu options (Far Right) */}
-                    <TouchableOpacity onPress={() => handleOpenOptions(item)} style={styles.footerMoreBtn}>
-                        <Ionicons name="ellipsis-horizontal" size={20} color={actionMuted} />
-                    </TouchableOpacity>
-                </View>
-
-                {/* Modern Unified Lifted Satin Comment Card */}
-                {(previewComments.length > 0 || commentCount > 0) && (() => {
-                    const isDark = themeMode === 'dark';
-                    const visibleComments = previewComments.slice(0, 2);
-                    return (
-                        <LinearGradient
-                            colors={isDark
-                                ? ['rgba(84, 34, 54, 0.52)', 'rgba(54, 22, 36, 0.62)']
-                                : ['#FFFFFF', '#FAF5FF']}
-                            start={{ x: 0, y: 0 }}
-                            end={{ x: 1, y: 1 }}
-                            style={[
-                                styles.commentPreviewBlock,
-                                {
-                                    borderColor: isDark ? 'rgba(255, 184, 204, 0.16)' : '#E5E7EB',
-                                }
-                            ]}
-                        >
-                            {visibleComments.map((comment, idx) => {
-                                const authorName = cleanUsername(comment.userName || comment.name) || 'Üye';
-                                const isCommentLiked = !!likedCommentsMap[comment.id];
-                                const showDivider = idx < visibleComments.length - 1;
-                                return (
-                                    <View key={comment.id}>
-                                        <TouchableOpacity
-                                            style={styles.commentThreadRow}
-                                            activeOpacity={0.78}
-                                            onPress={() => navigation.navigate('OperatorProfile', {
-                                                operator: {
-                                                    id: comment.user_id || comment.operator_id,
-                                                    name: comment.userName || comment.name,
-                                                    avatar_url: comment.avatar,
-                                                    gender: comment.gender,
-                                                    vip_level: comment.vip_level || 0
-                                                },
-                                                user
-                                            })}
-                                        >
-                                            <FallbackImage
-                                                url={resolveImageUrl(comment.avatar, 'avatar')}
-                                                style={styles.commentPreviewAvatar}
-                                                isAvatar={true}
-                                                fallbackName={authorName}
-                                                theme={theme}
-                                            />
-                                            <View style={styles.commentCapsuleBody}>
-                                                <View style={styles.commentCapsuleMeta}>
-                                                    <Text style={[styles.commentPreviewName, { color: theme.colors.text }]} numberOfLines={1}>
-                                                        {authorName}
-                                                    </Text>
-                                                    {!!comment.created_at && (
-                                                        <Text style={[styles.commentPreviewTime, { color: isDark ? '#CCA6B5' : '#64748B' }]}>
-                                                            · {formatCommentTime(comment.created_at)}
-                                                        </Text>
-                                                    )}
-                                                </View>
-                                                <Text
-                                                    style={[
-                                                        styles.commentPreviewText,
-                                                        { color: isDark ? '#F5E7ED' : '#334155' }
-                                                    ]}
-                                                    numberOfLines={2}
-                                                >
-                                                    {maskContactInfo(comment.content || '')}
-                                                </Text>
-                                            </View>
-                                            <TouchableOpacity
-                                                onPress={() => toggleCommentHeart(comment.id)}
-                                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                                                style={styles.commentCapsuleHeartBtn}
-                                            >
-                                                <Ionicons
-                                                    name={isCommentLiked ? "heart" : "heart-outline"}
-                                                    size={13}
-                                                    color={isCommentLiked ? "#FF5C7A" : (isDark ? 'rgba(255, 210, 224, 0.45)' : 'rgba(100,116,139,0.5)')}
-                                                />
-                                            </TouchableOpacity>
-                                        </TouchableOpacity>
-                                        {showDivider && (
-                                            <View
-                                                style={[
-                                                    styles.commentRowDivider,
-                                                    { backgroundColor: isDark ? 'rgba(255, 190, 210, 0.08)' : '#F1F5F9' }
-                                                ]}
-                                            />
-                                        )}
-                                    </View>
-                                );
-                            })}
-
-                            {commentCount > 0 && (
-                                <TouchableOpacity
-                                    onPress={() => fetchComments(item.id)}
-                                    activeOpacity={0.78}
-                                    style={[
-                                        styles.viewAllFooterBar,
-                                        {
-                                            backgroundColor: isDark ? 'rgba(255, 255, 255, 0.04)' : '#F8FAFC',
-                                            borderTopWidth: visibleComments.length > 0 ? 1 : 0,
-                                            borderTopColor: isDark ? 'rgba(255, 184, 204, 0.10)' : '#F1F5F9',
-                                        }
-                                    ]}
-                                >
-                                    <Text style={[styles.viewAllFooterText, { color: isDark ? '#FFB4C6' : '#E83E50' }]}>
-                                        Tüm yorumları gör
-                                    </Text>
-                                    <View style={styles.viewAllFooterRight}>
-                                        <View
-                                            style={[
-                                                styles.viewAllCountBadge,
-                                                { backgroundColor: isDark ? 'rgba(232, 62, 80, 0.24)' : 'rgba(232, 62, 80, 0.12)' }
-                                            ]}
-                                        >
-                                            <Text style={[styles.viewAllCountText, { color: isDark ? '#FFD2DD' : '#E83E50' }]}>
-                                                {commentCount}
-                                            </Text>
-                                        </View>
-                                        <Ionicons name="chevron-forward" size={13} color={isDark ? '#FFB4C6' : '#E83E50'} />
-                                    </View>
-                                </TouchableOpacity>
-                            )}
-                        </LinearGradient>
-                    );
-                })()}
-            </View>
+            <ExplorePostCard
+                item={item}
+                isConnected={isConnected}
+                isFav={isFav}
+                previewComments={previewComments}
+                commentCount={commentCount}
+                c0Liked={c0Liked}
+                c1Liked={c1Liked}
+                theme={theme}
+                themeMode={themeMode}
+                onOpenAuthor={onCardOpenAuthor}
+                onHiPress={onCardHiPress}
+                onImagePress={onCardImagePress}
+                onDoubleTapLike={onCardDoubleTapLike}
+                onLikePost={onCardLikePost}
+                onFetchComments={onCardFetchComments}
+                onToggleFavorite={onCardToggleFavorite}
+                onOpenOptions={onCardOpenOptions}
+                onOpenCommentProfile={onCardOpenCommentProfile}
+                onToggleCommentHeart={onCardToggleCommentHeart}
+            />
         );
-    }, [navigation, user, theme, themeMode, likePost, handleDoubleTapLike, handleImagePress, chatMap, favoriteIds, sentHiList, toggleFavorite, handleHiPress, commentPreviewMap, fetchComments, likedCommentsMap]);
+    }, [
+        theme,
+        themeMode,
+        chatMap,
+        favoriteIds,
+        sentHiList,
+        commentPreviewMap,
+        likedCommentsMap,
+        onCardOpenAuthor,
+        onCardHiPress,
+        onCardImagePress,
+        onCardDoubleTapLike,
+        onCardLikePost,
+        onCardFetchComments,
+        onCardToggleFavorite,
+        onCardOpenOptions,
+        onCardOpenCommentProfile,
+        onCardToggleCommentHeart,
+    ]);
+
+    const feedKeyExtractor = React.useCallback((item, idx) => (item?.id != null ? String(item.id) : `post_${idx}`), []);
 
     return (
         <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -1496,15 +1573,65 @@ export default function ExploreScreen({ navigation, route }) {
                 />
             </View>
 
-            <Animated.FlatList
+            {/* Fixed Top Tabs & Notifications (never unmounts on fast scroll) */}
+            <View style={styles.stickyHeaderContainer}>
+                <LinearGradient
+                    colors={themeMode === 'dark'
+                        ? ['rgba(168, 85, 247, 0.18)', 'rgba(236, 72, 153, 0.08)', 'rgba(13, 20, 41, 0)']
+                        : ['rgba(139, 92, 246, 0.16)', 'rgba(217, 70, 239, 0.07)', 'rgba(248, 250, 252, 0)']}
+                    locations={[0, 0.55, 1]}
+                    style={styles.referenceHeaderBg}
+                />
+                <View style={styles.feedTopBar}>
+                    <View style={styles.feedTabs}>
+                        {EXPLORE_TABS.map(tab => {
+                            const isActive = activeFeedTab === tab.key;
+                            return (
+                                <TouchableOpacity
+                                    key={tab.key}
+                                    activeOpacity={0.8}
+                                    onPress={() => setActiveFeedTab(tab.key)}
+                                    style={styles.feedTabButton}
+                                >
+                                    {isActive ? (
+                                        <GradientText style={[styles.feedTabText, styles.feedTabTextActive]}>
+                                            {tab.label}
+                                        </GradientText>
+                                    ) : (
+                                        <Text style={[styles.feedTabText, { color: theme.colors.textSecondary }]}>{tab.label}</Text>
+                                    )}
+                                    <View style={[
+                                        styles.feedTabIndicator,
+                                        { backgroundColor: isActive ? '#ec4899' : 'transparent' }
+                                    ]} />
+                                </TouchableOpacity>
+                            );
+                        })}
+                    </View>
+
+                    <TouchableOpacity
+                        activeOpacity={0.85}
+                        style={[
+                            styles.notificationButton,
+                            {
+                                backgroundColor: 'transparent',
+                                borderColor: 'transparent'
+                            }
+                        ]}
+                        onPress={() => navigation.navigate('Notifications', { user })}
+                    >
+                        <Ionicons name="notifications" size={24} color={theme.colors.accent} />
+                    </TouchableOpacity>
+                </View>
+            </View>
+
+            <FlatList
                 ref={flatListRef}
-                onScroll={scrollHandler}
                 data={visiblePosts}
-                keyExtractor={(item, idx) => (item?.id != null ? String(item.id) : `post_${idx}`)}
+                keyExtractor={feedKeyExtractor}
                 renderItem={renderPost}
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={styles.feedList}
-                scrollEventThrottle={16}
                 refreshControl={
                     <RefreshControl
                         refreshing={refreshing}
@@ -1525,11 +1652,11 @@ export default function ExploreScreen({ navigation, route }) {
                         )}
                     </View>
                 }
-                removeClippedSubviews={false}
-                maxToRenderPerBatch={3}
-                updateCellsBatchingPeriod={40}
-                windowSize={5}
-                initialNumToRender={3}
+                removeClippedSubviews={Platform.OS === 'android'}
+                maxToRenderPerBatch={4}
+                updateCellsBatchingPeriod={50}
+                windowSize={11}
+                initialNumToRender={5}
             />
 
             {/* Lightbox Modal */}
@@ -1608,7 +1735,7 @@ export default function ExploreScreen({ navigation, route }) {
                                 Yorumlar{comments?.length ? ` · ${comments.length}` : ''}
                             </Text>
                         </View>
-                        <Animated.FlatList
+                        <FlatList
                             data={organizedComments}
                             keyboardShouldPersistTaps="handled"
                             keyExtractor={(item, idx) => String(item.id || idx)}
@@ -1944,12 +2071,22 @@ const styles = StyleSheet.create({
         paddingBottom: 8,
         overflow: 'hidden',
     },
+    stickyHeaderContainer: {
+        paddingTop: 42,
+        paddingBottom: 2,
+        overflow: 'hidden',
+        zIndex: 5,
+    },
+    storiesHeaderWrap: {
+        paddingTop: 6,
+        paddingBottom: 8,
+    },
     referenceHeaderBg: {
         position: 'absolute',
         top: 0,
         left: 0,
         right: 0,
-        height: 115,
+        height: 100,
     },
     confettiDot: {
         position: 'absolute',

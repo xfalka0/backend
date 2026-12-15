@@ -50,6 +50,11 @@ export default function Dashboard() {
     const [copiedYesterdaySummary, setCopiedYesterdaySummary] = useState(false);
     const [targetsInfo, setTargetsInfo] = useState(null);
     const [alertHealth, setAlertHealth] = useState(null);
+    const [dailyRangeMode, setDailyRangeMode] = useState('14d'); // '14d' | '30d' | '90d' | 'all' | 'custom'
+    const [dailyStart, setDailyStart] = useState(() => new Date(Date.now() + 3 * 3600 * 1000 - 29 * 86400000).toISOString().slice(0, 10));
+    const [dailyEnd, setDailyEnd] = useState(() => new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10));
+    const [dailyHistoryRows, setDailyHistoryRows] = useState(null);
+    const [dailyHistoryLoading, setDailyHistoryLoading] = useState(false);
 
     const dismissIntro = () => {
         setIntroFading(true);
@@ -186,6 +191,37 @@ export default function Dashboard() {
             setCustomNewUsers(res.data?.users || null);
         } catch (err) {
             console.error('Custom range new users error:', err);
+        }
+    };
+
+    const loadDailyReportHistory = async (mode, customS = dailyStart, customE = dailyEnd) => {
+        setDailyRangeMode(mode);
+        if (mode === '14d') {
+            setDailyHistoryRows(null);
+            return;
+        }
+        if (mode === 'custom' && (!customS || !customE)) return;
+        setDailyHistoryLoading(true);
+        try {
+            const token = localStorage.getItem('token');
+            const params = new URLSearchParams();
+            if (mode === '30d') params.set('days', '30');
+            else if (mode === '90d') params.set('days', '90');
+            else if (mode === 'all') params.set('days', 'all');
+            else if (mode === 'custom') {
+                params.set('start', customS);
+                params.set('end', customE);
+            }
+            const res = await axios.get(`${API_URL}/api/admin/stats/daily-report?${params.toString()}`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            if (Array.isArray(res.data?.rows)) {
+                setDailyHistoryRows(res.data.rows);
+            }
+        } catch (err) {
+            console.error('Daily report history error:', err);
+        } finally {
+            setDailyHistoryLoading(false);
         }
     };
 
@@ -861,22 +897,137 @@ export default function Dashboard() {
                 </div>
             </div>
 
-            {/* Günlük Kayıt, Alım & Ciro Raporu (Son 14 Gün) */}
-            {stats?.dailyReport?.length > 0 && (
+            {/* Günlük Kayıt, Alım & Ciro Raporu */}
+            {(stats?.dailyReport?.length > 0 || (dailyHistoryRows && dailyHistoryRows.length > 0)) && (() => {
+                const activeDailyRows = dailyRangeMode === '14d'
+                    ? (stats?.dailyReport || [])
+                    : (dailyHistoryRows || stats?.dailyReport || []);
+                const todayTrDate = new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10);
+                const dailyTitleSuffix = dailyRangeMode === '14d'
+                    ? 'Son 14 Gün'
+                    : dailyRangeMode === '30d'
+                        ? 'Son 30 Gün'
+                        : dailyRangeMode === '90d'
+                            ? 'Son 90 Gün'
+                            : dailyRangeMode === 'all'
+                                ? `Tüm Geçmiş • ${activeDailyRows.length} Gün`
+                                : `${dailyStart} – ${dailyEnd}`;
+                const dailyTotals = activeDailyRows.reduce((acc, d) => {
+                    acc.registered += Number(d.registered || 0);
+                    acc.cohortPaying += Number(d.cohortPaying || 0);
+                    acc.cohortRevenue += Number(d.cohortRevenue || 0);
+                    acc.totalOrders += Number(d.totalOrders || 0);
+                    acc.totalRevenue += Number(d.totalRevenue || 0);
+                    acc.grossTotalRevenue += Number(d.grossTotalRevenue || 0);
+                    return acc;
+                }, { registered: 0, cohortPaying: 0, cohortRevenue: 0, totalOrders: 0, totalRevenue: 0, grossTotalRevenue: 0 });
+                const totalCohortRate = dailyTotals.registered > 0
+                    ? Number(((dailyTotals.cohortPaying / dailyTotals.registered) * 100).toFixed(1))
+                    : 0;
+
+                return (
                 <div className="premium-card p-6 md:p-8 space-y-5 animate-fade-up stagger-3">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
                         <div>
                             <h3 className="text-lg font-black text-white uppercase tracking-tight flex items-center gap-2.5">
-                                <Calendar size={20} className="text-emerald-400" /> Günlük Kayıt & Alım Raporu (Son 14 Gün)
+                                <Calendar size={20} className="text-emerald-400" /> Günlük Kayıt & Alım Raporu ({dailyTitleSuffix})
+                                {dailyHistoryLoading && <Loader2 size={16} className="animate-spin text-emerald-400 ml-1" />}
                             </h3>
                             <p className="text-xs text-slate-400 mt-0.5">
                                 Her gün kaç kişi kayıt olmuş, o günün kayıtlarından kaçı ödeme yapmış ve gün içinde toplam kaç kişi kaç TL kazandırmış (detay için satıra tıklayın).
                             </p>
                         </div>
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-2 flex-wrap">
+                            <div className="flex bg-slate-900/80 p-1 rounded-xl border border-white/10 flex-wrap">
+                                {[
+                                    { id: '14d', label: '14 Gün' },
+                                    { id: '30d', label: '30 Gün' },
+                                    { id: '90d', label: '90 Gün' },
+                                    { id: 'all', label: 'Tümü' },
+                                    { id: 'custom', label: 'Tarih Seç' },
+                                ].map((opt) => (
+                                    <button
+                                        key={opt.id}
+                                        type="button"
+                                        onClick={() => {
+                                            if (opt.id === 'custom') {
+                                                setDailyRangeMode('custom');
+                                                loadDailyReportHistory('custom', dailyStart, dailyEnd);
+                                            } else {
+                                                loadDailyReportHistory(opt.id);
+                                            }
+                                        }}
+                                        className={`px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition ${
+                                            dailyRangeMode === opt.id
+                                                ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/25'
+                                                : 'text-slate-400 hover:text-white'
+                                        }`}
+                                    >
+                                        {opt.label}
+                                    </button>
+                                ))}
+                            </div>
+                            {dailyRangeMode === 'custom' && (
+                                <div className="flex items-center gap-1.5 bg-slate-900/80 p-1 rounded-xl border border-white/10">
+                                    <input
+                                        type="date"
+                                        value={dailyStart}
+                                        max={todayTrDate}
+                                        onChange={(e) => setDailyStart(e.target.value)}
+                                        className="bg-slate-950 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg border border-white/10 focus:outline-none focus:border-emerald-500"
+                                    />
+                                    <span className="text-slate-500 text-xs font-bold">–</span>
+                                    <input
+                                        type="date"
+                                        value={dailyEnd}
+                                        max={todayTrDate}
+                                        onChange={(e) => setDailyEnd(e.target.value)}
+                                        className="bg-slate-950 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg border border-white/10 focus:outline-none focus:border-emerald-500"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => loadDailyReportHistory('custom', dailyStart, dailyEnd)}
+                                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black uppercase transition"
+                                    >
+                                        Getir
+                                    </button>
+                                </div>
+                            )}
+                        </div>
                     </div>
-                    <div className="overflow-x-auto">
+
+                    {/* Dönem Özeti Şeridi */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                        <div className="bg-slate-900/60 border border-white/5 rounded-xl px-3.5 py-2.5">
+                            <div className="text-[10px] font-bold uppercase text-slate-400">Dönem Kayıt</div>
+                            <div className="text-sm font-black text-blue-300 mt-0.5">{dailyTotals.registered.toLocaleString('tr-TR')} üye</div>
+                        </div>
+                        <div className="bg-slate-900/60 border border-white/5 rounded-xl px-3.5 py-2.5">
+                            <div className="text-[10px] font-bold uppercase text-slate-400">Kayıttan Ödeyen</div>
+                            <div className="text-sm font-black text-amber-300 mt-0.5">
+                                {dailyTotals.cohortPaying.toLocaleString('tr-TR')} kişi <span className="text-[11px] text-amber-200/80">(%{totalCohortRate})</span>
+                            </div>
+                        </div>
+                        <div className="bg-slate-900/60 border border-white/5 rounded-xl px-3.5 py-2.5">
+                            <div className="text-[10px] font-bold uppercase text-slate-400">Toplam Sipariş</div>
+                            <div className="text-sm font-black text-slate-200 mt-0.5">{dailyTotals.totalOrders.toLocaleString('tr-TR')} sipariş</div>
+                        </div>
+                        <div className="bg-slate-900/60 border border-white/5 rounded-xl px-3.5 py-2.5">
+                            <div className="text-[10px] font-bold uppercase text-slate-400">Dönem Net Kazanç (-%35)</div>
+                            <div className="text-sm font-black text-emerald-400 mt-0.5">
+                                ₺{dailyTotals.totalRevenue.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}
+                                {dailyTotals.grossTotalRevenue > 0 && (
+                                    <span className="ml-1.5 text-[10px] font-medium text-slate-500">
+                                        (Brüt ₺{dailyTotals.grossTotalRevenue.toLocaleString('tr-TR', { maximumFractionDigits: 2 })})
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="overflow-x-auto max-h-[560px] overflow-y-auto rounded-xl border border-white/5">
                         <table className="w-full text-left border-collapse min-w-[680px]">
-                            <thead>
+                            <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur">
                                 <tr className="border-b border-white/10 text-[10px] font-black uppercase tracking-widest text-slate-400">
                                     <th className="py-3 px-3">Tarih</th>
                                     <th className="py-3 px-3">Kayıt Olan</th>
@@ -886,15 +1037,15 @@ export default function Dashboard() {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-white/5 text-xs">
-                                {stats.dailyReport.map((day, idx) => (
+                                {activeDailyRows.map((day) => (
                                     <tr
                                         key={day.date}
                                         onClick={() => openDrawer('revenue', { start: day.date, end: day.date })}
                                         className="hover:bg-white/[0.04] transition cursor-pointer group"
                                     >
                                         <td className="py-3 px-3 font-bold text-white whitespace-nowrap">
-                                            {new Date(`${day.date}T12:00:00`).toLocaleDateString('tr-TR', { day: '2-digit', month: 'short', weekday: 'short' })}
-                                            {idx === 0 && <span className="ml-2 px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 text-[9px] font-black uppercase">Bugün</span>}
+                                            {new Date(`${day.date}T12:00:00`).toLocaleDateString('tr-TR', { day: '2-digit', month: 'short', year: dailyRangeMode !== '14d' ? '2-digit' : undefined, weekday: 'short' })}
+                                            {day.date === todayTrDate && <span className="ml-2 px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 text-[9px] font-black uppercase">Bugün</span>}
                                         </td>
                                         <td className="py-3 px-3 font-black text-blue-300">
                                             {day.registered} üye
@@ -921,7 +1072,8 @@ export default function Dashboard() {
                         </table>
                     </div>
                 </div>
-            )}
+                );
+            })()}
 
             {/* Row 4: Gelişmiş Yeni Kayıt Olanlar (Kıyaslama % & Ödeme Oranı %) */}
             {stats?.newUsers && (

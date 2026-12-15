@@ -211,7 +211,7 @@ const HeroPackageCard = React.memo(({ pack, handlePurchaseIntent, baseRate, bord
                                 ]}
                             >
                                 <LinearGradient
-                                    colors={['transparent', 'rgba(255, 224, 125, 0.14)', 'transparent']}
+                                    colors={['transparent', 'rgba(255, 232, 150, 0.24)', 'rgba(255, 250, 220, 0.14)', 'transparent']}
                                     start={{ x: 0, y: 0 }}
                                     end={{ x: 1, y: 0 }}
                                     style={StyleSheet.absoluteFill}
@@ -243,20 +243,17 @@ const HeroPackageCard = React.memo(({ pack, handlePurchaseIntent, baseRate, bord
                                 </View>
                             </View>
 
-                            <View style={styles.heroCtaCushionWrap}>
-                                <LinearGradient
-                                    colors={['#FFF0A6', '#FFD451', '#E89B0C']}
-                                    start={{ x: 0, y: 0 }}
-                                    end={{ x: 0, y: 1 }}
-                                    style={styles.heroCtaBtn}
-                                >
-                                    <View pointerEvents="none" style={styles.cushionGlossTop} />
-                                    <Text style={styles.heroCtaPrice}>{product.priceString}</Text>
-                                    <View style={styles.heroCtaArrow}>
-                                        <Ionicons name="chevron-forward" size={14} color="#FFE07D" />
-                                    </View>
-                                </LinearGradient>
-                            </View>
+                            <LinearGradient
+                                colors={['#F7CE68', '#E09F1F']}
+                                start={{ x: 0, y: 0 }}
+                                end={{ x: 1, y: 1 }}
+                                style={styles.heroCtaBtn}
+                            >
+                                <Text style={styles.heroCtaPrice}>{product.priceString}</Text>
+                                <View style={styles.heroCtaArrow}>
+                                    <Ionicons name="chevron-forward" size={13} color="#F7CE68" />
+                                </View>
+                            </LinearGradient>
                         </View>
                     </LinearGradient>
                 </View>
@@ -278,12 +275,31 @@ const HeroPackageCard = React.memo(({ pack, handlePurchaseIntent, baseRate, bord
     );
 });
 
-const CoinPackageCard = React.memo(({ pack, handlePurchaseIntent, isCheapest, baseRate, isFullWidth, borderBeamAnim }) => {
+const lerpByte = (a, b, t) => Math.round(a + (b - a) * t);
+const lerpHex = (fromRgb, toRgb, t) =>
+    `rgb(${lerpByte(fromRgb[0], toRgb[0], t)}, ${lerpByte(fromRgb[1], toRgb[1], t)}, ${lerpByte(fromRgb[2], toRgb[2], t)})`;
+
+// Gently lifts card brightness & rose-wine warmth step-by-step from smallest pack to largest pack
+const getProgressivePackagePalette = (index = 0, totalCount = 9) => {
+    const denom = Math.max(1, totalCount - 1);
+    const t = Math.min(1, Math.max(0, index / denom));
+    const startColor = lerpHex([40, 16, 26], [76, 28, 49], t);   // #28101A -> #4C1C31
+    const endColor = lerpHex([27, 10, 18], [52, 18, 34], t);     // #1B0A12 -> #341222
+    const borderAlpha = (0.24 + t * 0.24).toFixed(2);
+    const accentAlpha = (0.30 + t * 0.34).toFixed(2);
+    return {
+        colors: [startColor, endColor],
+        borderColor: `rgba(255, 136, 168, ${borderAlpha})`,
+        topAccentColor: `rgba(255, 150, 180, ${accentAlpha})`,
+    };
+};
+
+const CoinPackageCard = React.memo(({ pack, index = 0, totalCount = 9, handlePurchaseIntent, isCheapest, baseRate, isFullWidth, borderBeamAnim }) => {
     const product = pack.product;
     const coinAmount = getCoinAmount(pack);
     const realAdvantage = computeAdvantage(coinAmount, product.price, baseRate);
-    const isGoldPopular = coinAmount === 700;
-    const isMatteRoseTier = coinAmount <= 400;
+    const isGoldPopular = false;
+    const stepPalette = getProgressivePackagePalette(index, totalCount);
 
     const pressScale = useRef(new Animated.Value(1)).current;
     const handlePressIn = () => {
@@ -310,18 +326,14 @@ const CoinPackageCard = React.memo(({ pack, handlePurchaseIntent, isCheapest, ba
     const cardColors = isGoldPopular
         ? ['#3A1F0B', '#241013', '#42230E']
         : isCheapest
-        ? ['#3A0E20', '#230914', '#2E0B1A']
-        : isMatteRoseTier
-        ? ['#29121C', '#1D0C14']
-        : ['#301321', '#210C16'];
+        ? ['#4D1C33', '#331122']
+        : stepPalette.colors;
 
     const borderColor = isGoldPopular
         ? 'rgba(255, 212, 81, 0.62)'
         : isCheapest
-        ? 'rgba(255, 77, 121, 0.6)'
-        : isMatteRoseTier
-        ? 'rgba(244, 114, 142, 0.30)'
-        : 'rgba(255, 130, 165, 0.36)';
+        ? 'rgba(255, 105, 145, 0.58)'
+        : stepPalette.borderColor;
 
     if (isFullWidth) {
         return (
@@ -369,20 +381,17 @@ const CoinPackageCard = React.memo(({ pack, handlePurchaseIntent, isCheapest, ba
                             </View>
                         </View>
 
-                        <View style={styles.priceCushionFullWrap}>
-                            <LinearGradient
-                                colors={['#FF6594', '#E83E50', '#B5123E']}
-                                start={{ x: 0, y: 0 }}
-                                end={{ x: 0, y: 1 }}
-                                style={styles.priceButtonFull}
-                            >
-                                <View pointerEvents="none" style={styles.cushionGlossTop} />
-                                <Text style={styles.priceButtonText}>{product.priceString}</Text>
-                                <View style={styles.priceButtonFullArrow}>
-                                    <Ionicons name="chevron-forward" size={13} color="#FFF" />
-                                </View>
-                            </LinearGradient>
-                        </View>
+                        <LinearGradient
+                            colors={['#E83E50', '#AD1443']}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 1 }}
+                            style={styles.priceButtonFull}
+                        >
+                            <Text style={styles.priceButtonText}>{product.priceString}</Text>
+                            <View style={styles.priceButtonFullArrow}>
+                                <Ionicons name="chevron-forward" size={13} color="#FFF" />
+                            </View>
+                        </LinearGradient>
                     </LinearGradient>
 
                     {isCheapest && (
@@ -436,6 +445,18 @@ const CoinPackageCard = React.memo(({ pack, handlePurchaseIntent, isCheapest, ba
                         </Animated.View>
                     )}
 
+                    {/* Subtle Top Satin Accent Line */}
+                    <LinearGradient
+                        colors={
+                            isGoldPopular
+                                ? ['transparent', 'rgba(255, 212, 81, 0.72)', 'transparent']
+                                : ['transparent', stepPalette.topAccentColor, 'transparent']
+                        }
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 0 }}
+                        style={styles.cardTopAccentLine}
+                    />
+
                     {/* Tiered Coin Visual */}
                     <View style={styles.coinImageContainer}>
                         <CoinStackVisual coinAmount={coinAmount} />
@@ -462,20 +483,25 @@ const CoinPackageCard = React.memo(({ pack, handlePurchaseIntent, isCheapest, ba
                         )}
                     </View>
 
-                    {/* 3D Cushion Price CTA Button */}
-                    <View style={isGoldPopular ? styles.priceCushionGoldWrap : styles.priceCushionRoseWrap}>
-                        <LinearGradient
-                            colors={isGoldPopular ? ['#FFF0A6', '#FFD451', '#E89B0C'] : ['#FF6594', '#E83E50', '#B5123E']}
-                            start={{ x: 0, y: 0 }}
-                            end={{ x: 0, y: 1 }}
-                            style={styles.priceButton}
-                        >
-                            <View pointerEvents="none" style={styles.cushionGlossTop} />
-                            <Text style={[styles.priceButtonText, isGoldPopular && { color: '#1A0A00' }]}>
-                                {product.priceString}
-                            </Text>
-                        </LinearGradient>
-                    </View>
+                    {/* Sleek Satin Price Pill */}
+                    <LinearGradient
+                        colors={isGoldPopular ? ['#F7CE68', '#E09F1F'] : ['#E83E50', '#AD1443']}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={[
+                            styles.priceButton,
+                            isGoldPopular ? styles.priceButtonGoldBorder : styles.priceButtonRoseBorder,
+                        ]}
+                    >
+                        <Text style={[styles.priceButtonText, isGoldPopular && { color: '#211004' }]}>
+                            {product.priceString}
+                        </Text>
+                        <Ionicons
+                            name="chevron-forward"
+                            size={12}
+                            color={isGoldPopular ? 'rgba(33, 16, 4, 0.75)' : 'rgba(255, 255, 255, 0.8)'}
+                        />
+                    </LinearGradient>
                 </LinearGradient>
 
                 {isGoldPopular && (
@@ -594,17 +620,22 @@ export default function ShopScreen({ navigation, route }) {
     }, [currentUserId]);
 
     // Lightweight Hero border light beam animation started after navigation transition settles
-    const { shouldAnimate } = useScreenActive();
+    const { isActive, reducedMotion } = useScreenActive();
+    const allowBeamAnim = isActive && !reducedMotion;
     const borderBeamAnim = useRef(new Animated.Value(0)).current;
+    const balanceBorderSpinAnim = useRef(new Animated.Value(0)).current;
 
     useEffect(() => {
-        if (!shouldAnimate) {
+        if (!allowBeamAnim) {
             borderBeamAnim.stopAnimation();
             borderBeamAnim.setValue(0);
+            balanceBorderSpinAnim.stopAnimation();
+            balanceBorderSpinAnim.setValue(0);
             return;
         }
 
         let beamLoop = null;
+        let spinLoop = null;
         const task = InteractionManager.runAfterInteractions(() => {
             beamLoop = Animated.loop(
                 Animated.sequence([
@@ -618,13 +649,29 @@ export default function ShopScreen({ navigation, route }) {
                 ])
             );
             beamLoop.start();
+
+            spinLoop = Animated.loop(
+                Animated.timing(balanceBorderSpinAnim, {
+                    toValue: 1,
+                    duration: 4200,
+                    easing: Easing.linear,
+                    useNativeDriver: true,
+                })
+            );
+            spinLoop.start();
         });
 
         return () => {
             task.cancel?.();
             beamLoop?.stop();
+            spinLoop?.stop();
         };
-    }, [shouldAnimate, borderBeamAnim]);
+    }, [allowBeamAnim, borderBeamAnim, balanceBorderSpinAnim]);
+
+    const balanceBorderRotate = balanceBorderSpinAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: ['0deg', '360deg'],
+    });
 
     useFocusEffect(
         React.useCallback(() => {
@@ -1057,19 +1104,49 @@ export default function ShopScreen({ navigation, route }) {
         : [];
 
     return (
-        <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+        <View style={[styles.container, { backgroundColor: '#1C0B13' }]}>
             <StatusBar barStyle={themeMode === 'dark' ? "light-content" : "dark-content"} />
+            {/* Seamless Full-Screen Fiora Velvet Wine Gradient */}
             <LinearGradient
-                colors={themeMode === 'dark' ? ['#2D0B16', '#1A050B', '#140307'] : ['#fdf2f8', '#fae8ff', '#f3e8ff']}
+                colors={themeMode === 'dark'
+                    ? ['#3A1527', '#260F1B', '#1C0B13', '#301221']
+                    : ['#fdf2f8', '#fae8ff', '#f3e8ff']}
+                locations={themeMode === 'dark' ? [0, 0.32, 0.68, 1] : undefined}
                 style={StyleSheet.absoluteFill}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
+                start={{ x: 0.15, y: 0 }}
+                end={{ x: 0.85, y: 1 }}
             />
+            {/* Seamless Top & Bottom Silk Glow Overlay (Full-screen to prevent any box seam) */}
+            {themeMode === 'dark' && (
+                <LinearGradient
+                    colors={[
+                        'rgba(232, 62, 80, 0.16)',
+                        'rgba(255, 176, 32, 0.04)',
+                        'transparent',
+                        'rgba(181, 18, 62, 0.14)',
+                    ]}
+                    locations={[0, 0.22, 0.58, 1]}
+                    start={{ x: 0.5, y: 0 }}
+                    end={{ x: 0.5, y: 1 }}
+                    style={StyleSheet.absoluteFill}
+                    pointerEvents="none"
+                />
+            )}
 
             <SafeAreaView style={styles.safeArea}>
                 <View style={styles.header}>
-                    <TouchableOpacity onPress={() => navigation.goBack()} style={[styles.backBtn, { backgroundColor: theme.colors.glass }]}>
-                        <Ionicons name="chevron-back" size={24} color={theme.colors.text} />
+                    <TouchableOpacity
+                        onPress={() => navigation.goBack()}
+                        style={[
+                            styles.backBtn,
+                            {
+                                backgroundColor: themeMode === 'dark' ? 'rgba(255, 255, 255, 0.08)' : theme.colors.glass,
+                                borderWidth: 1,
+                                borderColor: themeMode === 'dark' ? 'rgba(255, 184, 204, 0.18)' : 'transparent',
+                            }
+                        ]}
+                    >
+                        <Ionicons name="chevron-back" size={22} color={theme.colors.text} />
                     </TouchableOpacity>
                     <Text style={[styles.headerTitle, { color: theme.colors.text }]}>Coin Mağazası</Text>
                     <View style={{ width: 44 }} />
@@ -1077,23 +1154,60 @@ export default function ShopScreen({ navigation, route }) {
 
                 <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
                     {/* Balance Card */}
-                    <View style={[styles.balanceCard, { backgroundColor: 'rgba(255, 197, 61, 0.08)', borderColor: STORE_THEME.colors.accentGold, borderWidth: 1 }]}>
-                        <View style={styles.balanceInfo}>
-                            <Text style={styles.balanceLabel}>Mevcut Bakiyen</Text>
-                            <AnimatedBalanceNumber
-                                value={balance}
-                                style={[styles.balanceValue, { color: STORE_THEME.colors.accentGold }]}
-                            />
+                    <View style={styles.balanceFrameOuter}>
+                        <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.balanceBorderSpinnerHost]}>
+                            <Animated.View
+                                style={{
+                                    width: width * 1.4,
+                                    height: width * 1.4,
+                                    transform: allowBeamAnim ? [{ rotate: balanceBorderRotate }] : undefined,
+                                }}
+                            >
+                                <LinearGradient
+                                    colors={['#FFFBEF', '#FFE169', '#D97706', '#FDE047', '#FFFBEF']}
+                                    locations={[0, 0.25, 0.5, 0.78, 1]}
+                                    start={{ x: 0, y: 0 }}
+                                    end={{ x: 1, y: 1 }}
+                                    style={StyleSheet.absoluteFill}
+                                />
+                            </Animated.View>
                         </View>
+                        <LinearGradient
+                            colors={['#3D1E11', '#271018', '#1D0B13']}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 1 }}
+                            style={styles.balanceCard}
+                        >
+                            <View style={styles.balanceInfo}>
+                                <Text style={styles.balanceLabel}>Mevcut Bakiye</Text>
+                                <View style={styles.balanceValueRow}>
+                                    <AnimatedBalanceNumber
+                                        value={balance}
+                                        style={[styles.balanceValue, { color: '#FFE35C' }]}
+                                    />
+                                    <LinearGradient
+                                        colors={['rgba(255, 216, 56, 0.22)', 'rgba(255, 196, 36, 0.10)']}
+                                        start={{ x: 0, y: 0 }}
+                                        end={{ x: 1, y: 1 }}
+                                        style={styles.balanceCoinBadge}
+                                    >
+                                        <Text style={styles.balanceCoinBadgeText}>COIN</Text>
+                                    </LinearGradient>
+                                </View>
+                            </View>
 
-                        <View style={styles.balanceIconWrapper}>
-                            <Image
-                                source={COIN_IMAGE}
-                                fadeDuration={0}
-                                style={{ width: 62, height: 62 }}
-                                resizeMode="contain"
-                            />
-                        </View>
+                            <LinearGradient
+                                colors={['rgba(255, 216, 56, 0.18)', 'rgba(255, 185, 28, 0.08)']}
+                                style={styles.balanceMedallionOuter}
+                            >
+                                <Image
+                                    source={COIN_IMAGE}
+                                    fadeDuration={0}
+                                    style={styles.balanceCoinLogo}
+                                    resizeMode="contain"
+                                />
+                            </LinearGradient>
+                        </LinearGradient>
                     </View>
 
                     {/* Dealer Promotion */}
@@ -1149,10 +1263,11 @@ export default function ShopScreen({ navigation, route }) {
                                         key={pack.product.identifier}
                                         pack={pack}
                                         index={index}
+                                        totalCount={activeOfferings.length}
                                         handlePurchaseIntent={handlePurchaseIntent}
                                         isCheapest={pack.product.identifier === cheapestPackId}
                                         baseRate={dynamicBaseRate}
-                                        borderBeamAnim={shouldAnimate ? borderBeamAnim : null}
+                                        borderBeamAnim={allowBeamAnim ? borderBeamAnim : null}
                                     />
                                 ))}
                             </View>
@@ -1163,7 +1278,7 @@ export default function ShopScreen({ navigation, route }) {
                                     pack={popularPack}
                                     handlePurchaseIntent={handlePurchaseIntent}
                                     baseRate={dynamicBaseRate}
-                                    borderBeamAnim={shouldAnimate ? borderBeamAnim : null}
+                                    borderBeamAnim={allowBeamAnim ? borderBeamAnim : null}
                                 />
                             )}
 
@@ -1175,6 +1290,7 @@ export default function ShopScreen({ navigation, route }) {
                                             key={pack.product.identifier}
                                             pack={pack}
                                             index={index + preHeroOfferings.length + 1}
+                                            totalCount={activeOfferings.length}
                                             handlePurchaseIntent={handlePurchaseIntent}
                                             isCheapest={pack.product.identifier === cheapestPackId}
                                             baseRate={dynamicBaseRate}
@@ -1246,15 +1362,32 @@ const styles = StyleSheet.create({
         paddingTop: 10,
         paddingBottom: 32,
     },
+    balanceFrameOuter: {
+        position: 'relative',
+        borderRadius: 20,
+        padding: 1.8,
+        marginBottom: 14,
+        backgroundColor: 'rgba(255, 224, 96, 0.78)',
+        overflow: 'hidden',
+        shadowColor: '#FDE047',
+        shadowOffset: { width: 0, height: 3 },
+        shadowOpacity: 0.18,
+        shadowRadius: 10,
+        elevation: 5,
+    },
+    balanceBorderSpinnerHost: {
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
     balanceCard: {
+        zIndex: 2,
         minHeight: 102,
-        borderRadius: 22,
+        borderRadius: 18.2,
         paddingHorizontal: 20,
-        paddingVertical: 16,
+        paddingVertical: 15,
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        marginBottom: 14,
         overflow: 'hidden',
     },
     balanceInfo: {
@@ -1262,15 +1395,37 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     balanceLabel: {
-        color: 'rgba(255,255,255,0.8)',
+        color: 'rgba(255, 232, 160, 0.9)',
         fontSize: 13,
         fontWeight: '600',
-        marginBottom: 3,
+        marginBottom: 4,
+    },
+    balanceValueRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
     },
     balanceValue: {
-        fontSize: 34,
+        fontSize: 36,
+        lineHeight: 40,
         fontWeight: '900',
         fontVariant: ['tabular-nums'],
+        letterSpacing: -0.5,
+        includeFontPadding: false,
+    },
+    balanceCoinBadge: {
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: 'rgba(255, 220, 64, 0.55)',
+        marginTop: 2,
+    },
+    balanceCoinBadgeText: {
+        color: '#FFE670',
+        fontSize: 11,
+        fontWeight: '800',
+        letterSpacing: 1,
     },
     shimmerLayer: {
         position: 'absolute',
@@ -1280,12 +1435,19 @@ const styles = StyleSheet.create({
         width: 140,
         zIndex: 1,
     },
-    balanceIconWrapper: {
-        width: 64,
-        height: 64,
+    balanceMedallionOuter: {
+        width: 60,
+        height: 60,
+        borderRadius: 30,
+        borderWidth: 1.5,
+        borderColor: 'rgba(255, 220, 64, 0.52)',
         alignItems: 'center',
         justifyContent: 'center',
         zIndex: 2,
+    },
+    balanceCoinLogo: {
+        width: 46,
+        height: 46,
     },
     sectionTitle: {
         fontSize: 16,
@@ -1392,19 +1554,6 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         marginTop: 3,
     },
-    heroCtaCushionWrap: {
-        borderRadius: 99,
-        borderTopWidth: 1,
-        borderTopColor: 'rgba(255, 251, 230, 0.85)',
-        borderBottomWidth: 3.5,
-        borderBottomColor: '#A15C00',
-        shadowColor: '#F59E0B',
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.35,
-        shadowRadius: 6,
-        elevation: 5,
-        overflow: 'hidden',
-    },
     heroCtaBtn: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -1412,18 +1561,10 @@ const styles = StyleSheet.create({
         gap: 6,
         paddingLeft: 12,
         paddingRight: 8,
-        paddingVertical: 7.5,
+        paddingVertical: 8,
         borderRadius: 99,
-        overflow: 'hidden',
-    },
-    cushionGlossTop: {
-        position: 'absolute',
-        top: 1,
-        left: 6,
-        right: 6,
-        height: '44%',
-        borderRadius: 99,
-        backgroundColor: 'rgba(255, 255, 255, 0.24)',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 240, 190, 0.45)',
     },
     ctaShimmer: {
         position: 'absolute',
@@ -1469,6 +1610,13 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between',
         overflow: 'hidden',
     },
+    cardTopAccentLine: {
+        position: 'absolute',
+        top: 0,
+        left: 16,
+        right: 16,
+        height: 1.5,
+    },
     cardTopRibbonWrap: {
         position: 'absolute',
         top: -8,
@@ -1508,19 +1656,6 @@ const styles = StyleSheet.create({
         fontWeight: '800',
         letterSpacing: 0.6,
     },
-    priceCushionFullWrap: {
-        borderRadius: 99,
-        borderTopWidth: 1,
-        borderTopColor: 'rgba(255, 215, 228, 0.6)',
-        borderBottomWidth: 3.5,
-        borderBottomColor: '#7D0B2B',
-        shadowColor: '#E83E50',
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.32,
-        shadowRadius: 6,
-        elevation: 5,
-        overflow: 'hidden',
-    },
     priceButtonFull: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -1530,7 +1665,8 @@ const styles = StyleSheet.create({
         paddingRight: 8,
         paddingVertical: 8,
         borderRadius: 99,
-        overflow: 'hidden',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 165, 190, 0.36)',
     },
     priceButtonFullArrow: {
         width: 18,
@@ -1639,43 +1775,23 @@ const styles = StyleSheet.create({
         fontSize: 7.5,
         fontWeight: '600',
     },
-    priceCushionRoseWrap: {
-        width: '100%',
-        marginTop: 3,
-        borderRadius: 11,
-        borderTopWidth: 1,
-        borderTopColor: 'rgba(255, 215, 228, 0.52)',
-        borderBottomWidth: 3.5,
-        borderBottomColor: '#7D0B2B',
-        shadowColor: '#E83E50',
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.28,
-        shadowRadius: 5,
-        elevation: 4,
-        overflow: 'hidden',
-    },
-    priceCushionGoldWrap: {
-        width: '100%',
-        marginTop: 3,
-        borderRadius: 11,
-        borderTopWidth: 1,
-        borderTopColor: 'rgba(255, 251, 230, 0.85)',
-        borderBottomWidth: 3.5,
-        borderBottomColor: '#A15C00',
-        shadowColor: '#F59E0B',
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.34,
-        shadowRadius: 6,
-        elevation: 5,
-        overflow: 'hidden',
-    },
     priceButton: {
-        paddingVertical: 6.5,
-        paddingHorizontal: 8,
-        borderRadius: 10,
+        flexDirection: 'row',
+        paddingVertical: 7,
+        paddingHorizontal: 10,
+        borderRadius: 11,
         width: '100%',
         alignItems: 'center',
-        overflow: 'hidden',
+        justifyContent: 'center',
+        gap: 4,
+        marginTop: 3,
+        borderWidth: 1,
+    },
+    priceButtonRoseBorder: {
+        borderColor: 'rgba(255, 165, 190, 0.34)',
+    },
+    priceButtonGoldBorder: {
+        borderColor: 'rgba(255, 240, 185, 0.48)',
     },
     priceButtonText: {
         color: 'white',

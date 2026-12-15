@@ -1,5 +1,10 @@
+const fs = require('fs');
+const path = require('path');
 const cloudinary = require('cloudinary').v2;
 const { isR2Url, extractR2KeyFromUrl, deleteR2ObjectByUrl } = require('./r2StorageService');
+
+const DEFAULT_CHAT_MEDIA_TTL_DAYS = Math.max(1, parseInt(process.env.CHAT_MEDIA_TTL_DAYS || '14', 10) || 14);
+const EXPIRED_CHAT_MEDIA_TEXT = `⏳ Bu medyanın ${DEFAULT_CHAT_MEDIA_TTL_DAYS} günlük saklama süresi doldu.`;
 
 const PROTECTED_URL_SOURCES = [
     { name: 'users.avatar_url', sql: "SELECT avatar_url AS val FROM users WHERE avatar_url ILIKE '%cloudinary%'" },
@@ -148,9 +153,10 @@ async function deleteCloudinaryUrlIfUnused(database, rawUrl) {
     }
 }
 
-async function cleanupExpiredMediaAndRejectedPhotos(database, { minRejectedAgeHours = 24 } = {}) {
+async function cleanupExpiredMediaAndRejectedPhotos(database, { minRejectedAgeHours = 24, chatMediaTtlDays = DEFAULT_CHAT_MEDIA_TTL_DAYS } = {}) {
     let deletedStories = 0;
     let deletedRejectedPhotos = 0;
+    let expiredChatMediaMessages = 0;
     let destroyedCloudinaryAssets = 0;
 
     // 1. Expired stories (past 1h grace window)
@@ -198,7 +204,76 @@ async function cleanupExpiredMediaAndRejectedPhotos(database, { minRejectedAgeHo
         console.warn('[CLOUDINARY_CLEANUP] Rejected photos cleanup warning:', err.message);
     }
 
-    return { deletedStories, deletedRejectedPhotos, destroyedCloudinaryAssets };
+    // 3. Expired chat visual media (TTL: default 14 days)
+    const ttlDays = Math.max(1, parseInt(chatMediaTtlDays, 10) || DEFAULT_CHAT_MEDIA_TTL_DAYS);
+    const expiredText = ttlDays === DEFAULT_CHAT_MEDIA_TTL_DAYS
+        ? EXPIRED_CHAT_MEDIA_TEXT
+        : `⏳ Bu medyanın ${ttlDays} günlük saklama süresi doldu.`;
+    try {
+        const expChatRes = await database.query(
+            `WITH expired_targets AS (
+                SELECT id, content
+                FROM messages
+                WHERE content_type IN ('image', 'video', 'locked_image', 'locked_video')
+                  AND created_at < NOW() - ($1 || ' days')::interval
+                  AND content IS NOT NULL
+                  AND BTRIM(content) <> ''
+                  AND (
+                      content LIKE 'r2-private://%'
+                      OR content LIKE 'http://%'
+                      OR content LIKE 'https://%'
+                      OR content LIKE '/uploads/%'
+                  )
+                ORDER BY created_at ASC
+                LIMIT 500
+            ),
+            updated AS (
+                UPDATE messages m
+                SET content = $2,
+                    content_type = 'text',
+                    is_unlocked = TRUE,
+                    unlock_cost = 0
+                FROM expired_targets et
+                WHERE m.id = et.id
+                RETURNING et.content AS old_content
+            )
+            SELECT old_content FROM updated`,
+            [String(ttlDays), expiredText]
+        );
+        expiredChatMediaMessages = expChatRes.rowCount || 0;
+
+        const uniqueExpiredUrls = Array.from(
+            new Set(expChatRes.rows.map((r) => String(r.old_content || '').trim()).filter(Boolean))
+        );
+        const uploadsDir = path.join(__dirname, '..', 'uploads');
+
+        for (const mediaUrl of uniqueExpiredUrls) {
+            if (isR2Url(mediaUrl) || mediaUrl.includes('cloudinary')) {
+                const delRes = await deleteCloudinaryUrlIfUnused(database, mediaUrl);
+                if (delRes.deleted) destroyedCloudinaryAssets++;
+            } else if (mediaUrl.includes('/uploads/')) {
+                try {
+                    const fileName = mediaUrl.split('/uploads/').pop()?.split('?')[0];
+                    if (fileName && !fileName.includes('..') && !fileName.includes('/')) {
+                        const stillUsed = await isCloudinaryPublicIdReferenced(database, fileName);
+                        if (!stillUsed) {
+                            const localPath = path.join(uploadsDir, fileName);
+                            if (fs.existsSync(localPath)) {
+                                fs.unlinkSync(localPath);
+                                destroyedCloudinaryAssets++;
+                            }
+                        }
+                    }
+                } catch (localErr) {
+                    console.warn('[CHAT_MEDIA_TTL] Local file cleanup warning:', localErr.message);
+                }
+            }
+        }
+    } catch (err) {
+        console.warn('[CHAT_MEDIA_TTL] Chat media cleanup warning:', err.message);
+    }
+
+    return { deletedStories, deletedRejectedPhotos, expiredChatMediaMessages, destroyedCloudinaryAssets };
 }
 
 async function collectProtectedPublicIds(database) {
@@ -311,22 +386,26 @@ function startCloudinaryCleanupScheduler(database) {
 
     const runSweep = async () => {
         try {
-            const res = await cleanupExpiredMediaAndRejectedPhotos(database, { minRejectedAgeHours: 24 });
-            if (res.deletedStories > 0 || res.deletedRejectedPhotos > 0 || res.destroyedCloudinaryAssets > 0) {
-                console.log('[CLOUDINARY_CLEANUP] Scheduled cleanup:', res);
+            const res = await cleanupExpiredMediaAndRejectedPhotos(database, {
+                minRejectedAgeHours: 24,
+                chatMediaTtlDays: DEFAULT_CHAT_MEDIA_TTL_DAYS,
+            });
+            if (res.deletedStories > 0 || res.deletedRejectedPhotos > 0 || res.expiredChatMediaMessages > 0 || res.destroyedCloudinaryAssets > 0) {
+                console.log('[MEDIA_TTL_CLEANUP] Scheduled cleanup:', res);
             }
         } catch (err) {
-            console.warn('[CLOUDINARY_CLEANUP] Scheduler error:', err.message);
+            console.warn('[MEDIA_TTL_CLEANUP] Scheduler error:', err.message);
         }
     };
 
     const initTimer = setTimeout(runSweep, 90 * 1000);
     initTimer.unref?.();
-    const interval = setInterval(runSweep, 12 * 60 * 60 * 1000);
+    const interval = setInterval(runSweep, 6 * 60 * 60 * 1000);
     interval.unref?.();
 }
 
 module.exports = {
+    DEFAULT_CHAT_MEDIA_TTL_DAYS,
     parseCloudinaryAssetRef,
     extractPublicIdsFromText,
     isCloudinaryPublicIdReferenced,

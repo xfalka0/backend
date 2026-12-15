@@ -89,7 +89,7 @@ const adminAutoEngagementRoutes = require('./routes/adminAutoEngagement');
 const dailyStreakRoutes = require('./routes/dailyStreakRoutes');
 const destinyMatchRoutes = require('./routes/destinyMatchRoutes');
 const profileCompletionRoutes = require('./routes/profileCompletionRoutes');
-const { getDashboardOverviewStats, getDashboardRangeStats } = require('./services/adminStatsService');
+const { getDashboardOverviewStats, getDashboardRangeStats, getDailyReportHistory } = require('./services/adminStatsService');
 const {
     deleteCloudinaryUrlIfUnused,
     cleanupExpiredMediaAndRejectedPhotos,
@@ -2928,6 +2928,17 @@ app.get('/api/admin/stats/range', authenticateToken, authorizeRole('admin', 'sup
     }
 });
 
+// GET ADMIN DAILY COHORT & REVENUE HISTORY (Extended days / All history / Custom dates)
+app.get('/api/admin/stats/daily-report', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+    try {
+        const payload = await getDailyReportHistory(req);
+        res.json(payload);
+    } catch (err) {
+        console.error('[ADMIN DAILY REPORT HISTORY ERROR]:', err);
+        res.status(500).json({ error: err.message });
+    }
+});
+
 // GET ADMIN ACTIVITIES
 app.get('/api/admin/activities', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
     try {
@@ -4429,7 +4440,7 @@ app.post('/api/admin/maintenance/cleanup', authenticateToken, authorizeRole('adm
                 }
             }
             const cldCleanup = await cleanupExpiredMediaAndRejectedPhotos(db, { minRejectedAgeHours: 0 });
-            count += cldCleanup.deletedStories + cldCleanup.deletedRejectedPhotos;
+            count += cldCleanup.deletedStories + cldCleanup.deletedRejectedPhotos + (cldCleanup.expiredChatMediaMessages || 0);
             res.json({ success: true, count, details: cldCleanup });
         } else if (type === 'cloudinary_orphans') {
             const summary = await runCloudinaryOrphanCleanup(db, { dryRun: false });

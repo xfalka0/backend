@@ -11,12 +11,12 @@ import Animated, {
 import { LinearGradient } from 'expo-linear-gradient';
 import { useScreenActive } from '../../utils/useScreenActive';
 
-const StoryRing = ({ children, onPress, hasNewStory = true, size = 76 }) => {
+const StoryRing = ({ children, onPress, hasNewStory = true, size = 76, isStatic = false }) => {
     const rotation = useSharedValue(0);
     const { shouldAnimate } = useScreenActive();
 
     useEffect(() => {
-        if (hasNewStory && shouldAnimate) {
+        if (hasNewStory && shouldAnimate && !isStatic) {
             rotation.value = 0;
             rotation.value = withRepeat(
                 withTiming(360, { duration: 3200, easing: Easing.linear }),
@@ -30,7 +30,7 @@ const StoryRing = ({ children, onPress, hasNewStory = true, size = 76 }) => {
         return () => {
             cancelAnimation(rotation);
         };
-    }, [hasNewStory, shouldAnimate, rotation]);
+    }, [hasNewStory, shouldAnimate, isStatic, rotation]);
 
     const animatedStyle = useAnimatedStyle(() => ({
         transform: [{ rotate: `${rotation.value}deg` }],
@@ -54,27 +54,49 @@ const StoryRing = ({ children, onPress, hasNewStory = true, size = 76 }) => {
         >
             {hasNewStory ? (
                 <>
-                    {/* Rotating Gradient Ring */}
-                    <Animated.View
-                        pointerEvents="none"
-                        style={[
-                            styles.gradientContainer,
-                            animatedStyle,
-                            {
-                                position: 'absolute',
-                                width: ringSize,
-                                height: ringSize,
-                                borderRadius: ringSize / 2
-                            }
-                        ]}
-                    >
-                        <LinearGradient
-                            colors={['#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4']}
-                            start={{ x: 0, y: 0 }}
-                            end={{ x: 1, y: 1 }}
-                            style={{ width: ringSize, height: ringSize, borderRadius: ringSize / 2 }}
-                        />
-                    </Animated.View>
+                    {/* Gradient Ring (static View when feed optimization requested) */}
+                    {isStatic ? (
+                        <View
+                            pointerEvents="none"
+                            style={[
+                                styles.gradientContainer,
+                                {
+                                    position: 'absolute',
+                                    width: ringSize,
+                                    height: ringSize,
+                                    borderRadius: ringSize / 2
+                                }
+                            ]}
+                        >
+                            <LinearGradient
+                                colors={['#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4']}
+                                start={{ x: 0, y: 0 }}
+                                end={{ x: 1, y: 1 }}
+                                style={{ width: ringSize, height: ringSize, borderRadius: ringSize / 2 }}
+                            />
+                        </View>
+                    ) : (
+                        <Animated.View
+                            pointerEvents="none"
+                            style={[
+                                styles.gradientContainer,
+                                animatedStyle,
+                                {
+                                    position: 'absolute',
+                                    width: ringSize,
+                                    height: ringSize,
+                                    borderRadius: ringSize / 2
+                                }
+                            ]}
+                        >
+                            <LinearGradient
+                                colors={['#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4']}
+                                start={{ x: 0, y: 0 }}
+                                end={{ x: 1, y: 1 }}
+                                style={{ width: ringSize, height: ringSize, borderRadius: ringSize / 2 }}
+                            />
+                        </Animated.View>
+                    )}
 
                     {/* Dark Ring Gap */}
                     <View

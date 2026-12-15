@@ -19,6 +19,35 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getStreakAppearance } from '../utils/streakTheme';
 import { scheduleAfterTabTransition } from '../utils/useScreenActive';
 
+const MONTH_SHORT_TR = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+
+const formatChatTimeLabel = (isoString) => {
+    if (!isoString) return '';
+    try {
+        const date = new Date(isoString);
+        if (Number.isNaN(date.getTime())) return '';
+        const now = new Date();
+        const isToday =
+            date.getFullYear() === now.getFullYear() &&
+            date.getMonth() === now.getMonth() &&
+            date.getDate() === now.getDate();
+        if (isToday) {
+            const hr = String(date.getHours()).padStart(2, '0');
+            const min = String(date.getMinutes()).padStart(2, '0');
+            return `${hr}:${min}`;
+        }
+        const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+        const isYesterday =
+            date.getFullYear() === yesterday.getFullYear() &&
+            date.getMonth() === yesterday.getMonth() &&
+            date.getDate() === yesterday.getDate();
+        if (isYesterday) return 'Dün';
+        return `${date.getDate()} ${MONTH_SHORT_TR[date.getMonth()] || ''}`.trim();
+    } catch (e) {
+        return '';
+    }
+};
+
 const OnlinePulse = ({ themeMode, theme }) => {
     return (
         <View style={[
@@ -38,6 +67,7 @@ export default function MessagesScreen({ navigation, route }) {
     const { theme, themeMode } = useTheme();
     const [searchText, setSearchText] = useState('');
     const [showSearch, setShowSearch] = useState(false);
+    const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'unread'
     const [chats, setChats] = useState([]);
     const [loading, setLoading] = useState(true);
     const [page, setPage] = useState(0);
@@ -248,7 +278,7 @@ export default function MessagesScreen({ navigation, route }) {
         }
     };
 
-    const filteredChats = React.useMemo(() => {
+    const { filteredChats, filterCounts } = React.useMemo(() => {
         // Create a copy of existing chats and merge pending invitations into them
         let mergedChats = chats.map(chat => {
             if (!pendingInvitations || pendingInvitations.length === 0) return chat;
@@ -305,12 +335,18 @@ export default function MessagesScreen({ navigation, route }) {
             ];
         }
 
-        let result = searchText 
+        const unreadCount = mergedChats.filter(c => (c.unread_count || 0) > 0 || c.is_agency_invite).length;
+
+        let result = searchText
             ? mergedChats.filter(chat => chat.name?.toLowerCase().includes(searchText.toLowerCase()))
             : [...mergedChats];
 
+        if (activeFilter === 'unread') {
+            result = result.filter(chat => (chat.unread_count || 0) > 0 || chat.is_agency_invite);
+        }
+
         // Sort: Strictly by date (Newest First) - with NaN protection
-        return [...result].sort((a, b) => {
+        const sorted = [...result].sort((a, b) => {
             if (a.is_family_chat) return -1;
             if (b.is_family_chat) return 1;
 
@@ -323,7 +359,15 @@ export default function MessagesScreen({ navigation, route }) {
             
             return finalB - finalA;
         });
-    }, [chats, pendingInvitations, familyChat, searchText, user?.id]);
+
+        return {
+            filteredChats: sorted,
+            filterCounts: {
+                all: mergedChats.length,
+                unread: unreadCount,
+            },
+        };
+    }, [chats, pendingInvitations, familyChat, searchText, activeFilter, user?.id]);
 
     const renderChatItem = React.useCallback(({ item, index }) => {
         const hasUnread = item.unread_count > 0;
@@ -533,7 +577,7 @@ export default function MessagesScreen({ navigation, route }) {
                                             opacity: hasUnread ? 1 : 0.6
                                         }
                                     ]}>
-                                        {item.last_message_at ? new Date(item.last_message_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                                        {formatChatTimeLabel(item.last_message_at)}
                                     </Text>
                                     {hasUnread && (
                                         <LinearGradient
@@ -554,6 +598,136 @@ export default function MessagesScreen({ navigation, route }) {
         );
     }, [user, navigation, themeMode, theme]);
 
+    const handleCoinPress = React.useCallback(() => navigation.navigate('Shop'), [navigation]);
+    const handleExplorePress = React.useCallback(() => navigation.navigate('Keşfet'), [navigation]);
+    const handleResellerPress = React.useCallback(() => {
+        navigation.navigate('OperatorProfile', {
+            operator: { id: 66, user_id: 66, name: 'FS Coin Bayi', display_name: 'FS Coin Bayi' },
+            user
+        });
+    }, [navigation, user]);
+
+    const coinBannerElement = React.useMemo(() => (
+        <PremiumCoinCard
+            onCoinPress={handleCoinPress}
+            onExplorePress={handleExplorePress}
+            onResellerPress={handleResellerPress}
+        />
+    ), [handleCoinPress, handleExplorePress, handleResellerPress]);
+
+    const listHeaderComponent = React.useMemo(() => {
+        const isDark = themeMode === 'dark';
+        const filterTabs = [
+            { key: 'all', label: 'Tümü', count: 0 },
+            { key: 'unread', label: 'Okunmamış', count: filterCounts.unread },
+        ];
+
+        return (
+            <>
+                <View style={{ height: insets.top + 10 }} />
+                {coinBannerElement}
+
+                <View style={[styles.headerContainer, { zIndex: 100 }]}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                        <Text style={[styles.title, { color: theme.colors.text }]} numberOfLines={1}>Sohbetler</Text>
+                    </View>
+                    <TouchableOpacity
+                        onPress={() => setShowSearch(prev => !prev)}
+                        style={{
+                            padding: 8,
+                            borderRadius: 20,
+                            backgroundColor: showSearch ? 'rgba(139, 92, 246, 0.2)' : 'transparent'
+                        }}
+                    >
+                        <Ionicons name="search-outline" size={24} color={showSearch ? '#8b5cf6' : theme.colors.text} />
+                    </TouchableOpacity>
+                </View>
+
+                {/* Filter Pills */}
+                <View style={styles.filterPillsRow}>
+                    {filterTabs.map(tab => {
+                        const isActive = activeFilter === tab.key;
+                        return (
+                            <TouchableOpacity
+                                key={tab.key}
+                                activeOpacity={0.8}
+                                onPress={() => setActiveFilter(tab.key)}
+                                style={styles.filterPillTouch}
+                            >
+                                {isActive ? (
+                                    <LinearGradient
+                                        colors={['#ec4899', '#8b5cf6']}
+                                        start={{ x: 0, y: 0 }}
+                                        end={{ x: 1, y: 0 }}
+                                        style={styles.filterPillActive}
+                                    >
+                                        <Text style={styles.filterPillTextActive}>{tab.label}</Text>
+                                        {tab.count > 0 && (
+                                            <View style={styles.filterCountChipActive}>
+                                                <Text style={styles.filterCountTextActive}>{tab.count}</Text>
+                                            </View>
+                                        )}
+                                    </LinearGradient>
+                                ) : (
+                                    <View
+                                        style={[
+                                            styles.filterPillInactive,
+                                            {
+                                                backgroundColor: isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(15, 23, 42, 0.05)',
+                                                borderColor: isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(15, 23, 42, 0.08)',
+                                            }
+                                        ]}
+                                    >
+                                        <Text style={[styles.filterPillTextInactive, { color: theme.colors.textSecondary }]}>
+                                            {tab.label}
+                                        </Text>
+                                        {tab.count > 0 && (
+                                            <View style={[
+                                                styles.filterCountChipInactive,
+                                                { backgroundColor: isDark ? 'rgba(236, 72, 153, 0.22)' : 'rgba(236, 72, 153, 0.14)' }
+                                            ]}>
+                                                <Text style={[styles.filterCountTextInactive, { color: isDark ? '#F9A8D4' : '#DB2777' }]}>
+                                                    {tab.count}
+                                                </Text>
+                                            </View>
+                                        )}
+                                    </View>
+                                )}
+                            </TouchableOpacity>
+                        );
+                    })}
+                </View>
+
+                {/* Search Bar */}
+                {showSearch && (
+                    <View style={{ paddingHorizontal: 20, marginBottom: 12 }}>
+                        <View style={{
+                            flexDirection: 'row', alignItems: 'center',
+                            backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)',
+                            borderRadius: 12, paddingHorizontal: 12, height: 46
+                        }}>
+                            <Ionicons name="search" size={20} color={theme.colors.textSecondary} style={{ marginRight: 10 }} />
+                            <TextInput
+                                placeholder="Sohbetlerde ara..."
+                                placeholderTextColor={theme.colors.textSecondary}
+                                style={{ flex: 1, color: theme.colors.text, fontSize: 14 }}
+                                value={searchText}
+                                onChangeText={setSearchText}
+                            />
+                            {searchText.length > 0 && (
+                                <TouchableOpacity onPress={() => setSearchText('')}>
+                                    <Ionicons name="close-circle" size={18} color={theme.colors.textSecondary} />
+                                </TouchableOpacity>
+                            )}
+                        </View>
+                    </View>
+                )}
+            </>
+        );
+    }, [insets.top, coinBannerElement, themeMode, theme, showSearch, searchText, activeFilter, filterCounts]);
+
+    const chatKeyExtractor = React.useCallback((item) => item.id.toString(), []);
+
     return (
         <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
             {themeMode === 'dark' && (
@@ -572,16 +746,17 @@ export default function MessagesScreen({ navigation, route }) {
             ) : (
                 <FlatList
                     data={filteredChats}
-                    keyExtractor={item => item.id.toString()}
+                    keyExtractor={chatKeyExtractor}
                     renderItem={renderChatItem}
                     initialNumToRender={10}
                     maxToRenderPerBatch={8}
-                    windowSize={5}
+                    updateCellsBatchingPeriod={40}
+                    windowSize={11}
                     removeClippedSubviews={Platform.OS === 'android'}
                     contentContainerStyle={styles.list}
                     showsVerticalScrollIndicator={false}
                     onEndReached={() => {
-                        if (!loadingMore && hasMore && !searchText) {
+                        if (!loadingMore && hasMore && !searchText && activeFilter === 'all') {
                             fetchChats(page + 1);
                         }
                     }}
@@ -598,61 +773,15 @@ export default function MessagesScreen({ navigation, route }) {
                             </View>
                         ) : <View style={{ height: 20 }} />
                     }
-                    ListHeaderComponent={(
-                        <>
-                            <View style={{ height: insets.top + 10 }} />
-                            <PremiumCoinCard
-                                onCoinPress={() => navigation.navigate('Shop')}
-                                onExplorePress={() => navigation.navigate('Keşfet')}
-                                onResellerPress={() => navigation.navigate('OperatorProfile', { operator: { id: 66, user_id: 66, name: 'FS Coin Bayi', display_name: 'FS Coin Bayi' }, user })}
-                            />
-                            
-                            <View style={[styles.headerContainer, { zIndex: 100 }]}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                                    <Text style={[styles.title, { color: theme.colors.text }]} numberOfLines={1}>Sohbetler</Text>
-                                </View>
-                                <TouchableOpacity
-                                    onPress={() => setShowSearch(!showSearch)}
-                                    style={{
-                                        padding: 8,
-                                        borderRadius: 20,
-                                        backgroundColor: showSearch ? 'rgba(139, 92, 246, 0.2)' : 'transparent'
-                                    }}
-                                >
-                                    <Ionicons name="search-outline" size={24} color={showSearch ? '#8b5cf6' : theme.colors.text} />
-                                </TouchableOpacity>
-                            </View>
-
-                            {/* Search Bar */}
-                            {showSearch && (
-                                <View style={{ paddingHorizontal: 20, marginBottom: 15 }}>
-                                    <View style={{
-                                        flexDirection: 'row', alignItems: 'center',
-                                        backgroundColor: themeMode === 'dark' ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)',
-                                        borderRadius: 12, paddingHorizontal: 12, height: 46
-                                    }}>
-                                        <Ionicons name="search" size={20} color={theme.colors.textSecondary} style={{ marginRight: 10 }} />
-                                        <TextInput
-                                            placeholder="Sohbetlerde ara..."
-                                            placeholderTextColor={theme.colors.textSecondary}
-                                            style={{ flex: 1, color: theme.colors.text, fontSize: 14 }}
-                                            value={searchText}
-                                            onChangeText={setSearchText}
-                                        />
-                                        {searchText.length > 0 && (
-                                            <TouchableOpacity onPress={() => setSearchText('')}>
-                                                <Ionicons name="close-circle" size={18} color={theme.colors.textSecondary} />
-                                            </TouchableOpacity>
-                                        )}
-                                    </View>
-                                </View>
-                            )}
-                        </>
-                    )}
+                    ListHeaderComponent={listHeaderComponent}
                     ListEmptyComponent={!loading && (
                         <AnimatedEmptyState
-                            icon="chatbubble-ellipses-outline"
-                            title="Sohbet Kutusu Boş"
+                            icon={activeFilter === 'unread' ? 'mail-open-outline' : 'chatbubble-ellipses-outline'}
+                            title={
+                                activeFilter === 'unread'
+                                    ? 'Okunmamış Mesaj Yok'
+                                    : 'Sohbet Kutusu Boş'
+                            }
                             description="Henüz kimseyle mesajlaşmadın. Keşfet sekmesinden yeni insanlarla tanışmaya başla!"
                             colors={['#ec4899', '#8b5cf6']}
                         />
@@ -673,7 +802,63 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         paddingHorizontal: 20,
         marginTop: 10,
-        marginBottom: 15,
+        marginBottom: 10,
+    },
+    filterPillsRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 20,
+        marginBottom: 12,
+        gap: 8,
+    },
+    filterPillTouch: {
+        borderRadius: 16,
+    },
+    filterPillActive: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 13,
+        paddingVertical: 6.5,
+        borderRadius: 16,
+        gap: 6,
+    },
+    filterPillInactive: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 16,
+        borderWidth: 1,
+        gap: 6,
+    },
+    filterPillTextActive: {
+        color: '#FFFFFF',
+        fontSize: 12.5,
+        fontWeight: '700',
+    },
+    filterPillTextInactive: {
+        fontSize: 12.5,
+        fontWeight: '600',
+    },
+    filterCountChipActive: {
+        backgroundColor: 'rgba(255, 255, 255, 0.24)',
+        paddingHorizontal: 6,
+        paddingVertical: 1,
+        borderRadius: 9,
+    },
+    filterCountTextActive: {
+        color: '#FFFFFF',
+        fontSize: 10.5,
+        fontWeight: '800',
+    },
+    filterCountChipInactive: {
+        paddingHorizontal: 6,
+        paddingVertical: 1,
+        borderRadius: 9,
+    },
+    filterCountTextInactive: {
+        fontSize: 10.5,
+        fontWeight: '800',
     },
     title: {
         fontSize: 28,

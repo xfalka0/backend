@@ -1,11 +1,11 @@
 export const STORE_THEME = {
     colors: {
-        backgroundGradient: ['#2B121C', '#1A0D13'],
-        primaryGradient: ['#FF3D6E', '#C2185B'],
+        backgroundGradient: ['#361425', '#230E18', '#1C0B13', '#2E1120'],
+        primaryGradient: ['#E83E50', '#991B4D'],
         accentGold: '#FFC53D',
         goldGlow: 'rgba(255, 197, 61, 0.25)',
-        surfaceDark: 'rgba(255, 255, 255, 0.05)',
-        surfaceDarkBorder: 'rgba(255, 255, 255, 0.1)',
+        surfaceDark: 'rgba(255, 255, 255, 0.055)',
+        surfaceDarkBorder: 'rgba(255, 184, 204, 0.16)',
         surfaceSelectedBg: 'rgba(255, 197, 61, 0.06)',
         textWhite: '#FFFFFF',
         textMuted: '#C5B3B8',

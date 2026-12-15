@@ -38,6 +38,138 @@ async function ensureStatsIndexes() {
     return statsIndexesPromise;
 }
 
+function formatDailyReportRows(rows) {
+    return (rows || []).map((row) => ({
+        date: row.date,
+        registered: row.registered,
+        cohortPaying: row.cohort_paying,
+        cohortRatePct: row.registered > 0 ? Number(((row.cohort_paying / row.registered) * 100).toFixed(1)) : 0,
+        cohortRevenue: toNet(row.cohort_revenue || 0),
+        grossCohortRevenue: toGross(row.cohort_revenue || 0),
+        totalBuyers: row.total_buyers,
+        totalOrders: row.total_orders,
+        totalRevenue: toNet(row.total_revenue || 0),
+        grossTotalRevenue: toGross(row.total_revenue || 0)
+    }));
+}
+
+async function queryDailyReportByDates(startDateStr, endDateStr) {
+    const res = await db.query(`
+        WITH rng AS (
+            SELECT
+                $1::date AS s_date,
+                $2::date AS e_date,
+                (($1::date)::timestamp AT TIME ZONE '${TR_TZ}') AS s_at,
+                ((($2::date + 1)::timestamp) AT TIME ZONE '${TR_TZ}') AS e_at
+        ),
+        days AS (
+            SELECT generate_series(rng.s_date, rng.e_date, INTERVAL '1 day')::date AS day
+            FROM rng
+        ),
+        pay_totals AS (
+            SELECT p.user_id::text AS uid, COALESCE(SUM(p.amount), 0)::numeric(12,2) AS paid_total
+            FROM payments p CROSS JOIN rng
+            WHERE COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')
+              AND p.created_at >= rng.s_at
+            GROUP BY p.user_id::text
+        ),
+        u_cohort AS (
+            SELECT
+                ((u.created_at AT TIME ZONE 'UTC') AT TIME ZONE '${TR_TZ}')::date AS reg_day,
+                COUNT(*) FILTER (WHERE COALESCE(pt.paid_total, 0) > 0)::int AS cohort_paying_count,
+                COALESCE(pt.paid_total, 0) AS user_paid_total
+            FROM users u
+            CROSS JOIN rng
+            LEFT JOIN pay_totals pt ON pt.uid = u.id::text
+            WHERE u.role = 'user'
+              AND COALESCE(u.account_status, 'active') != 'deleted'
+              AND u.created_at >= rng.s_at
+              AND u.created_at < rng.e_at
+            GROUP BY 1, u.id, pt.paid_total
+        ),
+        u_day_agg AS (
+            SELECT reg_day AS day,
+                   COUNT(*)::int AS registered_count,
+                   SUM(cohort_paying_count)::int AS cohort_paying_count,
+                   COALESCE(SUM(user_paid_total), 0)::numeric(12,2) AS cohort_revenue
+            FROM u_cohort
+            GROUP BY reg_day
+        ),
+        p_day_agg AS (
+            SELECT ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE '${TR_TZ}')::date AS day,
+                   COUNT(DISTINCT p.user_id)::int AS day_buyers_count,
+                   COUNT(*)::int AS day_orders_count,
+                   COALESCE(SUM(p.amount), 0)::numeric(12,2) AS day_revenue
+            FROM payments p CROSS JOIN rng
+            WHERE COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')
+              AND p.created_at >= rng.s_at
+              AND p.created_at < rng.e_at
+            GROUP BY 1
+        )
+        SELECT
+            TO_CHAR(d.day, 'YYYY-MM-DD') AS date,
+            COALESCE(ua.registered_count, 0)::int AS registered,
+            COALESCE(ua.cohort_paying_count, 0)::int AS cohort_paying,
+            COALESCE(ua.cohort_revenue, 0)::numeric(12,2) AS cohort_revenue,
+            COALESCE(pa.day_buyers_count, 0)::int AS total_buyers,
+            COALESCE(pa.day_orders_count, 0)::int AS total_orders,
+            COALESCE(pa.day_revenue, 0)::numeric(12,2) AS total_revenue
+        FROM days d
+        LEFT JOIN u_day_agg ua ON ua.day = d.day
+        LEFT JOIN p_day_agg pa ON pa.day = d.day
+        ORDER BY d.day DESC
+    `, [startDateStr, endDateStr]);
+    return formatDailyReportRows(res.rows);
+}
+
+async function getDailyReportHistory(req) {
+    await ensureStatsIndexes();
+    const todayTr = new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10);
+    let start;
+    let end;
+
+    if (req.query.start || req.query.end) {
+        const parsed = parseDateRange(req.query.start, req.query.end);
+        start = parsed.start;
+        end = parsed.end > todayTr ? todayTr : parsed.end;
+    } else if (String(req.query.days || '').toLowerCase() === 'all') {
+        const minRes = await db.query(`
+            SELECT TO_CHAR(
+                LEAST(
+                    COALESCE((SELECT MIN(((created_at AT TIME ZONE 'UTC') AT TIME ZONE '${TR_TZ}')::date) FROM users WHERE role = 'user' AND COALESCE(account_status, 'active') != 'deleted'), CURRENT_DATE),
+                    COALESCE((SELECT MIN(((created_at AT TIME ZONE 'UTC') AT TIME ZONE '${TR_TZ}')::date) FROM payments WHERE COALESCE(status, 'completed') IN ('completed', 'completed_vip')), CURRENT_DATE)
+                ),
+                'YYYY-MM-DD'
+            ) AS min_day
+        `);
+        const minDay = minRes.rows[0]?.min_day || todayTr;
+        const minTs = new Date(`${minDay}T00:00:00Z`).getTime();
+        const maxBackTs = new Date(`${todayTr}T00:00:00Z`).getTime() - 730 * 86400000;
+        start = minTs < maxBackTs ? new Date(maxBackTs).toISOString().slice(0, 10) : minDay;
+        end = todayTr;
+    } else {
+        const days = Math.min(Math.max(parseInt(req.query.days || '30', 10) || 30, 1), 730);
+        const startTs = new Date(`${todayTr}T00:00:00Z`).getTime() - (days - 1) * 86400000;
+        start = new Date(startTs).toISOString().slice(0, 10);
+        end = todayTr;
+    }
+
+    // Clamp span to max 730 days
+    const sTs = new Date(`${start}T00:00:00Z`).getTime();
+    const eTs = new Date(`${end}T00:00:00Z`).getTime();
+    if (eTs - sTs > 730 * 86400000) {
+        start = new Date(eTs - 730 * 86400000).toISOString().slice(0, 10);
+    }
+
+    const rows = await queryDailyReportByDates(start, end);
+    return {
+        start,
+        end,
+        daysCount: rows.length,
+        rows
+    };
+}
+
 function calcDeltaPct(current, previous) {
     const cur = Number(current) || 0;
     const prev = Number(previous) || 0;
@@ -887,18 +1019,7 @@ async function computeDashboardOverviewStats(req) {
             amount: toGross(p.amount || 0),
             netAmount: toNet(p.amount || 0)
         })),
-        dailyReport: dailyReportRes.rows.map((row) => ({
-            date: row.date,
-            registered: row.registered,
-            cohortPaying: row.cohort_paying,
-            cohortRatePct: row.registered > 0 ? Number(((row.cohort_paying / row.registered) * 100).toFixed(1)) : 0,
-            cohortRevenue: toNet(row.cohort_revenue || 0),
-            grossCohortRevenue: toGross(row.cohort_revenue || 0),
-            totalBuyers: row.total_buyers,
-            totalOrders: row.total_orders,
-            totalRevenue: toNet(row.total_revenue || 0),
-            grossTotalRevenue: toGross(row.total_revenue || 0)
-        })),
+        dailyReport: formatDailyReportRows(dailyReportRes.rows),
         newUsers: {
             counts: {
                 today: parseInt(np.today_count || 0, 10),
@@ -1124,5 +1245,6 @@ async function getDashboardRangeStats(req) {
 module.exports = {
     getDashboardOverviewStats,
     getDashboardRangeStats,
+    getDailyReportHistory,
     getLivePulseStats
 };

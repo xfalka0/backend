@@ -6,7 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
-import { API_URL } from '../config';
+import { API_URL, MINES_GAME_ENABLED } from '../config';
 import { useTheme } from '../contexts/ThemeContext';
 import VipFrame from '../components/ui/VipFrame';
 import VipBadge from '../components/ui/VipBadge';
@@ -358,12 +358,14 @@ export default function HomeScreen({ navigation, route }) {
                             }
                         }).catch(() => {});
 
-                        axios.get(`${API_URL}/games/mines/config`, { timeout: 5000 })
-                            .then(res => {
-                                if (isFocusedRef.current && typeof res.data?.enabled === 'boolean') {
-                                    setMinesGameEnabled(res.data.enabled);
-                                }
-                            }).catch(() => {});
+                        if (MINES_GAME_ENABLED) {
+                            axios.get(`${API_URL}/games/mines/config`, { timeout: 5000 })
+                                .then(res => {
+                                    if (isFocusedRef.current && typeof res.data?.enabled === 'boolean') {
+                                        setMinesGameEnabled(res.data.enabled);
+                                    }
+                                }).catch(() => {});
+                        }
 
                         const freshBal = await useAppStore.getState().syncBalanceWithServer({ force: false });
                         if (freshBal !== undefined && freshBal !== null && isFocusedRef.current) {
@@ -791,7 +793,7 @@ export default function HomeScreen({ navigation, route }) {
                 />
             </View>
 
-            {minesGameEnabled && (
+            {MINES_GAME_ENABLED && minesGameEnabled && (
                 <TouchableOpacity
                     activeOpacity={0.86}
                     style={styles.partyBannerWrapper}

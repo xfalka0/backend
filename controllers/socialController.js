@@ -6,25 +6,49 @@ const jwt = require('jsonwebtoken');
 const { SECRET_KEY } = require('../middleware/auth');
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-let commentSchemaInitialized = false;
+const INT_ID_REGEX = /^\d+$/;
+const isValidEntityId = (val) => {
+    if (val === undefined || val === null) return false;
+    const s = String(val).trim();
+    return UUID_REGEX.test(s) || INT_ID_REGEX.test(s);
+};
+let commentSchemaPromise = null;
 
 async function ensureCommentInteractionsSchema() {
-    if (commentSchemaInitialized) return;
-    try {
-        await db.query('ALTER TABLE post_comments ADD COLUMN IF NOT EXISTS parent_id UUID');
-        await db.query('ALTER TABLE post_comments ADD COLUMN IF NOT EXISTS reply_to_user_name TEXT');
-        await db.query(`
-            CREATE TABLE IF NOT EXISTS post_comment_likes (
-                comment_id UUID REFERENCES post_comments(id) ON DELETE CASCADE,
-                user_id TEXT NOT NULL,
-                created_at TIMESTAMP DEFAULT NOW(),
-                PRIMARY KEY (comment_id, user_id)
-            )
-        `);
-        commentSchemaInitialized = true;
-    } catch (err) {
-        console.warn('[SOCIAL] Comment schema migration warning:', err.message);
+    if (!commentSchemaPromise) {
+        commentSchemaPromise = (async () => {
+            const typeRes = await db.query(`
+                SELECT
+                    (SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'post_comments'::regclass AND attname = 'id' AND NOT attisdropped) AS comment_id_type,
+                    (SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'post_comments'::regclass AND attname = 'parent_id' AND NOT attisdropped) AS parent_id_type
+            `);
+            const commentIdType = (typeRes.rows[0]?.comment_id_type || 'UUID').trim();
+            const existingParentType = typeRes.rows[0]?.parent_id_type ? typeRes.rows[0].parent_id_type.trim() : null;
+
+            if (!existingParentType) {
+                await db.query(`ALTER TABLE post_comments ADD COLUMN IF NOT EXISTS parent_id ${commentIdType}`);
+            } else if (existingParentType.toLowerCase() !== commentIdType.toLowerCase()) {
+                await db.query(
+                    `ALTER TABLE post_comments ALTER COLUMN parent_id TYPE ${commentIdType} USING NULL`
+                ).catch(() => {});
+            }
+
+            await db.query('ALTER TABLE post_comments ADD COLUMN IF NOT EXISTS reply_to_user_name TEXT');
+            await db.query(`
+                CREATE TABLE IF NOT EXISTS post_comment_likes (
+                    comment_id ${commentIdType} REFERENCES post_comments(id) ON DELETE CASCADE,
+                    user_id TEXT NOT NULL,
+                    created_at TIMESTAMP DEFAULT NOW(),
+                    PRIMARY KEY (comment_id, user_id)
+                )
+            `);
+        })().catch((err) => {
+            commentSchemaPromise = null;
+            console.warn('[SOCIAL] Comment schema migration warning:', err.message);
+            throw err;
+        });
     }
+    return commentSchemaPromise;
 }
 
 function getOptionalUserId(req) {
@@ -185,6 +209,7 @@ exports.toggleStoryLike = async (req, res) => {
 // GET POST COMMENTS
 exports.getPostComments = async (req, res) => {
     const postId = req.params.id;
+    if (!isValidEntityId(postId)) return res.json([]);
     const viewerId = getOptionalUserId(req);
     try {
         await ensureCommentInteractionsSchema();
@@ -192,18 +217,18 @@ exports.getPostComments = async (req, res) => {
             SELECT c.*,
                    u.display_name as "userName",
                    u.avatar_url as avatar,
-                   COALESCE((SELECT COUNT(*)::int FROM post_comment_likes l WHERE l.comment_id = c.id), 0) as likes_count,
+                   COALESCE((SELECT COUNT(*)::int FROM post_comment_likes l WHERE l.comment_id::TEXT = c.id::TEXT), 0) as likes_count,
                    CASE
                        WHEN $2::TEXT <> '' AND EXISTS(
-                           SELECT 1 FROM post_comment_likes l WHERE l.comment_id = c.id AND l.user_id = $2::TEXT
+                           SELECT 1 FROM post_comment_likes l WHERE l.comment_id::TEXT = c.id::TEXT AND l.user_id::TEXT = $2::TEXT
                        ) THEN true
                        ELSE false
                    END as liked
             FROM post_comments c
             JOIN users u ON c.user_id::TEXT = u.id::TEXT
-            WHERE c.post_id = $1
+            WHERE c.post_id::TEXT = $1::TEXT
             ORDER BY c.created_at ASC
-        `, [postId, viewerId]);
+        `, [String(postId), viewerId]);
         res.json(result.rows.map(r => sanitizeUser(r, req)));
     } catch (err) {
         console.error('[SOCIAL] Get comments error:', err.message);
@@ -217,11 +242,11 @@ exports.addPostComment = async (req, res) => {
     const actorId = req.user?.id || req.body.user_id;
     const { content, parent_id, reply_to_user_name } = req.body;
 
-    if (!actorId || !content || !String(content).trim()) {
+    if (!actorId || !isValidEntityId(postId) || !content || !String(content).trim()) {
         return res.status(400).json({ error: 'Eksik bilgi.' });
     }
 
-    const cleanParentId = parent_id && UUID_REGEX.test(String(parent_id)) ? String(parent_id) : null;
+    const cleanParentId = isValidEntityId(parent_id) ? String(parent_id).trim() : null;
     const cleanReplyName = reply_to_user_name ? String(reply_to_user_name).trim().slice(0, 80) : null;
 
     try {
@@ -256,21 +281,21 @@ exports.toggleCommentLike = async (req, res) => {
     const commentId = req.params.id;
     const actorId = (req.user?.id || req.body?.user_id || '').toString();
 
-    if (!actorId || !UUID_REGEX.test(String(commentId))) {
+    if (!actorId || !isValidEntityId(commentId)) {
         return res.status(400).json({ error: 'Geçersiz yorum veya kullanıcı bilgisi.' });
     }
 
     try {
         await ensureCommentInteractionsSchema();
         const existing = await db.query(
-            'SELECT 1 FROM post_comment_likes WHERE comment_id = $1 AND user_id = $2',
+            'SELECT 1 FROM post_comment_likes WHERE comment_id::TEXT = $1::TEXT AND user_id::TEXT = $2::TEXT',
             [commentId, actorId]
         );
 
         let liked = false;
         if (existing.rows.length > 0) {
             await db.query(
-                'DELETE FROM post_comment_likes WHERE comment_id = $1 AND user_id = $2',
+                'DELETE FROM post_comment_likes WHERE comment_id::TEXT = $1::TEXT AND user_id::TEXT = $2::TEXT',
                 [commentId, actorId]
             );
             liked = false;
@@ -283,7 +308,7 @@ exports.toggleCommentLike = async (req, res) => {
         }
 
         const countRes = await db.query(
-            'SELECT COUNT(*)::int as cnt FROM post_comment_likes WHERE comment_id = $1',
+            'SELECT COUNT(*)::int as cnt FROM post_comment_likes WHERE comment_id::TEXT = $1::TEXT',
             [commentId]
         );
         res.json({

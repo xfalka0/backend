@@ -4,7 +4,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, SafeAreaVi
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import axios from 'axios';
-import { API_URL } from '../config';
+import { API_URL, MINES_GAME_ENABLED } from '../config';
 import { useTheme } from '../contexts/ThemeContext';
 import { PurchaseService } from '../services/purchaseService';
 import { useEffect, useState, useRef } from 'react';
@@ -639,13 +639,15 @@ export default function ShopScreen({ navigation, route }) {
                     })
                     .catch(() => {});
 
-                axios.get(`${API_URL}/games/mines/config`, { timeout: 5000 })
-                    .then(cfgRes => {
-                        if (mounted && typeof cfgRes.data?.enabled === 'boolean') {
-                            setMinesGameEnabled(cfgRes.data.enabled);
-                        }
-                    })
-                    .catch(() => {});
+                if (MINES_GAME_ENABLED) {
+                    axios.get(`${API_URL}/games/mines/config`, { timeout: 5000 })
+                        .then(cfgRes => {
+                            if (mounted && typeof cfgRes.data?.enabled === 'boolean') {
+                                setMinesGameEnabled(cfgRes.data.enabled);
+                            }
+                        })
+                        .catch(() => {});
+                }
             } catch (err) {
                 console.error('[Shop] Fetch error:', err);
                 if (mounted) setLoading(false);
@@ -1015,7 +1017,7 @@ export default function ShopScreen({ navigation, route }) {
                         </View>
                     </TouchableOpacity>
 
-                    {minesGameEnabled && (
+                    {MINES_GAME_ENABLED && minesGameEnabled && (
                         <TouchableOpacity
                             onPress={() => navigation.navigate('MinesGame', { user: useAppStore.getState().user || { id: currentUserId, balance } })}
                             style={[styles.dealerPromoContainer, { marginTop: 10 }]}

@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const TOTAL_CELLS = 25; // 5x5 grid
 
 const DEFAULT_SETTINGS = {
-    enabled: true,
+    enabled: false,
     rtp_percent: 92,
     min_bet: 10,
     max_bet: 500,
@@ -20,7 +20,7 @@ async function ensureMinesGameSchema(db) {
     await db.query(`
         CREATE TABLE IF NOT EXISTS mines_game_settings (
             id INTEGER PRIMARY KEY DEFAULT 1,
-            enabled BOOLEAN NOT NULL DEFAULT TRUE,
+            enabled BOOLEAN NOT NULL DEFAULT FALSE,
             rtp_percent INTEGER NOT NULL DEFAULT 92,
             min_bet INTEGER NOT NULL DEFAULT 10,
             max_bet INTEGER NOT NULL DEFAULT 500,

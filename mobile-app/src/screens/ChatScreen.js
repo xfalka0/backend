@@ -4,6 +4,7 @@ import { useFocusEffect } from '@react-navigation/native';
 
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
+import { BlurView } from 'expo-blur';
 import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import io from 'socket.io-client';
@@ -3008,9 +3009,43 @@ export default function ChatScreen({ route, navigation }) {
                     right: 0,
                     height: 56,
                     zIndex: 20,
+                    elevation: 8,
                     justifyContent: 'center',
                 }}
             >
+                {/* Frosted Glass Top Bar Backdrop (sits strictly behind header text/buttons) */}
+                <View
+                    pointerEvents="none"
+                    style={{
+                        position: 'absolute',
+                        top: -insets.top,
+                        left: 0,
+                        right: 0,
+                        height: insets.top + 58,
+                        zIndex: 0,
+                        overflow: 'hidden',
+                        borderBottomWidth: 1,
+                        borderBottomColor: themeMode === 'dark' ? 'rgba(244, 114, 142, 0.18)' : 'rgba(139, 92, 246, 0.14)',
+                    }}
+                >
+                    {Platform.OS === 'ios' && (
+                        <BlurView
+                            intensity={28}
+                            tint={themeMode === 'dark' ? 'dark' : 'light'}
+                            style={StyleSheet.absoluteFillObject}
+                        />
+                    )}
+                    <LinearGradient
+                        colors={
+                            themeMode === 'dark'
+                                ? ['rgba(52, 18, 34, 0.84)', 'rgba(28, 10, 20, 0.78)', 'rgba(18, 6, 14, 0.68)']
+                                : ['rgba(255, 255, 255, 0.92)', 'rgba(250, 244, 255, 0.86)', 'rgba(245, 238, 255, 0.78)']
+                        }
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 0, y: 1 }}
+                        style={StyleSheet.absoluteFillObject}
+                    />
+                </View>
                 <TouchableOpacity
                     onPress={handleSafeGoBack}
                     style={{ position: 'absolute', left: 10, padding: 5, zIndex: 2 }}
@@ -3026,6 +3061,7 @@ export default function ChatScreen({ route, navigation }) {
                         right: 54,
                         top: 0,
                         bottom: 0,
+                        zIndex: 2,
                         flexDirection: 'row',
                         alignItems: 'center',
                         justifyContent: 'center',

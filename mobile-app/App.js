@@ -130,11 +130,14 @@ function MainTabs({ route }) {
         };
     }, [activeUser?.id, activeUser?.role, isActivePremium, showGenderConfirm]);
 
+    const renderTabBar = React.useCallback((props) => <AnimatedTabBar {...props} />, []);
+
     return (
         <View style={{ flex: 1 }}>
             <Tab.Navigator
-                tabBar={props => <AnimatedTabBar {...props} />}
-                screenOptions={{ headerShown: false, lazy: true, freezeOnBlur: true }}
+                tabBar={renderTabBar}
+                detachInactiveScreens={false}
+                screenOptions={{ headerShown: false, lazy: true, freezeOnBlur: false }}
                 backBehavior="firstRoute"
             >
                 <Tab.Screen

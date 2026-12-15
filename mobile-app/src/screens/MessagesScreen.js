@@ -17,6 +17,7 @@ import AnimatedEmptyState from '../components/ui/AnimatedEmptyState';
 import PremiumCoinCard from '../components/hero/PremiumCoinCard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getStreakAppearance } from '../utils/streakTheme';
+import { scheduleAfterTabTransition } from '../utils/useScreenActive';
 
 const OnlinePulse = ({ themeMode, theme }) => {
     return (
@@ -52,7 +53,7 @@ export default function MessagesScreen({ navigation, route }) {
     useFocusEffect(
         React.useCallback(() => {
             isFocusedRef.current = true;
-            const task = InteractionManager.runAfterInteractions(() => {
+            const task = scheduleAfterTabTransition(() => {
                 if (!isFocusedRef.current) return;
                 ensureSocketConnected?.();
                 if (user?.id) {
@@ -473,7 +474,7 @@ export default function MessagesScreen({ navigation, route }) {
                                                 )}
                                             </>
                                         )}
-                                        <Ionicons name="checkmark-circle" size={14} color="#3b82f6" />
+                                        <Ionicons name="checkmark-circle" size={14} color="#3b82f6" style={{ marginLeft: 4 }} />
                                         {streakLook && (
                                             <View
                                                 style={[

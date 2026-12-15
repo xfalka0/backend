@@ -23,6 +23,7 @@ import { useAlert } from '../contexts/AlertContext';
 import { useStarterPack } from '../contexts/StarterPackContext';
 import { useAppStore } from '../store/useAppStore';
 import SocketService from '../services/SocketService';
+import { scheduleAfterTabTransition } from '../utils/useScreenActive';
 
 const { height, width } = Dimensions.get('window');
 
@@ -199,7 +200,6 @@ const EXPLORE_TABS = [
 ];
 
 export default function ExploreScreen({ navigation, route }) {
-    console.log("RENDER DiscoverScreen");
     const { showAlert } = useAlert();
     const { handleInsufficientCoins } = useStarterPack();
     const { theme, themeMode } = useTheme();
@@ -480,11 +480,13 @@ export default function ExploreScreen({ navigation, route }) {
     };
 
     const lastExploreFocusSyncRef = useRef(0);
+    const postsCountRef = useRef(0);
+    postsCountRef.current = posts.length;
 
     useFocusEffect(
         React.useCallback(() => {
             let active = true;
-            const task = InteractionManager.runAfterInteractions(async () => {
+            const task = scheduleAfterTabTransition(async () => {
                 if (!active) return;
                 try {
                     let currentUser = useAppStore.getState().user || user;
@@ -501,7 +503,7 @@ export default function ExploreScreen({ navigation, route }) {
                     const refreshParam = route?.params?.refreshTimestamp;
                     const hasRefreshParam = refreshParam && refreshParam !== lastHandledRefreshTimestamp.current;
                     const now = Date.now();
-                    const needsInitialFeed = posts.length === 0 || (currentUser && currentUser.id !== lastFetchedUserId.current);
+                    const needsInitialFeed = postsCountRef.current === 0 || (currentUser && currentUser.id !== lastFetchedUserId.current);
 
                     if (needsInitialFeed || hasRefreshParam) {
                         if (hasRefreshParam) {
@@ -533,7 +535,7 @@ export default function ExploreScreen({ navigation, route }) {
                 active = false;
                 task?.cancel?.();
             };
-        }, [posts.length, route?.params?.refreshTimestamp])
+        }, [route?.params?.refreshTimestamp])
     );
 
     useEffect(() => {
@@ -578,7 +580,7 @@ export default function ExploreScreen({ navigation, route }) {
         const postsWithComments = sourcePosts
             .filter(post => (parseInt(post.comments_count) || 0) > 0)
             .filter(post => !Array.isArray(post.preview_comments) || post.preview_comments.length === 0)
-            .slice(0, 20);
+            .slice(0, 6);
 
         if (postsWithComments.length === 0) return;
 
@@ -588,7 +590,7 @@ export default function ExploreScreen({ navigation, route }) {
                     const res = await axios.get(`${API_URL}/social/post/${post.id}/comments`);
                     return [post.id, (res.data || []).slice(0, 2)];
                 } catch (error) {
-                    console.error('Fetch preview comments error:', error);
+                    // Silence transient comment preview failures during feed load
                     return [post.id, []];
                 }
             }));
@@ -1112,7 +1114,7 @@ export default function ExploreScreen({ navigation, route }) {
         return ['#fbbf24', '#d97706']; // Bronze/Yellow default
     };
 
-    const renderHeader = () => (
+    const headerComponent = useMemo(() => (
         <View style={styles.feedHeaderWrap}>
             <LinearGradient
                 colors={themeMode === 'dark'
@@ -1174,7 +1176,7 @@ export default function ExploreScreen({ navigation, route }) {
                 />
             </View>
         </View>
-    );
+    ), [themeMode, theme, activeFeedTab, user, stories, renderStory, navigation]);
 
     const [isLightboxVisible, setIsLightboxVisible] = useState(false);
     const [selectedImage, setSelectedImage] = useState(null);
@@ -1494,7 +1496,7 @@ export default function ExploreScreen({ navigation, route }) {
                 ref={flatListRef}
                 onScroll={scrollHandler}
                 data={visiblePosts}
-                keyExtractor={item => item?.id?.toString() || Math.random().toString()}
+                keyExtractor={(item, idx) => (item?.id != null ? String(item.id) : `post_${idx}`)}
                 renderItem={renderPost}
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={styles.feedList}
@@ -1507,8 +1509,8 @@ export default function ExploreScreen({ navigation, route }) {
                         colors={[theme.colors.primary]}
                     />
                 }
-                ListHeaderComponent={renderHeader}
-                ListEmptyComponent={() => (
+                ListHeaderComponent={headerComponent}
+                ListEmptyComponent={
                     <View style={styles.emptyFeed}>
                         {loading ? (
                             <ActivityIndicator color={theme.colors.primary} />
@@ -1518,9 +1520,10 @@ export default function ExploreScreen({ navigation, route }) {
                             </Text>
                         )}
                     </View>
-                )}
-                removeClippedSubviews={Platform.OS === 'android'}
-                maxToRenderPerBatch={5}
+                }
+                removeClippedSubviews={false}
+                maxToRenderPerBatch={3}
+                updateCellsBatchingPeriod={40}
                 windowSize={5}
                 initialNumToRender={3}
             />
@@ -1685,11 +1688,11 @@ export default function ExploreScreen({ navigation, route }) {
                                 );
                             }}
                             contentContainerStyle={{ padding: 14, gap: 8 }}
-                            ListEmptyComponent={() => (
+                            ListEmptyComponent={
                                 <View style={{ alignItems: 'center', marginTop: 48 }}>
                                     <Text style={{ color: theme.colors.textSecondary, fontSize: 13 }}>Henüz yorum yok. İlk yorumu sen yaz!</Text>
                                 </View>
-                            )}
+                            }
                         />
                         {replyTarget && (
                             <View style={[styles.replyBannerBar, { backgroundColor: themeMode === 'dark' ? '#2C141E' : '#F1F5F9', borderTopColor: themeMode === 'dark' ? 'rgba(255, 184, 204, 0.14)' : '#E2E8F0' }]}>

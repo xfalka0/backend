@@ -26,6 +26,7 @@ import PremiumCoinCard from '../components/hero/PremiumCoinCard';
 import { useStarterPack } from '../contexts/StarterPackContext';
 import { useAppStore } from '../store/useAppStore';
 import { resetTo } from '../services/navigationRef';
+import { scheduleAfterTabTransition } from '../utils/useScreenActive';
 
 const { width } = Dimensions.get('window');
 let lastProfileTap = 0;
@@ -114,7 +115,7 @@ const OperatorItem = React.memo(({ item, theme, onOpenProfile, onOpenChat, onHiP
                             {(item.agency_name || item.agencyName) && (
                                 <AgencyBadge agencyName={item.agency_name || item.agencyName} size={16} style={{ marginLeft: 4 }} />
                             )}
-                            <Ionicons name="checkmark-circle" size={16} color="#3b82f6" />
+                            <Ionicons name="checkmark-circle" size={16} color="#3b82f6" style={{ marginLeft: 4 }} />
                         </View>
                         <View style={styles.chipsRow}>
                             <View style={styles.infoChip}>
@@ -169,9 +170,9 @@ const OperatorItem = React.memo(({ item, theme, onOpenProfile, onOpenChat, onHiP
 
             {item.photos && item.photos.length > 0 && (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.albumScroll}>
-                    {item.photos.map((p, i) => (
+                    {item.photos.slice(0, 4).map((p, i) => (
                         <Image
-                            key={i}
+                            key={`${item.id}_p_${i}`}
                             source={{ uri: resolveImageUrl(p, 'avatar') }}
                             style={styles.albumImage}
                         />
@@ -312,9 +313,14 @@ export default function HomeScreen({ navigation, route }) {
     useFocusEffect(
         React.useCallback(() => {
             isFocusedRef.current = true;
-            const task = InteractionManager.runAfterInteractions(async () => {
+            const task = scheduleAfterTabTransition(async () => {
                 if (!isFocusedRef.current) return;
                 try {
+                    const now = Date.now();
+                    if (hasFocusedOnceRef.current && now - lastHomeFocusSyncRef.current < 12000) {
+                        return;
+                    }
+
                     const currentStoreUser = useAppStore.getState().user;
                     let activeUser = currentStoreUser;
                     if (!activeUser) {
@@ -324,17 +330,16 @@ export default function HomeScreen({ navigation, route }) {
                         }
                     }
                     if (activeUser && isFocusedRef.current) {
-                        setUser(activeUser);
-                        setBalance(activeUser.balance || 0);
-                        setShowGenderConfirm(needsGenderConfirmation(activeUser));
+                        setUser(prev => (prev && prev.id === activeUser.id && prev.balance === activeUser.balance && prev.gender_confirmed_at === activeUser.gender_confirmed_at ? prev : activeUser));
+                        const nextBal = activeUser.balance || 0;
+                        setBalance(prev => (prev === nextBal ? prev : nextBal));
+                        const needsGender = needsGenderConfirmation(activeUser);
+                        setShowGenderConfirm(prev => (prev === needsGender ? prev : needsGender));
                     }
 
-                    const now = Date.now();
                     if (!hasFocusedOnceRef.current) {
                         hasFocusedOnceRef.current = true;
                         lastHomeFocusSyncRef.current = now;
-                    } else if (now - lastHomeFocusSyncRef.current < 12000) {
-                        return;
                     } else {
                         lastHomeFocusSyncRef.current = now;
                         const currentTab = activeTabRef.current;
@@ -476,16 +481,17 @@ export default function HomeScreen({ navigation, route }) {
             const data = res.data?.data || (Array.isArray(res.data) ? res.data : []);
             const serverHasMore = res.data?.hasMore !== undefined ? res.data.hasMore : (data.length >= 30);
 
+            const sanitizedRows = data;
             setTabStates(prev => {
                 const cur = prev[requestedTab] || createInitialTabStates()[DEFAULT_TAB];
                 if (pageNum === 1) {
-                    let nextData = data;
+                    let nextData = sanitizedRows;
                     let nextPage = 1;
                     // On silent SWR refresh when user already loaded page > 1, replace page-1 window and keep unique tail
                     if (isSilent && cur.page > 1 && cur.data.length > 30) {
-                        const page1Ids = new Set(data.map(item => item.id));
+                        const page1Ids = new Set(sanitizedRows.map(item => item.id));
                         const tail = cur.data.slice(30).filter(item => !page1Ids.has(item.id));
-                        nextData = [...data, ...tail];
+                        nextData = [...sanitizedRows, ...tail];
                         nextPage = cur.page;
                     }
                     return {
@@ -504,9 +510,9 @@ export default function HomeScreen({ navigation, route }) {
                         }
                     };
                 }
-                if (data.length > 0) {
+                if (sanitizedRows.length > 0) {
                     const existingIds = new Set(cur.data.map(item => item.id));
-                    const uniqueNewData = data.filter(item => !existingIds.has(item.id));
+                    const uniqueNewData = sanitizedRows.filter(item => !existingIds.has(item.id));
                     return {
                         ...prev,
                         [requestedTab]: {
@@ -533,6 +539,16 @@ export default function HomeScreen({ navigation, route }) {
                     }
                 };
             });
+
+            if (pageNum === 1 && !isSilent) {
+                requestAnimationFrame(() => {
+                    if (activeTabRef.current === requestedTab) {
+                        const targetOffset = tabScrollOffsetsRef.current[requestedTab] || 0;
+                        flatListRef.current?.scrollToOffset({ offset: targetOffset, animated: false });
+                        flatListRef.current?.recordInteraction?.();
+                    }
+                });
+            }
         } catch (e) {
             clearTimeout(timeoutId);
             if (!axios.isCancel(e) && currentRequestId === requestIdRef.current) {
@@ -992,7 +1008,7 @@ export default function HomeScreen({ navigation, route }) {
                 refreshing={refreshing}
                 scrollEnabled={!showGenderConfirm}
                 onEndReached={handleLoadMore}
-                onEndReachedThreshold={0.5}
+                onEndReachedThreshold={0.8}
                 onScroll={(e) => {
                     const y = e.nativeEvent.contentOffset.y;
                     currentScrollYRef.current = y;
@@ -1005,10 +1021,11 @@ export default function HomeScreen({ navigation, route }) {
                 onLayout={(e) => { viewportHeightRef.current = e.nativeEvent.layout.height; }}
                 onContentSizeChange={(_, h) => { contentHeightRef.current = h; }}
                 showsVerticalScrollIndicator={false}
-                removeClippedSubviews={Platform.OS === 'android'}
-                initialNumToRender={8}
-                maxToRenderPerBatch={8}
-                windowSize={10}
+                removeClippedSubviews={false}
+                initialNumToRender={10}
+                maxToRenderPerBatch={5}
+                updateCellsBatchingPeriod={30}
+                windowSize={7}
             />
             </View>
 

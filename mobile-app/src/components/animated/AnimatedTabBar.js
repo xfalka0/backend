@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { StyleSheet, View, Pressable, Dimensions, Text, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
@@ -11,34 +11,29 @@ import Animated, {
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import MaskedView from '@react-native-masked-view/masked-view';
 import GlassCard from '../ui/GlassCard';
 import * as Haptics from 'expo-haptics';
 import { useMotionPreferences } from '../../utils/useScreenActive';
 import { useTheme } from '../../contexts/ThemeContext';
+import { useChat } from '../../contexts/ChatContext';
 
 const { width } = Dimensions.get('window');
 
-const GradientIcon = React.memo(({ name, size = 26, colors = ['#FFFFFF', '#FFB3C1', '#FF4D6D'] }) => {
-    const boxSize = size + 4;
-    return (
-        <MaskedView
-            style={{ width: boxSize, height: boxSize }}
-            maskElement={
-                <View style={{ backgroundColor: 'transparent', flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-                    <Ionicons name={name} size={size} color="#FFFFFF" />
-                </View>
-            }
-        >
-            <LinearGradient
-                colors={colors}
-                start={{ x: 0.1, y: 0 }}
-                end={{ x: 0.9, y: 1 }}
-                style={{ width: boxSize, height: boxSize }}
-            />
-        </MaskedView>
-    );
-});
+const DARK_BAR_GRADIENT = ['rgba(86, 30, 52, 0.94)', 'rgba(54, 19, 35, 0.96)', 'rgba(104, 32, 62, 0.92)'];
+const LIGHT_BAR_GRADIENT = ['rgba(255, 255, 255, 0.97)', 'rgba(250, 244, 255, 0.96)', 'rgba(243, 232, 255, 0.95)'];
+const DARK_PILL_GRADIENT = ['rgba(255, 138, 160, 0.44)', 'rgba(232, 62, 80, 0.34)', 'rgba(181, 18, 62, 0.28)'];
+const LIGHT_PILL_GRADIENT = ['rgba(167, 139, 250, 0.28)', 'rgba(217, 70, 239, 0.22)', 'rgba(139, 92, 246, 0.28)'];
+const DARK_DOT_GRADIENT = ['#FFD1DC', '#FF6B81', '#E83E50'];
+const LIGHT_DOT_GRADIENT = ['#C084FC', '#D946EF'];
+const PILL_START = { x: 0, y: 0 };
+const PILL_END = { x: 1, y: 1 };
+const DOT_END = { x: 1, y: 0 };
+
+const SNAP_SPRING = {
+    damping: 24,
+    stiffness: 340,
+    mass: 0.55,
+};
 
 const AnimatedTab = ({ state, descriptors, navigation }) => {
     const insets = useSafeAreaInsets();
@@ -46,30 +41,31 @@ const AnimatedTab = ({ state, descriptors, navigation }) => {
     const isLight = themeMode === 'light';
     const { isLowPerf, reducedMotion } = useMotionPreferences();
     const disableMotion = isLowPerf || reducedMotion;
-    // Equal-width slots keep tabs aligned cleanly inside the 28px outer margin + 20px inner padding.
     const tabWidth = (width - 48) / state.routes.length;
 
-    const barGradientColors = isLight
-        ? ['rgba(255, 255, 255, 0.97)', 'rgba(250, 244, 255, 0.96)', 'rgba(243, 232, 255, 0.95)']
-        : ['rgba(86, 30, 52, 0.94)', 'rgba(54, 19, 35, 0.96)', 'rgba(104, 32, 62, 0.92)'];
+    const barGradientColors = isLight ? LIGHT_BAR_GRADIENT : DARK_BAR_GRADIENT;
+    const activePillColors = isLight ? LIGHT_PILL_GRADIENT : DARK_PILL_GRADIENT;
+    const activeDotColors = isLight ? LIGHT_DOT_GRADIENT : DARK_DOT_GRADIENT;
+    const pillBorderColor = isLight ? 'rgba(139, 92, 246, 0.35)' : 'rgba(255, 165, 184, 0.42)';
 
-    const activePillColors = isLight
-        ? ['rgba(167, 139, 250, 0.28)', 'rgba(217, 70, 239, 0.22)', 'rgba(139, 92, 246, 0.28)']
-        : ['rgba(255, 138, 160, 0.44)', 'rgba(232, 62, 80, 0.34)', 'rgba(181, 18, 62, 0.28)'];
-
-    const activeDotColors = isLight
-        ? ['#C084FC', '#D946EF']
-        : ['#FFD1DC', '#FF6B81', '#E83E50'];
+    const centerIndex = useMemo(
+        () => state.routes.findIndex(route => descriptors[route.key]?.options?.tabBarCenterButton === true),
+        [state.routes, descriptors]
+    );
 
     const indicatorPos = useSharedValue(state.index * tabWidth);
-    const indicatorOpacity = useSharedValue(1);
+    const indicatorOpacity = useSharedValue(state.index === centerIndex ? 0 : 1);
+    const lastAnimatedTargetRef = useRef({ index: state.index, tabWidth, disableMotion });
 
-    useEffect(() => {
-        const centerIndex = state.routes.findIndex(
-            route => descriptors[route.key].options.tabBarCenterButton === true
-        );
-        const targetOpacity = state.index === centerIndex ? 0 : 1;
-        const targetPos = state.index * tabWidth;
+    const animateIndicatorToIndex = useCallback((targetIndex, force = false) => {
+        const prev = lastAnimatedTargetRef.current;
+        if (!force && prev.index === targetIndex && prev.tabWidth === tabWidth && prev.disableMotion === disableMotion) {
+            return;
+        }
+        lastAnimatedTargetRef.current = { index: targetIndex, tabWidth, disableMotion };
+
+        const targetOpacity = targetIndex === centerIndex ? 0 : 1;
+        const targetPos = targetIndex * tabWidth;
 
         if (disableMotion) {
             cancelAnimation(indicatorPos);
@@ -79,23 +75,56 @@ const AnimatedTab = ({ state, descriptors, navigation }) => {
             return;
         }
 
-        indicatorPos.value = withSpring(targetPos, {
-            damping: 20,
-            stiffness: 240,
-            mass: 0.7,
-        });
-        indicatorOpacity.value = withTiming(targetOpacity, { duration: 150 });
-    }, [state.index, tabWidth, disableMotion]);
+        indicatorPos.value = withSpring(targetPos, SNAP_SPRING);
+        indicatorOpacity.value = withTiming(targetOpacity, { duration: 120 });
+    }, [centerIndex, tabWidth, disableMotion]);
+
+    useEffect(() => {
+        animateIndicatorToIndex(state.index);
+    }, [state.index, animateIndicatorToIndex]);
 
     const indicatorStyle = useAnimatedStyle(() => ({
-        transform: [
-            { translateX: indicatorPos.value },
-        ],
+        transform: [{ translateX: indicatorPos.value }],
         opacity: indicatorOpacity.value,
     }));
 
+    const handleTabPress = useCallback((routeKey, routeName, index, isFocused) => {
+        const event = navigation.emit({
+            type: 'tabPress',
+            target: routeKey,
+            canPreventDefault: true,
+        });
+
+        if (!isFocused && !event.defaultPrevented) {
+            // Start Reanimated pill animation on frame 0 before JS screen mount/focus runs
+            animateIndicatorToIndex(index);
+            if (!disableMotion) {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+            }
+            requestAnimationFrame(() => {
+                navigation.navigate(routeName);
+            });
+        }
+    }, [navigation, animateIndicatorToIndex, disableMotion]);
+
+    const containerBottomStyle = useMemo(
+        () => [styles.container, { bottom: Math.max(16, insets.bottom + 8) }],
+        [insets.bottom]
+    );
+
+    const pillDynamicStyle = useMemo(
+        () => [
+            styles.activePill,
+            {
+                width: Math.max(46, tabWidth - 8),
+                borderColor: pillBorderColor,
+            },
+        ],
+        [tabWidth, pillBorderColor]
+    );
+
     return (
-        <View style={[styles.container, { bottom: Math.max(16, insets.bottom + 8) }]} pointerEvents="box-none">
+        <View style={containerBottomStyle} pointerEvents="box-none">
             <GlassCard
                 style={[styles.tabBar, isLight && styles.tabBarLight]}
                 colors={barGradientColors}
@@ -107,21 +136,15 @@ const AnimatedTab = ({ state, descriptors, navigation }) => {
                 <Animated.View style={[styles.indicatorWrapper, { width: tabWidth }, indicatorStyle]} pointerEvents="none">
                     <LinearGradient
                         colors={activePillColors}
-                        style={[
-                            styles.activePill,
-                            {
-                                width: Math.max(46, tabWidth - 8),
-                                borderColor: isLight ? 'rgba(139, 92, 246, 0.35)' : 'rgba(255, 165, 184, 0.42)',
-                            }
-                        ]}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
+                        style={pillDynamicStyle}
+                        start={PILL_START}
+                        end={PILL_END}
                     >
                         <LinearGradient
                             colors={activeDotColors}
                             style={styles.slidingIndicator}
-                            start={{ x: 0, y: 0 }}
-                            end={{ x: 1, y: 0 }}
+                            start={PILL_START}
+                            end={DOT_END}
                         />
                     </LinearGradient>
                 </Animated.View>
@@ -130,26 +153,14 @@ const AnimatedTab = ({ state, descriptors, navigation }) => {
                     const { options } = descriptors[route.key];
                     const isFocused = state.index === index;
 
-                    const onPress = () => {
-                        const event = navigation.emit({
-                            type: 'tabPress',
-                            target: route.key,
-                            canPreventDefault: true,
-                        });
-
-                        if (!isFocused && !event.defaultPrevented) {
-                            if (!disableMotion) {
-                                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                            }
-                            navigation.navigate(route.name);
-                        }
-                    };
-
                     return (
                         <TabItem
                             key={route.key}
+                            routeKey={route.key}
+                            routeName={route.name}
+                            index={index}
                             isFocused={isFocused}
-                            onPress={onPress}
+                            onTabPress={handleTabPress}
                             icon={options.tabBarIconName || 'home'}
                             isCenter={options.tabBarCenterButton === true}
                             disableMotion={disableMotion}
@@ -162,8 +173,6 @@ const AnimatedTab = ({ state, descriptors, navigation }) => {
     );
 };
 
-import { useChat } from '../../contexts/ChatContext';
-
 const ChatUnreadBadge = React.memo(() => {
     const { unreadCount } = useChat();
     if (!unreadCount || unreadCount <= 0) return null;
@@ -174,12 +183,22 @@ const ChatUnreadBadge = React.memo(() => {
     );
 });
 
-const TabItem = React.memo(({ isFocused, onPress, icon, isCenter = false, disableMotion = false, isLight = false }) => {
-    const scale = useSharedValue(isFocused ? 1.12 : 1);
+const TabItem = React.memo(({
+    routeKey,
+    routeName,
+    index,
+    isFocused,
+    onTabPress,
+    icon,
+    isCenter = false,
+    disableMotion = false,
+    isLight = false,
+}) => {
+    const scale = useSharedValue(isFocused ? 1.1 : 1);
     const translateY = useSharedValue(isFocused ? -2 : 0);
 
     useEffect(() => {
-        const targetScale = isFocused ? 1.12 : 1;
+        const targetScale = isFocused ? 1.1 : 1;
         const targetY = isFocused ? -2 : 0;
 
         if (disableMotion) {
@@ -190,51 +209,46 @@ const TabItem = React.memo(({ isFocused, onPress, icon, isCenter = false, disabl
             return;
         }
 
-        scale.value = withSpring(targetScale, { damping: 20, stiffness: 260, mass: 0.7 });
-        translateY.value = withTiming(targetY, { duration: 140, easing: Easing.out(Easing.ease) });
+        scale.value = withSpring(targetScale, SNAP_SPRING);
+        translateY.value = withTiming(targetY, { duration: 120, easing: Easing.out(Easing.ease) });
     }, [isFocused, disableMotion]);
 
     const animatedStyle = useAnimatedStyle(() => ({
         transform: [
             { scale: scale.value },
-            { translateY: translateY.value + (isCenter ? -9 : 0) }
+            { translateY: translateY.value + (isCenter ? -9 : 0) },
         ],
     }));
 
+    const handlePress = useCallback(() => {
+        onTabPress(routeKey, routeName, index, isFocused);
+    }, [onTabPress, routeKey, routeName, index, isFocused]);
+
     const inactiveIconColor = isLight ? '#64748B' : '#D4B6C2';
-    const activeIconGradient = isLight
-        ? ['#A78BFA', '#EC4899', '#8B5CF6']
-        : ['#FFFFFF', '#FFB3C1', '#FF4D6D'];
+    const activeIconColor = isLight ? '#DB2777' : '#FF8FA3';
+    const iconColor = isFocused ? activeIconColor : inactiveIconColor;
 
     return (
-        <Pressable onPress={onPress} style={[styles.tabItem, isCenter && styles.centerTabItem]}>
+        <Pressable onPress={handlePress} style={[styles.tabItem, isCenter && styles.centerTabItem]}>
             <Animated.View style={[animatedStyle, styles.tabAnimatedWrap]}>
                 {isCenter ? (
                     <LinearGradient
                         colors={isFocused ? ['#E83E50', '#991B4D'] : ['rgba(255, 255, 255, 0.15)', 'rgba(255, 255, 255, 0.05)']}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
+                        start={PILL_START}
+                        end={PILL_END}
                         style={[styles.centerButton, isFocused && styles.centerButtonFocused]}
                     >
                         <View style={styles.centerButtonInner}>
-                            {isFocused ? (
-                                <GradientIcon name="mic" size={27} colors={activeIconGradient} />
-                            ) : (
-                                <Ionicons name="mic" size={27} color={inactiveIconColor} />
-                            )}
+                            <Ionicons name="mic" size={27} color={isFocused ? '#FFFFFF' : inactiveIconColor} />
                         </View>
                     </LinearGradient>
                 ) : (
                     <View style={styles.iconSlot}>
-                        {isFocused ? (
-                            <GradientIcon name={icon} size={27} colors={activeIconGradient} />
-                        ) : (
-                            <Ionicons
-                                name={icon}
-                                size={26}
-                                color={inactiveIconColor}
-                            />
-                        )}
+                        <Ionicons
+                            name={icon}
+                            size={26}
+                            color={iconColor}
+                        />
                         {icon === 'chatbubbles' && <ChatUnreadBadge />}
                     </View>
                 )}
@@ -250,7 +264,7 @@ const styles = StyleSheet.create({
         left: 20,
         right: 20,
         alignItems: 'center',
-        paddingBottom: 5, // For shadow visibility
+        paddingBottom: 5,
     },
     tabBar: {
         flexDirection: 'row',
@@ -266,8 +280,8 @@ const styles = StyleSheet.create({
         shadowColor: '#E83E50',
         shadowOffset: { width: 0, height: 8 },
         shadowOpacity: 0.24,
-        shadowRadius: 20,
-        elevation: 15,
+        shadowRadius: 16,
+        elevation: Platform.OS === 'android' ? 10 : 15,
     },
     tabBarLight: {
         borderColor: 'rgba(139, 92, 246, 0.25)',
@@ -322,7 +336,7 @@ const styles = StyleSheet.create({
         width: 54,
         height: 54,
         borderRadius: 27,
-        padding: 2.5, // Outer gradient border width
+        padding: 2.5,
         alignItems: 'center',
         justifyContent: 'center',
         shadowColor: '#D92F4F',
@@ -336,7 +350,7 @@ const styles = StyleSheet.create({
         width: '100%',
         height: '100%',
         borderRadius: 24,
-        backgroundColor: '#160A0F', // Warm dark matching tab bar
+        backgroundColor: '#160A0F',
         alignItems: 'center',
         justifyContent: 'center',
     },

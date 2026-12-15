@@ -21,6 +21,7 @@ import PremiumSuccessModal from '../components/store/PremiumSuccessModal';
 import ActiveSubscriptionBanner from '../components/store/ActiveSubscriptionBanner';
 import { useAppStore } from '../store/useAppStore';
 import { useChat } from '../contexts/ChatContext';
+import { scheduleAfterTabTransition } from '../utils/useScreenActive';
 
 const PREMIUM_PLANS = [
     { months: 1, badge: 'BAŞLANGIÇ', price: '449,99 ₺', productId: 'premium_1_month' },
@@ -220,7 +221,7 @@ export default function StoreScreen({ navigation, route }) {
     useFocusEffect(
         useCallback(() => {
             let active = true;
-            const task = InteractionManager.runAfterInteractions(() => {
+            const task = scheduleAfterTabTransition(() => {
                 if (!active) return;
                 const now = Date.now();
                 if (now - lastStoreSyncRef.current > 15000) {

@@ -96,19 +96,12 @@ const VIP_FRAME_CONFIGS = {
     }
 };
 
-const VipFrame = memo(({ level = 0, avatar, size = 80, isStatic = false }) => {
-    const { theme } = useTheme();
+const PulsingFrameWrapper = memo(({ isStatic, wrapperStyle, children }) => {
     const { shouldAnimate } = useScreenActive();
-    const config = VIP_FRAME_CONFIGS[level];
     const pulseValue = useSharedValue(1);
-    const [imgFailed, setImgFailed] = useState(false);
 
     useEffect(() => {
-        setImgFailed(false);
-    }, [avatar]);
-
-    useEffect(() => {
-        if (config?.hasPulse && !isStatic && shouldAnimate) {
+        if (!isStatic && shouldAnimate) {
             pulseValue.value = withRepeat(
                 withSequence(
                     withTiming(1.05, { duration: 1500, easing: Easing.inOut(Easing.ease) }),
@@ -121,15 +114,30 @@ const VipFrame = memo(({ level = 0, avatar, size = 80, isStatic = false }) => {
                 cancelAnimation(pulseValue);
                 pulseValue.value = 1;
             };
-        } else {
-            cancelAnimation(pulseValue);
-            pulseValue.value = 1;
         }
-    }, [level, isStatic, shouldAnimate]);
+        cancelAnimation(pulseValue);
+        pulseValue.value = 1;
+    }, [isStatic, shouldAnimate]);
 
     const animatedStyle = useAnimatedStyle(() => ({
         transform: [{ scale: pulseValue.value }],
     }));
+
+    return (
+        <Animated.View style={[wrapperStyle, !isStatic && animatedStyle, { zIndex: 1 }]}>
+            {children}
+        </Animated.View>
+    );
+});
+
+const VipFrame = memo(({ level = 0, avatar, size = 80, isStatic = false }) => {
+    const { theme } = useTheme();
+    const config = VIP_FRAME_CONFIGS[level];
+    const [imgFailed, setImgFailed] = useState(false);
+
+    useEffect(() => {
+        setImgFailed(false);
+    }, [avatar]);
 
     // Robust image source handler
     const getAvatarSource = () => {
@@ -174,11 +182,7 @@ const VipFrame = memo(({ level = 0, avatar, size = 80, isStatic = false }) => {
                     <Image
                         key={source.uri || (typeof avatar === 'string' ? avatar : JSON.stringify(avatar))}
                         source={source}
-                        onError={(e) => {
-                            console.log(`[DEBUG VipFrame Error] URI: ${source.uri || 'no-uri'}, Error:`, e.nativeEvent.error);
-                            setImgFailed(true);
-                        }}
-                        onLoad={() => console.log(`[DEBUG VipFrame Success] URI: ${source.uri || 'no-uri'} loaded successfully`)}
+                        onError={() => setImgFailed(true)}
                         style={{
                             position: 'absolute',
                             top: 0,
@@ -223,64 +227,70 @@ const VipFrame = memo(({ level = 0, avatar, size = 80, isStatic = false }) => {
     };
 
 
+    const frameInner = (
+        <>
+            {/* 1. Glow (Absolute) */}
+            <View style={{
+                position: 'absolute',
+                width: innerSize,
+                height: innerSize,
+                borderRadius: innerSize / 2,
+                shadowColor: config.colors[0],
+                shadowOffset: { width: 0, height: 0 },
+                shadowOpacity: 0.8,
+                shadowRadius: 20,
+                backgroundColor: 'transparent',
+                zIndex: 1,
+            }} />
+
+            {/* 3. Avatar (Absolute Center + Manual Offset) */}
+            <View style={{
+                position: 'absolute',
+                width: innerSize,
+                height: innerSize,
+                borderRadius: innerSize / 2,
+                backgroundColor: 'transparent',
+                alignItems: 'center',
+                justifyContent: 'center',
+                zIndex: 3,
+                elevation: 5,
+                transform: [
+                    { translateX: avatarOffset.left },
+                    { translateY: avatarOffset.top }
+                ],
+            }}>
+                {renderAvatarInternal(innerSize, true)}
+            </View>
+
+            {/* 4. Frame (Absolute Top-Left + Manual Offset) */}
+            <Image
+                source={config.asset}
+                style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: frameSize,
+                    height: frameSize,
+                    zIndex: 4,
+                    marginTop: frameOffset.top,
+                    marginLeft: frameOffset.left,
+                }}
+                resizeMode="contain"
+            />
+        </>
+    );
+
     return (
         <View style={[styles.container, { width: size, height: size }]}>
-            <Animated.View style={[wrapperStyle, !isStatic && animatedStyle, { zIndex: 1 }]}>
-
-                {/* 1. Glow (Absolute) */}
-                <View style={{
-                    position: 'absolute',
-                    width: innerSize,
-                    height: innerSize,
-                    borderRadius: innerSize / 2,
-                    shadowColor: config.colors[0],
-                    shadowOffset: { width: 0, height: 0 },
-                    shadowOpacity: 0.8,
-                    shadowRadius: 20,
-                    backgroundColor: 'transparent',
-                    zIndex: 1,
-                }} />
-
-                {/* 2. Lottie Internal (Absolute) Removed */}
-
-                {/* 3. Avatar (Absolute Center + Manual Offset) */}
-                <View style={{
-                    position: 'absolute',
-                    width: innerSize,
-                    height: innerSize,
-                    borderRadius: innerSize / 2,
-                    backgroundColor: 'transparent',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    zIndex: 3,
-                    elevation: 5,
-                    transform: [
-                        { translateX: avatarOffset.left },
-                        { translateY: avatarOffset.top }
-                    ],
-                }}>
-                    {renderAvatarInternal(innerSize, true)}
+            {config.hasPulse && !isStatic ? (
+                <PulsingFrameWrapper isStatic={isStatic} wrapperStyle={wrapperStyle}>
+                    {frameInner}
+                </PulsingFrameWrapper>
+            ) : (
+                <View style={[wrapperStyle, { zIndex: 1 }]}>
+                    {frameInner}
                 </View>
-
-                {/* 4. Frame (Absolute Top-Left + Manual Offset) */}
-                <Image
-                    source={config.asset}
-                    style={{
-                        position: 'absolute',
-                        top: 0,
-                        left: 0,
-                        width: frameSize,
-                        height: frameSize,
-                        zIndex: 4,
-                        marginTop: frameOffset.top,
-                        marginLeft: frameOffset.left,
-                    }}
-                    resizeMode="contain"
-                />
-
-                {/* 5. Crown (Absolute Top Offset) Removed */}
-
-            </Animated.View>
+            )}
         </View>
     );
 });

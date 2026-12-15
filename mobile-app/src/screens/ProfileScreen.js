@@ -26,7 +26,7 @@ import { Ionicons, FontAwesome5 } from '@expo/vector-icons';
 import MaskedView from '@react-native-masked-view/masked-view';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useScreenActive } from '../utils/useScreenActive';
+import { useScreenActive, scheduleAfterTabTransition } from '../utils/useScreenActive';
 import { filterTurkishCities } from '../utils/citySearch';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
@@ -566,7 +566,7 @@ const ProfileScreen = ({ route }) => {
     useFocusEffect(
         React.useCallback(() => {
             let active = true;
-            const task = InteractionManager.runAfterInteractions(() => {
+            const task = scheduleAfterTabTransition(() => {
                 if (!active) return;
                 const now = Date.now();
                 if (now - lastProfileSyncRef.current > 10000) {

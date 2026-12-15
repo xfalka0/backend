@@ -5,94 +5,200 @@ const { onChatMessagePersisted } = require('../services/chatEngagementHooks');
 const { isFemaleGender, NON_FEMALE_USER_SQL } = require('./helpers');
 
 /**
- * Otomatik Bot / Operatör Mesajlaşma Sistemi
- * 
+ * Yeni Kullanıcı Karşılama & Otomatik Etkileşim Sistemi
+ *
  * Kurallar:
  * 1. Onboarding tamamlanmadan (onboarding_completed !== true) ASLA mesaj gitmez.
- * 2. Profil tamamlandıktan sonra ilk mesaj 45-60 saniye sonra gelir (yavaş ve doğal).
- * 3. Bir operatör bir kullanıcıya ASLA 2. kez otomatik mesaj atamaz; her mesaj kesinlikle farklı bir kişiden gelir.
- * 4. Mesajlar doğal, emojisiz ve noktalama işaretsiz sade günlük konuşma dilindedir.
- * 5. Kullanıcı uygulamadan çıkarsa (socket bağlantısı kesilirse) zamanlayıcılar anında durdurulur.
+ * 2. Onboarding tamamlanıp ana sayfaya düşüldüğünde 1. mesaj anında (~2 sn) gelir.
+ * 3. Ardından sırasıyla: 2. mesaj 2-3 dk sonra, 3. mesaj 5-10 dk sonra, 4. mesaj 30 dk sonra, 5. mesaj 30 dk sonra gelir.
+ * 4. Bir operatör bir kullanıcıya ASLA 2. kez otomatik mesaj atamaz; her mesaj farklı profilden gelir.
+ * 5. Kullanıcı uygulamadan çıkarsa (socket bağlantısı kesilirse) aktif oturum zamanlayıcıları durdurulur.
  */
 
-// Aktif kullanıcı oturumları: userId -> { socketIds: Set, timers: Set, intervalId: Timer, usedOpIds: Set }
+// Aktif kullanıcı oturumları: userId -> { socketIds: Set, timers: Set, intervalId: Timer, usedOpIds: Set, awaitingOnboarding: boolean }
 const activeUserSessions = new Map();
 
-// Doğal ilk tanışma mesajları (emojisiz, noktalama işaretsiz)
 const REALISTIC_FIRST_MESSAGES = [
-    "Selam yenisin sanırım",
-    "Profilin iyimiş bi selam vereyim dedim",
-    "Selam günün nası geçiyor",
-    "Buralarda yeni misin",
-    "Selam fotoğrafın çok güzel nerede çekildin acaba",
-    "Enerjin fotoğraflarından bile çok tatlı duruyor yazmadan duramadım",
-    "Merhaba buralarda mısın biraz sohbet edelimmi",
-    "Selam sende benim gibi sıcakladınmı",
-    "Nerde yaşıyosun",
-    "Sevgilin varmı",
-    "Nerelisin",
-    "Selam",
-    "Selamm nabeerr"
+    'Selam yenisin sanırım',
+    'Profilin iyimiş bi selam vereyim dedim',
+    'Selam günün nası geçiyor',
+    'Buralarda yeni misin',
+    'Selam fotoğrafın çok güzel nerede çekildin acaba',
+    'Enerjin fotoğraflarından bile çok tatlı duruyor yazmadan duramadım',
+    'Merhaba buralarda mısın biraz sohbet edelimmi',
+    'Selam sende benim gibi sıcakladınmı',
+    'Nerde yaşıyosun',
+    'Sevgilin varmı',
+    'Nerelisin',
+    'Selam',
+    'Selamm nabeerr',
 ];
 
-// Doğal devam mesajları (emojisiz, noktalama işaretsiz)
 const REALISTIC_ONGOING_MESSAGES = [
-    "Naber nasıl gidiyor",
-    "Napıyosun neler yapıyosun",
-    "Sıkıldım biraz laflayalım mı",
-    "Hangi şehirdesin bu arada",
-    "Burcun ne senin",
-    "Müzik dinliyorum öyle sen napıyosun",
-    "Çok tatlı duruyosun yazayım dedim",
-    "Buralarda mısın hala",
-    "Uyumadın mı daha",
-    "Nelerle uğraşıyosun günün nasıl geçti",
-    "Senin gibi birine denk gelmek şaşırttı beni",
-    "Konuşacak kafa dengi birini arıyodum",
-    "Gözlerin çok güzelmiş bu arada",
-    "Yaş kaçtı senin",
-    "Kahve yaptım kendime sen napıyosun",
-    "Burda mısın sohbet edelim biraz",
-    "Tarzın çok hoşuma gitti",
-    "Bi selam vereyim dedim naber",
-    "Tanışalım mı ne dersin",
-    "Bugün çok yoruldum biraz kafa dağıtalım",
-    "Ne işle meşgulsün",
-    "Mesajımı görmedin mi",
-    "Dışarıdaydım yeni geldim sen napıyosun",
-    "Sohbetin sarar gibi duruyor",
-    "Boyun kaç merak ettim",
-    "Gece kuşu musun sende benim gibi",
-    "Sessiz buralar biraz konuşalım mı"
+    'Naber nasıl gidiyor',
+    'Napıyosun neler yapıyosun',
+    'Sıkıldım biraz laflayalım mı',
+    'Hangi şehirdesin bu arada',
+    'Burcun ne senin',
+    'Müzik dinliyorum öyle sen napıyosun',
+    'Çok tatlı duruyosun yazayım dedim',
+    'Buralarda mısın hala',
+    'Uyumadın mı daha',
+    'Nelerle uğraşıyosun günün nasıl geçti',
+    'Senin gibi birine denk gelmek şaşırttı beni',
+    'Konuşacak kafa dengi birini arıyodum',
+    'Gözlerin çok güzelmiş bu arada',
+    'Yaş kaçtı senin',
+    'Kahve yaptım kendime sen napıyosun',
+    'Burda mısın sohbet edelim biraz',
+    'Tarzın çok hoşuma gitti',
+    'Bi selam vereyim dedim naber',
+    'Tanışalım mı ne dersin',
+    'Bugün çok yoruldum biraz kafa dağıtalım',
+    'Ne işle meşgulsün',
+    'Mesajımı görmedin mi',
+    'Dışarıdaydım yeni geldim sen napıyosun',
+    'Sohbetin sarar gibi duruyor',
+    'Boyun kaç merak ettim',
+    'Gece kuşu musun sende benim gibi',
+    'Sessiz buralar biraz konuşalım mı',
 ];
 
-// 0 Coin kalmış (alım yapmış veya yapmamış) aktif kullanıcılar için dürtme mesajları
 const ZERO_COIN_NUDGE_MESSAGES = [
-    "şuan çok ateşliyim numaranı versene",
-    "evim boş bugün buluşalım mı",
-    "tek başımayım evde çok canım sıkılıyor gelsene",
-    "numaranı yazsana whatsapp tan görüntülü arayayım",
-    "bu akşam müsait misin seninle buluşmak istiyorum",
-    "yataktayım şimdi keşke yanımda olsan",
-    "özel fotoğraf atıcam sana ama önce cevap ver",
-    "canım çok çekti seni sesini duymak istiyorum arasana",
-    "buralarda mısın hala numaranı bekliyorum bak",
-    "evde yalnızım sıkıldım gel biraz yakınlaşalım",
-    "bi sesini duysam yeter aslında numaranı atsana",
-    "seni çok beğendim şu an buluşsak gelir misin"
+    'şuan çok ateşliyim numaranı versene',
+    'evim boş bugün buluşalım mı',
+    'tek başımayım evde çok canım sıkılıyor gelsene',
+    'numaranı yazsana whatsapp tan görüntülü arayayım',
+    'bu akşam müsait misin seninle buluşmak istiyorum',
+    'yataktayım şimdi keşke yanımda olsan',
+    'özel fotoğraf atıcam sana ama önce cevap ver',
+    'canım çok çekti seni sesini duymak istiyorum arasana',
+    'buralarda mısın hala numaranı bekliyorum bak',
+    'evde yalnızım sıkıldım gel biraz yakınlaşalım',
+    'bi sesini duysam yeter aslında numaranı atsana',
+    'seni çok beğendim şu an buluşsak gelir misin',
 ];
 
-let nudgeColumnPromise = null;
-async function ensureZeroCoinNudgeColumn() {
-    if (!nudgeColumnPromise) {
-        nudgeColumnPromise = db
-            .query('ALTER TABLE users ADD COLUMN IF NOT EXISTS last_zero_coin_nudge_at TIMESTAMPTZ')
-            .catch((err) => {
-                nudgeColumnPromise = null;
-                throw err;
-            });
+const OFFLINE_HOOK_MESSAGES = [
+    'selam buralarda mısın seni merak ettim',
+    'profilin aklımda kaldı hala uyanık mısın',
+    'nerelerdesin ya biraz sohbet edelim mi',
+    'az önce fotoğrafına baktım çok tatlısın',
+    'buralar sensiz çok sıkıcı geldi bi yazsana',
+    'uyumadıysan biraz konuşalım mı çok sıkıldım',
+];
+
+let schemaPromise = null;
+
+function normalizeTemplateList(list, fallback) {
+    if (!Array.isArray(list)) return [...fallback];
+    const cleaned = [...new Set(list.map((s) => String(s || '').trim()).filter(Boolean))];
+    return cleaned.length > 0 ? cleaned : [...fallback];
+}
+
+async function ensureAutoEngagementSchema() {
+    if (!schemaPromise) {
+        schemaPromise = (async () => {
+            await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS last_zero_coin_nudge_at TIMESTAMPTZ');
+            await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS auto_welcome_stage INTEGER NOT NULL DEFAULT 0');
+
+            await db.query(`
+                CREATE TABLE IF NOT EXISTS admin_auto_engagement_settings (
+                    id INTEGER PRIMARY KEY DEFAULT 1,
+                    is_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+                    wave1_delay_seconds INTEGER NOT NULL DEFAULT 2,
+                    wave2_min_seconds INTEGER NOT NULL DEFAULT 120,
+                    wave2_max_seconds INTEGER NOT NULL DEFAULT 180,
+                    wave3_min_seconds INTEGER NOT NULL DEFAULT 300,
+                    wave3_max_seconds INTEGER NOT NULL DEFAULT 600,
+                    wave4_delay_minutes INTEGER NOT NULL DEFAULT 30,
+                    wave5_delay_minutes INTEGER NOT NULL DEFAULT 30,
+                    continue_ongoing BOOLEAN NOT NULL DEFAULT TRUE,
+                    ongoing_min_minutes INTEGER NOT NULL DEFAULT 20,
+                    ongoing_max_minutes INTEGER NOT NULL DEFAULT 30,
+                    zero_coin_nudge_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+                    offline_hook_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+                    first_templates JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    ongoing_templates JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    nudge_templates JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    offline_templates JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    CONSTRAINT uq_admin_auto_engagement_settings_singleton CHECK (id = 1)
+                )
+            `);
+
+            await db.query(`
+                INSERT INTO admin_auto_engagement_settings
+                    (id, first_templates, ongoing_templates, nudge_templates, offline_templates)
+                VALUES (1, $1::jsonb, $2::jsonb, $3::jsonb, $4::jsonb)
+                ON CONFLICT (id) DO NOTHING
+            `, [
+                JSON.stringify(REALISTIC_FIRST_MESSAGES),
+                JSON.stringify(REALISTIC_ONGOING_MESSAGES),
+                JSON.stringify(ZERO_COIN_NUDGE_MESSAGES),
+                JSON.stringify(OFFLINE_HOOK_MESSAGES),
+            ]);
+
+            const typeRes = await db.query(`
+                SELECT
+                    (SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'users'::regclass AND attname = 'id' AND NOT attisdropped) AS uid_type,
+                    (SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'chats'::regclass AND attname = 'id' AND NOT attisdropped) AS cid_type,
+                    (SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'messages'::regclass AND attname = 'id' AND NOT attisdropped) AS mid_type
+            `);
+            const uidType = typeRes.rows[0]?.uid_type || 'UUID';
+            const cidType = typeRes.rows[0]?.cid_type || 'UUID';
+            const midType = typeRes.rows[0]?.mid_type || 'UUID';
+
+            await db.query(`
+                CREATE TABLE IF NOT EXISTS auto_engagement_deliveries (
+                    id SERIAL PRIMARY KEY,
+                    user_id ${uidType} NOT NULL,
+                    operator_id ${uidType} NOT NULL,
+                    chat_id ${cidType} NOT NULL,
+                    message_id ${midType},
+                    wave INTEGER,
+                    trigger_type VARCHAR(32) NOT NULL DEFAULT 'welcome_wave',
+                    message_text TEXT NOT NULL,
+                    push_sent BOOLEAN NOT NULL DEFAULT FALSE,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+            `);
+
+            await db.query('CREATE INDEX IF NOT EXISTS idx_auto_engagement_deliveries_user ON auto_engagement_deliveries (user_id, created_at DESC)');
+            await db.query('CREATE INDEX IF NOT EXISTS idx_auto_engagement_deliveries_created ON auto_engagement_deliveries (created_at DESC)');
+        })().catch((err) => {
+            schemaPromise = null;
+            throw err;
+        });
     }
-    return nudgeColumnPromise;
+    return schemaPromise;
+}
+
+async function getAutoEngagementSettings() {
+    await ensureAutoEngagementSchema();
+    const res = await db.query('SELECT * FROM admin_auto_engagement_settings WHERE id = 1');
+    const row = res.rows[0] || {};
+    return {
+        id: 1,
+        is_enabled: row.is_enabled !== false,
+        wave1_delay_seconds: Number(row.wave1_delay_seconds ?? 2),
+        wave2_min_seconds: Number(row.wave2_min_seconds ?? 120),
+        wave2_max_seconds: Number(row.wave2_max_seconds ?? 180),
+        wave3_min_seconds: Number(row.wave3_min_seconds ?? 300),
+        wave3_max_seconds: Number(row.wave3_max_seconds ?? 600),
+        wave4_delay_minutes: Number(row.wave4_delay_minutes ?? 30),
+        wave5_delay_minutes: Number(row.wave5_delay_minutes ?? 30),
+        continue_ongoing: row.continue_ongoing !== false,
+        ongoing_min_minutes: Number(row.ongoing_min_minutes ?? 20),
+        ongoing_max_minutes: Number(row.ongoing_max_minutes ?? 30),
+        zero_coin_nudge_enabled: row.zero_coin_nudge_enabled !== false,
+        offline_hook_enabled: row.offline_hook_enabled !== false,
+        first_templates: normalizeTemplateList(row.first_templates, REALISTIC_FIRST_MESSAGES),
+        ongoing_templates: normalizeTemplateList(row.ongoing_templates, REALISTIC_ONGOING_MESSAGES),
+        nudge_templates: normalizeTemplateList(row.nudge_templates, ZERO_COIN_NUDGE_MESSAGES),
+        offline_templates: normalizeTemplateList(row.offline_templates, OFFLINE_HOOK_MESSAGES),
+        updated_at: row.updated_at || null,
+    };
 }
 
 async function pickUnusedMessageForUser(userId, primaryPool, secondaryPool = null) {
@@ -112,9 +218,7 @@ async function pickUnusedMessageForUser(userId, primaryPool, secondaryPool = nul
             const norm = String(row.content || '').toLocaleLowerCase('tr-TR').trim();
             if (norm) sentSet.add(norm);
         }
-    } catch (_) {
-        // DB hatasında rastgele havuzdan devam et
-    }
+    } catch (_) {}
 
     const unusedPrimary = primaryPool.filter(m => !sentSet.has(m.toLocaleLowerCase('tr-TR').trim()));
     if (unusedPrimary.length > 0) {
@@ -130,55 +234,71 @@ async function pickUnusedMessageForUser(userId, primaryPool, secondaryPool = nul
 }
 
 /**
- * Kullanıcıya tek bir otomatik bot/operatör mesajı gönderir
- * Kural: Kesinlikle daha önce bu kullanıcıya mesaj atmamış FARKLI bir operatör seçilir.
+ * Kullanıcıya tek bir otomatik bot/operatör mesajı gönderir.
+ * Kural: Daha önce bu kullanıcıya mesaj atmamış FARKLI bir operatör seçilir.
  */
 async function sendSingleAutoMessage(io, userId, isFirstRound = false, options = {}) {
+    const {
+        forceZeroCoinNudge = false,
+        bypassCooldown = false,
+        bypassSessionCheck = false,
+        wave = null,
+        triggerType = null,
+    } = options;
+
     try {
-        await ensureZeroCoinNudgeColumn();
+        const settings = await getAutoEngagementSettings();
+        if (!bypassSessionCheck && !settings.is_enabled) {
+            return { sent: false, reason: 'disabled' };
+        }
+
         const userIdStr = userId.toString();
         const session = activeUserSessions.get(userIdStr);
-        if (!session || session.socketIds.size === 0) {
-            return; // Kullanıcı artık uygulamada değil
+        if (!bypassSessionCheck && (!session || session.socketIds.size === 0)) {
+            return { sent: false, reason: 'user_offline' };
         }
 
-        // 1. Kullanıcının durumunu ve onboarding kontrolünü yap
         const userRes = await db.query(
-            "SELECT id, username, display_name, gender, role, balance, onboarding_completed, account_status, last_zero_coin_nudge_at, last_auto_message_at FROM users WHERE id = $1",
+            `SELECT id, username, display_name, gender, role, balance,
+                    onboarding_completed, account_status,
+                    last_zero_coin_nudge_at, last_auto_message_at,
+                    COALESCE(auto_welcome_stage, 0)::int AS auto_welcome_stage
+             FROM users WHERE id = $1`,
             [userId]
         );
-        if (userRes.rows.length === 0) return;
+        if (userRes.rows.length === 0) return { sent: false, reason: 'user_not_found' };
 
         const user = userRes.rows[0];
-        if (user.role !== 'user' || user.account_status !== 'active') return;
-        if (isFemaleGender(user.gender)) return;
-
-        // KRİTİK: Kullanıcı onboarding'i tamamlamadıysa ("Sen kimsin?" vs. ekranındaysa) ASLA mesaj gönderme!
-        if (user.onboarding_completed !== true) {
+        if (user.role !== 'user' || user.account_status !== 'active') {
+            return { sent: false, reason: 'inactive_or_non_customer' };
+        }
+        if (isFemaleGender(user.gender)) {
+            return { sent: false, reason: 'female_excluded' };
+        }
+        if (!bypassSessionCheck && user.onboarding_completed !== true) {
             console.log(`[AUTO-MSG] Kullanıcı ${userId} henüz onboarding'i bitirmedi, mesaj gönderimi iptal edildi.`);
-            return;
+            return { sent: false, reason: 'onboarding_incomplete' };
         }
 
-        // Spam önleme: Aynı kullanıcıya en az 10 dakika dolmadan yeni oto mesaj atma
-        const MIN_AUTO_MSG_COOLDOWN_MS = 10 * 60 * 1000;
-        const lastAutoAt = user.last_auto_message_at ? new Date(user.last_auto_message_at).getTime() : 0;
-        if (lastAutoAt > 0 && (Date.now() - lastAutoAt < MIN_AUTO_MSG_COOLDOWN_MS)) {
-            return;
+        if (!bypassCooldown) {
+            const MIN_AUTO_MSG_COOLDOWN_MS = 10 * 60 * 1000;
+            const lastAutoAt = user.last_auto_message_at ? new Date(user.last_auto_message_at).getTime() : 0;
+            if (lastAutoAt > 0 && (Date.now() - lastAutoAt < MIN_AUTO_MSG_COOLDOWN_MS)) {
+                return { sent: false, reason: 'cooldown' };
+            }
         }
 
         const isZeroCoin = parseFloat(user.balance || 0) <= 0;
-        if (options.forceZeroCoinNudge && !isZeroCoin) {
-            return;
+        if (forceZeroCoinNudge && !isZeroCoin) {
+            return { sent: false, reason: 'has_coins' };
         }
 
-        // Cinsiyet kontrolü
         const userGenderRaw = (user.gender || 'erkek').toLowerCase();
         const userGender = (userGenderRaw === 'male' || userGenderRaw === 'erkek') ? 'erkek' : 'kadin';
         const targetGender = userGender === 'kadin' ? 'erkek' : 'kadin';
 
-        // 2. KESİN KURAL: Mümkünse bu kullanıcıya DAHA ÖNCE MESAJ ATMAMIŞ FARKLI bir operatör seç
         const opQuery = `
-            SELECT u.id, u.username, COALESCE(u.display_name, u.name, u.username) as display_name, 
+            SELECT u.id, u.username, COALESCE(u.display_name, u.name, u.username) as display_name,
                    u.avatar_url, u.gender, u.vip_level, u.is_verified
             FROM users u
             JOIN operators o ON u.id = o.user_id
@@ -197,8 +317,7 @@ async function sendSingleAutoMessage(io, userId, isFirstRound = false, options =
 
         let opsRes = await db.query(opQuery, [targetGender, userId]);
 
-        // 0 coin dürtme modunda: Tüm operatörler daha önce yazmışsa bile aktif bir profilden dürtme at
-        if (opsRes.rows.length === 0 && isZeroCoin) {
+        if (opsRes.rows.length === 0 && (isZeroCoin || bypassSessionCheck)) {
             opsRes = await db.query(
                 `SELECT u.id, u.username, COALESCE(u.display_name, u.name, u.username) as display_name,
                         u.avatar_url, u.gender, u.vip_level, u.is_verified
@@ -216,31 +335,29 @@ async function sendSingleAutoMessage(io, userId, isFirstRound = false, options =
 
         if (opsRes.rows.length === 0) {
             console.log(`[AUTO-MSG] Kullanıcı ${userId} için daha önce mesaj atmamış uygun ${targetGender} operatör kalmadı.`);
-            return;
+            return { sent: false, reason: 'no_eligible_operator' };
         }
 
-        // Bu oturumda hafızada bekleyen veya yeni kullanılan operatörleri de filtrele
-        const unusedOps = opsRes.rows.filter(op => !session.usedOpIds.has(op.id.toString()));
+        const usedOpIds = session?.usedOpIds || new Set();
+        const unusedOps = opsRes.rows.filter(op => !usedOpIds.has(op.id.toString()));
         const candidateOps = unusedOps.length > 0 ? unusedOps : opsRes.rows;
 
-        // Rastgele 1 operatör seç
         const selectedOp = candidateOps[Math.floor(Math.random() * candidateOps.length)];
-        session.usedOpIds.add(selectedOp.id.toString());
+        session?.usedOpIds?.add(selectedOp.id.toString());
 
-        // 3. Mesaj metnini seç (0 coinde coin aldırmaya yönelik doğal dürtme mesajı - aynı kullanıcıya asla tekrar atma)
-        const messagePool = isZeroCoin
-            ? ZERO_COIN_NUDGE_MESSAGES
-            : (isFirstRound ? REALISTIC_FIRST_MESSAGES : REALISTIC_ONGOING_MESSAGES);
-        const backupPool = isZeroCoin
-            ? REALISTIC_ONGOING_MESSAGES
-            : (isFirstRound ? REALISTIC_ONGOING_MESSAGES : REALISTIC_FIRST_MESSAGES);
+        const useFirstPool = isFirstRound || wave === 1 || wave === 2;
+        const messagePool = forceZeroCoinNudge
+            ? settings.nudge_templates
+            : (useFirstPool ? settings.first_templates : settings.ongoing_templates);
+        const backupPool = forceZeroCoinNudge
+            ? settings.ongoing_templates
+            : (useFirstPool ? settings.ongoing_templates : settings.first_templates);
         const msgText = await pickUnusedMessageForUser(userId, messagePool, backupPool);
 
-        if (isZeroCoin) {
+        if (forceZeroCoinNudge) {
             await db.query('UPDATE users SET last_zero_coin_nudge_at = NOW() WHERE id = $1', [userId]).catch(() => {});
         }
 
-        // 4. Sohbet kaydı oluştur veya bul
         let chatRes = await db.query(
             'SELECT id FROM chats WHERE (user_id = $1 AND operator_id = $2) OR (user_id = $2 AND operator_id = $1)',
             [userId, selectedOp.id]
@@ -257,7 +374,6 @@ async function sendSingleAutoMessage(io, userId, isFirstRound = false, options =
             chatId = chatRes.rows[0].id;
         }
 
-        // 5. Mesajı veritabanına ekle
         await ensureMessageAttributionColumns();
         const msgResult = await db.query(
             'INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, is_read, created_at) VALUES ($1, $2, $3, $4, $5, false, NOW()) RETURNING *',
@@ -265,17 +381,24 @@ async function sendSingleAutoMessage(io, userId, isFirstRound = false, options =
         );
         const savedMsg = msgResult.rows[0];
 
-        // 6. Sohbeti ve son otomatik mesaj zamanını güncelle
         await db.query(
             'UPDATE chats SET last_message = $1, last_message_at = NOW() WHERE id = $2',
             [msgText, chatId]
         );
+
+        const nextStageSql = wave && wave >= 1 && wave <= 5
+            ? 'GREATEST(COALESCE(auto_welcome_stage, 0), $2)'
+            : 'COALESCE(auto_welcome_stage, 0)';
         await db.query(
-            'UPDATE users SET last_auto_message_at = NOW() WHERE id = $1',
-            [userId]
+            `UPDATE users
+             SET last_auto_message_at = NOW(),
+                 auto_welcome_stage = ${nextStageSql}
+             WHERE id = $1`,
+            wave && wave >= 1 && wave <= 5 ? [userId, wave] : [userId]
         );
 
-        // 7. Socket.IO Canlı Bildirimleri
+        const resolvedTrigger = triggerType || (forceZeroCoinNudge ? 'zero_coin_nudge' : (wave ? 'welcome_wave' : 'ongoing'));
+
         if (io) {
             const msgToEmit = {
                 ...savedMsg,
@@ -286,10 +409,7 @@ async function sendSingleAutoMessage(io, userId, isFirstRound = false, options =
                 created_at: savedMsg.created_at || new Date().toISOString()
             };
 
-            // Sohbet odasındaysa mesaj anında düşer
             io.to(chatId.toString()).emit('receive_message', msgToEmit);
-
-            // Sohbetler listesindeyse konuşma en üste zıplar, okunmamış rozeti güncellenir
             io.to(userIdStr).emit('new_message', msgToEmit);
             io.to(userIdStr).emit('chat_updated', {
                 chatId: chatId.toString(),
@@ -297,13 +417,13 @@ async function sendSingleAutoMessage(io, userId, isFirstRound = false, options =
                 last_message_at: new Date()
             });
 
-            console.log(`[AUTO-MSG] Gönderildi: [${selectedOp.display_name}] (${selectedOp.id}) -> Kullanıcı ${user.username} (${userId}): "${msgText}"`);
+            console.log(`[AUTO-MSG] (${resolvedTrigger}${wave ? ` D${wave}` : ''}) [${selectedOp.display_name}] -> ${user.username}: "${msgText}"`);
         }
         onChatMessagePersisted({ chatId, senderId: selectedOp.id, contentType: 'text', io }).catch(() => {});
 
-        // 8. Push Bildirimi (Yalnızca kullanıcı aktif sokette değilse gönder; uygulama içindeyken boğma)
-        if (!activeUserSessions.has(userIdStr)) {
-            sendPushNotification(userId, {
+        let pushSent = false;
+        if (!activeUserSessions.has(userIdStr) || bypassSessionCheck) {
+            const pRes = await sendPushNotification(userId, {
                 title: selectedOp.display_name,
                 body: msgText,
                 data: {
@@ -313,42 +433,123 @@ async function sendSingleAutoMessage(io, userId, isFirstRound = false, options =
                     senderAvatar: selectedOp.avatar_url,
                     type: 'message'
                 }
-            }).catch(() => {});
+            }).catch(() => ({ sent: false }));
+            pushSent = Boolean(pRes?.sent);
         }
 
+        await db.query(`
+            INSERT INTO auto_engagement_deliveries
+                (user_id, operator_id, chat_id, message_id, wave, trigger_type, message_text, push_sent)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        `, [userId, selectedOp.id, chatId, savedMsg.id, wave || null, resolvedTrigger, msgText, pushSent]).catch(() => {});
+
+        return {
+            sent: true,
+            wave: wave || null,
+            triggerType: resolvedTrigger,
+            operatorId: selectedOp.id,
+            operatorName: selectedOp.display_name,
+            chatId,
+            messageText: msgText,
+        };
     } catch (err) {
         console.error('[AUTO-MSG ERROR]:', err.message);
+        return { sent: false, reason: 'error', error: err.message };
     }
 }
 
+function getWaveDelayMs(wave, settings) {
+    const randBetween = (minMs, maxMs) => minMs + Math.floor(Math.random() * Math.max(1, maxMs - minMs + 1));
+
+    if (wave === 1) {
+        return Math.max(1, Number(settings.wave1_delay_seconds ?? 2)) * 1000;
+    }
+    if (wave === 2) {
+        const minS = Math.max(10, Number(settings.wave2_min_seconds ?? 120));
+        const maxS = Math.max(minS, Number(settings.wave2_max_seconds ?? 180));
+        return randBetween(minS * 1000, maxS * 1000);
+    }
+    if (wave === 3) {
+        const minS = Math.max(30, Number(settings.wave3_min_seconds ?? 300));
+        const maxS = Math.max(minS, Number(settings.wave3_max_seconds ?? 600));
+        return randBetween(minS * 1000, maxS * 1000);
+    }
+    if (wave === 4) {
+        return Math.max(1, Number(settings.wave4_delay_minutes ?? 30)) * 60 * 1000;
+    }
+    if (wave === 5) {
+        return Math.max(1, Number(settings.wave5_delay_minutes ?? 30)) * 60 * 1000;
+    }
+    return 30 * 60 * 1000;
+}
+
+function startCalmOngoingLoop(io, userIdStr, session, settings) {
+    if (session.intervalId || !settings.continue_ongoing) return;
+    const minM = Math.max(5, Number(settings.ongoing_min_minutes ?? 20));
+    const maxM = Math.max(minM, Number(settings.ongoing_max_minutes ?? 30));
+    const intervalMs = (minM + Math.floor(Math.random() * (maxM - minM + 1))) * 60 * 1000;
+
+    session.intervalId = setInterval(async () => {
+        if (!activeUserSessions.has(userIdStr) || session.socketIds.size === 0) {
+            clearInterval(session.intervalId);
+            session.intervalId = null;
+            return;
+        }
+        await sendSingleAutoMessage(io, userIdStr, false, { triggerType: 'ongoing' });
+    }, intervalMs);
+    session.intervalId.unref?.();
+}
+
+function scheduleWelcomeWave(io, userIdStr, session, wave, settings) {
+    if (!activeUserSessions.has(userIdStr) || session.socketIds.size === 0) return;
+
+    if (wave > 5) {
+        startCalmOngoingLoop(io, userIdStr, session, settings);
+        return;
+    }
+
+    const delayMs = getWaveDelayMs(wave, settings);
+    const timer = setTimeout(async () => {
+        session.timers.delete(timer);
+        if (!activeUserSessions.has(userIdStr) || session.socketIds.size === 0) return;
+
+        const latestSettings = await getAutoEngagementSettings().catch(() => settings);
+        if (!latestSettings.is_enabled) return;
+
+        await sendSingleAutoMessage(io, userIdStr, wave <= 2, {
+            bypassCooldown: true,
+            wave,
+            triggerType: 'welcome_wave',
+        });
+
+        scheduleWelcomeWave(io, userIdStr, session, wave + 1, latestSettings);
+    }, delayMs);
+    timer.unref?.();
+    session.timers.add(timer);
+}
+
 /**
- * Kullanıcı ana uygulamadayken süreci başlatır
- * Yalnızca onboarding tamamlandıysa ve kullanıcı gerçekten uygulamadaysa çalışır.
+ * Kullanıcı ana uygulamadayken süreci başlatır.
+ * Onboarding tamamlanmadıysa bile socketId oturuma kaydedilir; onboarding bittiği an zamanlayıcılar başlar.
  */
 async function startUserAutoEngagement(io, userId, socketId) {
     if (!userId) return;
     const userIdStr = userId.toString();
 
     try {
-        await ensureZeroCoinNudgeColumn();
-        // Kullanıcının onboarding ve bakiye durumunu kontrol et
+        const settings = await getAutoEngagementSettings();
+
         const check = await db.query(
-            'SELECT onboarding_completed, role, gender, balance, last_zero_coin_nudge_at FROM users WHERE id = $1',
+            `SELECT onboarding_completed, role, gender, balance,
+                    last_zero_coin_nudge_at, last_auto_message_at,
+                    COALESCE(auto_welcome_stage, 0)::int AS auto_welcome_stage
+             FROM users WHERE id = $1`,
             [userId]
         );
         if (check.rows.length === 0) return;
-        if (check.rows[0].role !== 'user') return;
-        if (isFemaleGender(check.rows[0].gender)) return;
-
-        // Henüz profil açma adımlarındaysa başlatma!
-        if (check.rows[0].onboarding_completed !== true) {
-            console.log(`[AUTO-ENGAGEMENT] Kullanıcı ${userIdStr} onboarding tamamlamadığı için bekletiliyor.`);
-            return;
-        }
-
-        const isZeroCoin = parseFloat(check.rows[0].balance || 0) <= 0;
-        const lastNudgeAt = check.rows[0].last_zero_coin_nudge_at ? new Date(check.rows[0].last_zero_coin_nudge_at).getTime() : 0;
-        const canSendFastNudge = isZeroCoin && (Date.now() - lastNudgeAt >= 60 * 60 * 1000);
+        const u = check.rows[0];
+        if (u.role !== 'user') return;
+        if (isFemaleGender(u.gender)) return;
 
         let session = activeUserSessions.get(userIdStr);
         if (!session) {
@@ -356,105 +557,102 @@ async function startUserAutoEngagement(io, userId, socketId) {
                 socketIds: new Set(),
                 timers: new Set(),
                 intervalId: null,
-                usedOpIds: new Set()
+                usedOpIds: new Set(),
+                awaitingOnboarding: false,
             };
             activeUserSessions.set(userIdStr, session);
         }
 
-        session.socketIds.add(socketId);
+        if (socketId) {
+            session.socketIds.add(socketId);
+        }
 
-        // Eğer zaten zamanlayıcılar çalışıyorsa tekrar başlatma
+        if (u.onboarding_completed !== true) {
+            session.awaitingOnboarding = true;
+            console.log(`[AUTO-ENGAGEMENT] Kullanıcı ${userIdStr} onboarding tamamlamadığı için soket kaydedildi ve bekleniyor.`);
+            return;
+        }
+
+        session.awaitingOnboarding = false;
+
+        if (!settings.is_enabled) {
+            return;
+        }
+
         if (session.timers.size > 0 || session.intervalId) {
             return;
         }
 
-        console.log(`[AUTO-ENGAGEMENT] Başlatıldı (${isZeroCoin ? '0 Coin Dürtme' : 'Doğal Akış'}): Kullanıcı ID ${userIdStr}`);
+        const isZeroCoin = parseFloat(u.balance || 0) <= 0;
+        const lastNudgeAt = u.last_zero_coin_nudge_at ? new Date(u.last_zero_coin_nudge_at).getTime() : 0;
+        const canSendFastNudge = settings.zero_coin_nudge_enabled && isZeroCoin && (Date.now() - lastNudgeAt >= 60 * 60 * 1000);
 
-        // --- 0 COİN AKTİF KULLANICI DÜRTME ---
-        if (canSendFastNudge) {
-            const nudgeDelay = Math.floor(Math.random() * 45000) + 45000; // 45 - 90 saniye
+        // Determine starting wave: brand-new users (never received an auto-message) start at Wave 1 (instant)
+        let currentWelcomeStage = Number(u.auto_welcome_stage || 0);
+        if (currentWelcomeStage === 0 && u.last_auto_message_at) {
+            // Existing user from before auto_welcome_stage column existed
+            currentWelcomeStage = 5;
+            await db.query('UPDATE users SET auto_welcome_stage = 5 WHERE id = $1', [userId]).catch(() => {});
+        }
+
+        console.log(`[AUTO-ENGAGEMENT] Başlatıldı (${isZeroCoin ? '0 Coin' : 'Standart'} | Dalga ${Math.min(5, currentWelcomeStage + 1)}): Kullanıcı ID ${userIdStr}`);
+
+        if (canSendFastNudge && currentWelcomeStage >= 5) {
+            const nudgeDelay = Math.floor(Math.random() * 45000) + 45000;
             const nudgeTimer = setTimeout(async () => {
                 session.timers.delete(nudgeTimer);
                 if (activeUserSessions.has(userIdStr)) {
-                    await sendSingleAutoMessage(io, userIdStr, false, { forceZeroCoinNudge: true });
+                    await sendSingleAutoMessage(io, userIdStr, false, { forceZeroCoinNudge: true, triggerType: 'zero_coin_nudge' });
                 }
             }, nudgeDelay);
+            nudgeTimer.unref?.();
             session.timers.add(nudgeTimer);
         }
 
-        // --- 1. AŞAMA: DOĞAL VE BOĞMAYAN BAŞLANGIÇ ---
-        // 1. Mesaj: 2 - 3 dakika sonra
-        // 2. Mesaj: 12 - 16 dakika sonra (farklı kişiden)
-        const initialDelays = canSendFastNudge
-            ? [
-                Math.floor(Math.random() * 240000) + 720000  // 12 - 16 dakika
-              ]
-            : [
-                Math.floor(Math.random() * 60000) + 120000,  // 2 - 3 dakika
-                Math.floor(Math.random() * 240000) + 720000  // 12 - 16 dakika
-              ];
-
-        initialDelays.forEach((delay) => {
-            const timer = setTimeout(async () => {
-                session.timers.delete(timer);
-                if (activeUserSessions.has(userIdStr)) {
-                    await sendSingleAutoMessage(io, userIdStr, true);
-                }
-            }, delay);
-            session.timers.add(timer);
-        });
-
-        // --- 2. AŞAMA: UYGULAMADA KALDIĞI SÜRECE SAKİN AKIŞ ---
-        // Her 20 - 30 dakikada bir, tek bir yeni ve farklı kişiden mesaj
-        const ONGOING_INTERVAL = (Math.floor(Math.random() * 11) + 20) * 60 * 1000; // 20 - 30 dakika
-
-        session.intervalId = setInterval(async () => {
-            if (!activeUserSessions.has(userIdStr) || session.socketIds.size === 0) {
-                clearInterval(session.intervalId);
-                session.intervalId = null;
-                return;
-            }
-
-            console.log(`[AUTO-ENGAGEMENT] Devam döngüsü tetiklendi: Kullanıcı ID ${userIdStr}`);
-            await sendSingleAutoMessage(io, userIdStr, false);
-
-        }, ONGOING_INTERVAL);
-
+        if (currentWelcomeStage < 5) {
+            scheduleWelcomeWave(io, userIdStr, session, currentWelcomeStage + 1, settings);
+        } else {
+            startCalmOngoingLoop(io, userIdStr, session, settings);
+        }
     } catch (err) {
         console.error('[AUTO-ENGAGEMENT START ERROR]:', err.message);
     }
 }
 
 /**
- * Kullanıcı onboarding'i bitirdiğinde (PUT /profile) tetiklenebilir
+ * Kullanıcı onboarding'i bitirdiğinde (PUT /profile) tetiklenir ve anında Wave 1'i başlatır.
  */
-function onUserCompletedOnboarding(io, userId) {
+async function onUserCompletedOnboarding(io, userId) {
     if (!userId) return;
     const userIdStr = userId.toString();
-    const session = activeUserSessions.get(userIdStr);
-    // Eğer socket açıksa hemen zamanlayıcıları başlat
+
+    let session = activeUserSessions.get(userIdStr);
     if (session && session.socketIds.size > 0) {
-        startUserAutoEngagement(io, userId, Array.from(session.socketIds)[0]);
+        await startUserAutoEngagement(io, userId, Array.from(session.socketIds)[0]);
+        return;
+    }
+
+    // Fallback: Check Socket.IO room directly in case socket connected during onboarding
+    if (io && typeof io.in === 'function') {
+        try {
+            const sockets = await io.in(userIdStr).fetchSockets();
+            if (sockets && sockets.length > 0) {
+                await startUserAutoEngagement(io, userId, sockets[0].id);
+            }
+        } catch (_) {}
     }
 }
 
-// Dışarıdaki (uygulamada olmayan) kullanıcıları geri çağırmak için kanca (hook) mesajları
-const OFFLINE_HOOK_MESSAGES = [
-    "selam buralarda mısın seni merak ettim",
-    "profilin aklımda kaldı hala uyanık mısın",
-    "nerelerdesin ya biraz sohbet edelim mi",
-    "az önce fotoğrafına baktım çok tatlısın",
-    "buralar sensiz çok sıkıcı geldi bi yazsana",
-    "uyumadıysan biraz konuşalım mı çok sıkıldım"
-];
-
 /**
  * Uygulamada olmayan kullanıcılara periyodik olarak kanca (hook) bildirimi gönderir.
- * Kullanıcıyı uygulamaya geri çekmek için operatör ağzından mesaj + push atar.
  */
 async function runOfflineHookNotifications(io) {
     try {
-        // En az 2 saattir uygulamada olmayan, son 24 saatte otomatik hook almamış, push_token sahibi aktif kullanıcılar
+        const settings = await getAutoEngagementSettings();
+        if (!settings.is_enabled || !settings.offline_hook_enabled) {
+            return { processed: 0, sent: 0, skipped: 'disabled' };
+        }
+
         const usersRes = await db.query(`
             SELECT id, username, display_name, gender, push_token
             FROM users
@@ -476,7 +674,6 @@ async function runOfflineHookNotifications(io) {
         for (const u of usersRes.rows) {
             if (isFemaleGender(u.gender)) continue;
             const userIdStr = u.id.toString();
-            // Halen aktif socket oturumu varsa (uygulamadaysa) offline hook gönderme
             const activeSession = activeUserSessions.get(userIdStr);
             if (activeSession && activeSession.socketIds.size > 0) continue;
 
@@ -484,7 +681,6 @@ async function runOfflineHookNotifications(io) {
             const userGender = (userGenderRaw === 'male' || userGenderRaw === 'erkek') ? 'erkek' : 'kadin';
             const targetGender = userGender === 'kadin' ? 'erkek' : 'kadin';
 
-            // Bu kullanıcıya daha önce mesaj atmamış aktif operatörü seç; yoksa herhangi aktif operatörü al
             let opRes = await db.query(`
                 SELECT u.id, COALESCE(u.display_name, u.name, u.username) as display_name, u.avatar_url
                 FROM users u
@@ -518,9 +714,8 @@ async function runOfflineHookNotifications(io) {
 
             if (opRes.rows.length === 0) continue;
             const op = opRes.rows[0];
-            const hookText = await pickUnusedMessageForUser(u.id, OFFLINE_HOOK_MESSAGES, REALISTIC_FIRST_MESSAGES);
+            const hookText = await pickUnusedMessageForUser(u.id, settings.offline_templates, settings.first_templates);
 
-            // Sohbeti bul veya aç
             let chatRes = await db.query(
                 'SELECT id FROM chats WHERE (user_id = $1 AND operator_id = $2) OR (user_id = $2 AND operator_id = $1) LIMIT 1',
                 [u.id, op.id]
@@ -538,7 +733,6 @@ async function runOfflineHookNotifications(io) {
                 chatId = chatRes.rows[0].id;
             }
 
-            // Önce Push Bildirimi dene; uygulama silinmişse mesaj/sohbet yazmadan çık
             const pushResult = await sendPushNotification(u.id, {
                 title: op.display_name,
                 body: hookText,
@@ -559,20 +753,24 @@ async function runOfflineHookNotifications(io) {
                 continue;
             }
 
-            // Sohbet son mesajını güncelle ve mesajı veritabanına yaz
             await db.query(
                 'UPDATE chats SET last_message = $1, last_message_at = NOW() WHERE id = $2',
                 [hookText, chatId]
             );
             await ensureMessageAttributionColumns();
-            await db.query(
-                'INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, is_read, created_at) VALUES ($1, $2, $3, $4, $5, false, NOW())',
+            const msgIns = await db.query(
+                'INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, is_read, created_at) VALUES ($1, $2, $3, $4, $5, false, NOW()) RETURNING id',
                 [chatId, op.id, hookText, 'text', 'auto_message']
             );
             onChatMessagePersisted({ chatId, senderId: op.id, contentType: 'text', io: null }).catch(() => {});
 
-            // Spam önleme zaman damgasını güncelle
             await db.query('UPDATE users SET last_auto_message_at = NOW() WHERE id = $1', [u.id]);
+
+            await db.query(`
+                INSERT INTO auto_engagement_deliveries
+                    (user_id, operator_id, chat_id, message_id, wave, trigger_type, message_text, push_sent)
+                VALUES ($1, $2, $3, $4, NULL, 'offline_hook', $5, $6)
+            `, [u.id, op.id, chatId, msgIns.rows[0]?.id || null, hookText, Boolean(pushResult?.sent)]).catch(() => {});
 
             if (pushResult?.sent) sentCount++;
             console.log(`[OFFLINE-HOOK] Gönderildi: [${op.display_name}] -> ${u.username} (${u.id}): "${hookText}"`);
@@ -626,10 +824,18 @@ function getActiveCustomerIds() {
 }
 
 module.exports = {
+    REALISTIC_FIRST_MESSAGES,
+    REALISTIC_ONGOING_MESSAGES,
+    ZERO_COIN_NUDGE_MESSAGES,
+    OFFLINE_HOOK_MESSAGES,
+    ensureAutoEngagementSchema,
+    getAutoEngagementSettings,
+    normalizeTemplateList,
+    getWaveDelayMs,
     startUserAutoEngagement,
     stopUserAutoEngagement,
     onUserCompletedOnboarding,
     sendSingleAutoMessage,
     runOfflineHookNotifications,
-    getActiveCustomerIds
+    getActiveCustomerIds,
 };

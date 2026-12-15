@@ -85,6 +85,7 @@ const { startCoinIdleSweeper, onUserReconnectedOrLogin } = require('./services/c
 const adminLockedPhotosRoutes = require('./routes/adminLockedPhotos');
 const adminFirstBuyerPromiseRoutes = require('./routes/adminFirstBuyerPromise');
 const adminCoinIdleRoutes = require('./routes/adminCoinIdle');
+const adminAutoEngagementRoutes = require('./routes/adminAutoEngagement');
 const dailyStreakRoutes = require('./routes/dailyStreakRoutes');
 const destinyMatchRoutes = require('./routes/destinyMatchRoutes');
 const profileCompletionRoutes = require('./routes/profileCompletionRoutes');
@@ -2182,6 +2183,7 @@ app.use('/api/admin/crm', adminCrmRoutes);
 app.use('/api/admin/locked-photos', adminLockedPhotosRoutes);
 app.use('/api/admin/first-buyer-promise', adminFirstBuyerPromiseRoutes);
 app.use('/api/admin/coin-idle', adminCoinIdleRoutes);
+app.use('/api/admin/auto-engagement', adminAutoEngagementRoutes);
 app.use('/api/daily-streak', dailyStreakRoutes);
 app.use('/api/destiny-match', destinyMatchRoutes);
 app.use('/api/profile-completion', profileCompletionRoutes);
@@ -2589,7 +2591,9 @@ app.put('/api/users/:id/profile', authenticateToken, async (req, res) => {
             }
             // Kullanıcı onboarding'i başarıyla tamamladığında doğal mesajlaşma sürecini başlat
             try {
-                onUserCompletedOnboarding(io, id);
+                Promise.resolve(onUserCompletedOnboarding(io, id)).catch((engErr) => {
+                    console.error('[AUTO-ENGAGEMENT ONBOARDING ERROR]:', engErr.message);
+                });
             } catch (engErr) {
                 console.error('[AUTO-ENGAGEMENT ONBOARDING ERROR]:', engErr.message);
             }

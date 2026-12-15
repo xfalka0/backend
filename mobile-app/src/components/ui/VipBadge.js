@@ -17,9 +17,9 @@ export default function VipBadge({ level, style, size = 50 }) {
     const computedStyle = {
         width: size,
         height: size,
-        resizeMode: 'stretch',
-        marginLeft: -4 * scale,
-        marginRight: -4 * scale,
+        resizeMode: 'contain',
+        marginLeft: 2 * scale,
+        marginRight: 2 * scale,
         marginTop: -18 * scale,
         marginBottom: -18 * scale,
     };

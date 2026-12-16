@@ -12,10 +12,10 @@ import {
     Image,
     Alert,
     TextInput,
-    ActivityIndicator,
     Modal,
     Platform
 } from 'react-native';
+import FioraLoader from '../components/ui/FioraLoader';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -423,7 +423,7 @@ export default function AgencyOperatorsScreen() {
 
                 {loading ? (
                     <View style={styles.loaderContainer}>
-                        <ActivityIndicator size="large" color="#a855f7" />
+                        <FioraLoader size="large" color="#a855f7" />
                         <Text style={styles.loaderText}>Yayıncılar Yükleniyor...</Text>
                     </View>
                 ) : (

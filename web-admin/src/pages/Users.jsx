@@ -295,10 +295,16 @@ export default function UsersPage() {
                                                         className="w-12 h-12 rounded-2xl border-2 border-slate-800 object-cover"
                                                         alt=""
                                                     />
-                                                    {user.is_vip && <div className="absolute -top-1 -right-1 p-1 bg-amber-500 rounded-full border-2 border-slate-900"><Crown size={8} className="text-white" /></div>}
                                                 </div>
                                                 <div>
-                                                    <p className="text-sm font-black text-white group-hover/row:text-blue-400 transition-colors uppercase tracking-tight">{user.username}</p>
+                                                    <div className="flex items-center gap-2">
+                                                        <p className="text-sm font-black text-white group-hover/row:text-blue-400 transition-colors uppercase tracking-tight">{user.username}</p>
+                                                        {user.is_premium && (
+                                                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-pink-600/35 to-purple-600/35 border border-pink-400/50 text-pink-200 text-[9px] font-black tracking-wide shrink-0">
+                                                                <Crown size={9} /> PREMIUM
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                     <div className="flex flex-col">
                                                         {user.email && <p className="text-[10px] text-slate-500 font-bold tracking-tight">{user.email}</p>}
                                                         <p className="text-[9px] text-slate-600 font-mono mt-0.5">{user.id}</p>
@@ -333,9 +339,9 @@ export default function UsersPage() {
                                         </td>
                                         <td className="px-8 py-5 text-sm font-medium text-slate-300">
                                             <div className="flex flex-col gap-1">
-                                                {user.is_vip ? (
-                                                    <span className="text-amber-500 font-bold flex items-center gap-1">
-                                                        <Crown size={14} /> VIP
+                                                {user.is_premium ? (
+                                                    <span className="text-pink-300 font-bold flex items-center gap-1">
+                                                        <Crown size={14} /> Premium
                                                     </span>
                                                 ) : (
                                                     <span className="text-slate-400 font-medium">Standart</span>

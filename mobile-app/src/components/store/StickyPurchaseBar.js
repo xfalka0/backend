@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TouchableWithoutFeedback, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, TouchableWithoutFeedback, StyleSheet } from 'react-native';
+import FioraLoader from '../ui/FioraLoader';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { STORE_THEME } from '../../constants/storeTheme';
@@ -96,7 +97,7 @@ export default function StickyPurchaseBar({ onPress, loading = false, planLabel 
                             end={{ x: 1, y: 0 }}
                         >
                             {loading ? (
-                                <ActivityIndicator color="#FFFFFF" size="small" />
+                                <FioraLoader color="#FFFFFF" size="small" />
                             ) : (
                                 <>
                                     <Text style={styles.buttonText}>{buttonTitle}</Text>

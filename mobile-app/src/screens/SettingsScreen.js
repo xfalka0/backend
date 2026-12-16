@@ -8,11 +8,13 @@ import {
     Switch,
     Platform,
     Linking,
-    ActivityIndicator,
     Image,
     StatusBar,
     Modal,
+    TextInput,
+    KeyboardAvoidingView,
 } from 'react-native';
+import FioraLoader from '../components/ui/FioraLoader';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import axios from 'axios';
@@ -30,6 +32,11 @@ export default function SettingsScreen({ navigation, route }) {
     const setPerformanceMode = useAppStore(state => state.setPerformanceMode);
 
     const [showPerfModal, setShowPerfModal] = useState(false);
+    const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+    const [feedbackCategory, setFeedbackCategory] = useState('Genel Geri Bildirim');
+    const [feedbackMessage, setFeedbackMessage] = useState('');
+    const [feedbackContact, setFeedbackContact] = useState('');
+    const [submittingFeedback, setSubmittingFeedback] = useState(false);
     const [currentUser, setCurrentUser] = useState(route.params?.user || null);
     const [loading, setLoading] = useState(false);
     const [alert, setAlert] = useState({
@@ -112,6 +119,59 @@ export default function SettingsScreen({ navigation, route }) {
             }
         } catch (e) {
             console.log('Load user error in Settings:', e);
+        }
+    };
+
+    const handleOpenFeedbackModal = () => {
+        setFeedbackCategory('Genel Geri Bildirim');
+        setFeedbackMessage('');
+        setFeedbackContact(currentUser?.email || '');
+        setShowFeedbackModal(true);
+    };
+
+    const handleSubmitFeedback = async () => {
+        const cleanMsg = feedbackMessage.trim();
+        if (cleanMsg.length < 5) {
+            setAlert({
+                visible: true,
+                title: 'Eksik Bilgi',
+                message: 'Lütfen en az 5 karakterlik bir geri bildirim yazın.',
+                type: 'warning',
+            });
+            return;
+        }
+        setSubmittingFeedback(true);
+        try {
+            const token = await AsyncStorage.getItem('token');
+            await axios.post(
+                `${API_URL}/feedback`,
+                {
+                    category: feedbackCategory,
+                    message: cleanMsg,
+                    contactEmail: feedbackContact.trim() || currentUser?.email || '',
+                },
+                {
+                    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+                    timeout: 10000,
+                }
+            );
+            setShowFeedbackModal(false);
+            setFeedbackMessage('');
+            setAlert({
+                visible: true,
+                title: 'Gönderildi',
+                message: 'Geri bildiriminiz uygulama içinden ekibimize iletildi. Teşekkür ederiz.',
+                type: 'success',
+            });
+        } catch (err) {
+            setAlert({
+                visible: true,
+                title: 'Hata',
+                message: err?.response?.data?.error || 'Geri bildirim şu an gönderilemedi, lütfen tekrar deneyin.',
+                type: 'error',
+            });
+        } finally {
+            setSubmittingFeedback(false);
         }
     };
 
@@ -385,7 +445,7 @@ export default function SettingsScreen({ navigation, route }) {
 
             {loading && (
                 <View style={styles.loadingOverlay}>
-                    <ActivityIndicator size="large" color="#E83E50" />
+                    <FioraLoader size="large" color="#E83E50" />
                 </View>
             )}
 
@@ -495,6 +555,13 @@ export default function SettingsScreen({ navigation, route }) {
 
                 <SectionHeader title="DESTEK VE BİLGİ" />
                 <SectionCard>
+                    <SettingItem
+                        icon="chatbox-ellipses-outline"
+                        label="Uygulama İçi Geri Bildirim"
+                        sublabel="Uygulamadan çıkmadan bildirim veya güvenlik raporu gönder"
+                        accent="#EC4899"
+                        onPress={handleOpenFeedbackModal}
+                    />
                     <SettingItem
                         icon="logo-whatsapp"
                         label="WhatsApp Destek"
@@ -668,6 +735,141 @@ export default function SettingsScreen({ navigation, route }) {
                     </View>
                 </TouchableOpacity>
             </Modal>
+
+            <Modal
+                visible={showFeedbackModal}
+                transparent
+                animationType="fade"
+                onRequestClose={() => !submittingFeedback && setShowFeedbackModal(false)}
+            >
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                    style={styles.modalBackdrop}
+                >
+                    <View
+                        style={[
+                            styles.modalCard,
+                            {
+                                backgroundColor: palette.modalBg,
+                                borderColor: palette.cardBorder,
+                            },
+                        ]}
+                    >
+                        <View style={styles.feedbackModalHeader}>
+                            <Text style={[styles.modalTitle, { color: palette.text, marginBottom: 0 }]}>
+                                Uygulama İçi Geri Bildirim
+                            </Text>
+                            <TouchableOpacity
+                                onPress={() => !submittingFeedback && setShowFeedbackModal(false)}
+                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            >
+                                <Ionicons name="close" size={20} color={palette.subtext} />
+                            </TouchableOpacity>
+                        </View>
+                        <Text style={{ color: palette.subtext, fontSize: 12, marginTop: 4, marginBottom: 12 }}>
+                            Güvenlik ihlali, çocuk güvenliği (CSAE) veya teknik geri bildirimlerinizi uygulamadan ayrılmadan doğrudan ekibimize iletin.
+                        </Text>
+
+                        <View style={styles.categoryChipWrap}>
+                            {[
+                                'Genel Geri Bildirim',
+                                'Güvenlik / CSAE İhlali',
+                                'Şikayet / Taciz',
+                                'Hata Bildirimi',
+                            ].map((cat) => {
+                                const active = feedbackCategory === cat;
+                                return (
+                                    <TouchableOpacity
+                                        key={cat}
+                                        onPress={() => setFeedbackCategory(cat)}
+                                        style={[
+                                            styles.categoryChip,
+                                            {
+                                                borderColor: active ? '#EC4899' : palette.cardBorder,
+                                                backgroundColor: active ? 'rgba(236, 72, 153, 0.18)' : 'transparent',
+                                            },
+                                        ]}
+                                    >
+                                        <Text
+                                            style={{
+                                                color: active ? '#F472B6' : palette.subtext,
+                                                fontSize: 11.5,
+                                                fontWeight: active ? '700' : '500',
+                                            }}
+                                        >
+                                            {cat}
+                                        </Text>
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </View>
+
+                        <TextInput
+                            value={feedbackContact}
+                            onChangeText={setFeedbackContact}
+                            placeholder="İletişim e-postanız (isteğe bağlı)"
+                            placeholderTextColor={palette.subtext}
+                            keyboardType="email-address"
+                            autoCapitalize="none"
+                            style={[
+                                styles.feedbackInput,
+                                {
+                                    color: palette.text,
+                                    borderColor: palette.cardBorder,
+                                    backgroundColor: palette.bg,
+                                },
+                            ]}
+                        />
+
+                        <TextInput
+                            value={feedbackMessage}
+                            onChangeText={setFeedbackMessage}
+                            placeholder="Mesajınızı veya güvenlik bildiriminizi buraya yazın..."
+                            placeholderTextColor={palette.subtext}
+                            multiline
+                            numberOfLines={4}
+                            textAlignVertical="top"
+                            maxLength={2000}
+                            style={[
+                                styles.feedbackTextarea,
+                                {
+                                    color: palette.text,
+                                    borderColor: palette.cardBorder,
+                                    backgroundColor: palette.bg,
+                                },
+                            ]}
+                        />
+
+                        <View style={styles.feedbackActions}>
+                            <TouchableOpacity
+                                onPress={() => setShowFeedbackModal(false)}
+                                disabled={submittingFeedback}
+                                style={[
+                                    styles.feedbackCancelBtn,
+                                    { borderColor: palette.cardBorder },
+                                ]}
+                            >
+                                <Text style={{ color: palette.subtext, fontSize: 13, fontWeight: '600' }}>
+                                    Vazgeç
+                                </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                onPress={handleSubmitFeedback}
+                                disabled={submittingFeedback}
+                                style={styles.feedbackSubmitBtn}
+                            >
+                                {submittingFeedback ? (
+                                    <FioraLoader size="small" />
+                                ) : (
+                                    <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700' }}>
+                                        Gönder
+                                    </Text>
+                                )}
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </KeyboardAvoidingView>
+            </Modal>
         </View>
     );
 }
@@ -826,5 +1028,59 @@ const styles = StyleSheet.create({
         paddingHorizontal: 12,
         borderRadius: 12,
         marginBottom: 6,
+    },
+    feedbackModalHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+    },
+    categoryChipWrap: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 6,
+        marginBottom: 10,
+    },
+    categoryChip: {
+        paddingVertical: 6,
+        paddingHorizontal: 10,
+        borderRadius: 10,
+        borderWidth: 1,
+    },
+    feedbackInput: {
+        borderWidth: 1,
+        borderRadius: 10,
+        paddingHorizontal: 12,
+        paddingVertical: 9,
+        fontSize: 13,
+        marginBottom: 10,
+    },
+    feedbackTextarea: {
+        borderWidth: 1,
+        borderRadius: 10,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        fontSize: 13,
+        minHeight: 96,
+        marginBottom: 14,
+    },
+    feedbackActions: {
+        flexDirection: 'row',
+        gap: 10,
+    },
+    feedbackCancelBtn: {
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 11,
+        borderRadius: 12,
+        borderWidth: 1,
+    },
+    feedbackSubmitBtn: {
+        flex: 1.4,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 11,
+        borderRadius: 12,
+        backgroundColor: '#EC4899',
     },
 });

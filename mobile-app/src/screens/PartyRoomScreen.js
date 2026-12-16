@@ -3,9 +3,10 @@ import React, {
 } from 'react';
 import {
     View, Text, StyleSheet, FlatList, TouchableOpacity, Image,
-    Dimensions, Animated, Alert, StatusBar, ActivityIndicator, Modal,
+    Dimensions, Animated, Alert, StatusBar, Modal,
     PermissionsAndroid, Platform
 } from 'react-native';
+import FioraLoader from '../components/ui/FioraLoader';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -753,7 +754,7 @@ export default function PartyRoomScreen({ route, navigation }) {
                     {/* ══ LAYER 4: Seat Layout (16 Fixed Positions) ════════════════════ */}
                     {isLoading ? (
                         <View style={styles.loaderContainer}>
-                            <ActivityIndicator size="large" color="#00f3ff" />
+                            <FioraLoader size="large" color="#00f3ff" />
                             <Text style={styles.loadingText}>Oda yükleniyor...</Text>
                         </View>
                     ) : (

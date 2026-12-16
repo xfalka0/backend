@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, Image, TouchableOpacity, Dimensions, Modal, TextInput, FlatList, Alert, ActivityIndicator, RefreshControl, Platform, Share, InteractionManager, Keyboard, KeyboardAvoidingView } from 'react-native';
+import { View, Text, StyleSheet, Image, TouchableOpacity, Dimensions, Modal, TextInput, FlatList, Alert, RefreshControl, Platform, Share, InteractionManager, Keyboard, KeyboardAvoidingView } from 'react-native';
+import FioraLoader from '../components/ui/FioraLoader';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -1573,7 +1574,7 @@ export default function ExploreScreen({ navigation, route }) {
                 />
             </View>
 
-            {/* Fixed Top Tabs & Notifications (never unmounts on fast scroll) */}
+            {/* Fixed Top Tabs (never unmounts on fast scroll) */}
             <View style={styles.stickyHeaderContainer}>
                 <LinearGradient
                     colors={themeMode === 'dark'
@@ -1608,20 +1609,6 @@ export default function ExploreScreen({ navigation, route }) {
                             );
                         })}
                     </View>
-
-                    <TouchableOpacity
-                        activeOpacity={0.85}
-                        style={[
-                            styles.notificationButton,
-                            {
-                                backgroundColor: 'transparent',
-                                borderColor: 'transparent'
-                            }
-                        ]}
-                        onPress={() => navigation.navigate('Notifications', { user })}
-                    >
-                        <Ionicons name="notifications" size={24} color={theme.colors.accent} />
-                    </TouchableOpacity>
                 </View>
             </View>
 
@@ -1644,7 +1631,7 @@ export default function ExploreScreen({ navigation, route }) {
                 ListEmptyComponent={
                     <View style={styles.emptyFeed}>
                         {loading ? (
-                            <ActivityIndicator color={theme.colors.primary} />
+                            <FioraLoader color={theme.colors.primary} />
                         ) : (
                             <Text style={[styles.emptyFeedText, { color: theme.colors.textSecondary }]}>
                                 Bu sekmede henüz gönderi yok.
@@ -1857,7 +1844,7 @@ export default function ExploreScreen({ navigation, route }) {
                             <TouchableOpacity onPress={handleCommentSubmit} disabled={isPostingComment}>
                                 <LinearGradient colors={['#E83E50', '#991B4D']} style={[styles.commentSend, isPostingComment && { opacity: 0.5 }]}>
                                     {isPostingComment ? (
-                                        <ActivityIndicator size="small" color="white" />
+                                        <FioraLoader size="small" color="white" />
                                     ) : (
                                         <Ionicons name="send" size={16} color="white" />
                                     )}
@@ -1954,7 +1941,7 @@ export default function ExploreScreen({ navigation, route }) {
                                 disabled={isSendingHi}
                             >
                                 {isSendingHi ? (
-                                    <ActivityIndicator size="small" color="#ec4899" style={{ alignSelf: 'center', width: '100%' }} />
+                                    <FioraLoader size="small" color="#ec4899" style={{ alignSelf: 'center', width: '100%' }} />
                                 ) : (
                                     <>
                                         <View style={[styles.hiOptionIconBg, { backgroundColor: '#ec4899' }]}>
@@ -2107,8 +2094,7 @@ const styles = StyleSheet.create({
     },
     feedTopBar: {
         minHeight: 48,
-        paddingLeft: 0,
-        paddingRight: 6,
+        paddingHorizontal: 12,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
@@ -2137,14 +2123,6 @@ const styles = StyleSheet.create({
         height: 5,
         borderRadius: 3,
         marginTop: 6,
-    },
-    notificationButton: {
-        width: 42,
-        height: 42,
-        borderRadius: 21,
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderWidth: 1,
     },
     emptyFeed: {
         minHeight: 180,

@@ -215,12 +215,27 @@ exports.registerEmail = async (req, res) => {
             hashedPassword = await bcrypt.hash(password, 10);
         }
 
+        const parsedAge = (age !== undefined && age !== null && age !== '') ? parseInt(age, 10) : null;
+        const normalizedGender = gender ? String(gender).trim().toLowerCase() : null;
         const result = await db.query(
             `INSERT INTO users 
-             (username, email, phone, password_hash, display_name, avatar_url, bio, gender, country, level, vip_level, coin_balance, diamond_balance, status, device_id, balance) 
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 1, 0, 50, 0, 'active', $10, 50) 
+             (username, email, phone, password_hash, display_name, name, avatar_url, bio, gender, gender_confirmed_at, age, role, vip_level, account_status, device_id, balance) 
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'user', 0, 'active', $12, 50) 
              RETURNING *`,
-            [username.trim(), normalizedEmail, phone || null, hashedPassword, finalDisplayName, finalAvatarUrl, bio || null, gender || null, country || null, deviceId || null]
+            [
+                username.trim(),
+                normalizedEmail,
+                phone || null,
+                hashedPassword,
+                finalDisplayName,
+                finalDisplayName,
+                finalAvatarUrl,
+                bio || null,
+                normalizedGender,
+                normalizedGender ? new Date() : null,
+                Number.isFinite(parsedAge) ? parsedAge : null,
+                deviceId || null
+            ]
         );
 
         const user = result.rows[0];

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, Dimensions, ActivityIndicator, Alert, Animated } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, Dimensions, Alert, Animated } from 'react-native';
+import FioraLoader from './ui/FioraLoader';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import axios from 'axios';
@@ -310,7 +311,7 @@ export default function InsufficientCoinsModal({ visible, onClose, onBuyCoins, o
                             style={styles.ctaButton}
                         >
                             {loading ? (
-                                <ActivityIndicator color="white" />
+                                <FioraLoader color="white" />
                             ) : (
                                 <Text style={styles.ctaButtonText}>Şimdi Aç 🔥</Text>
                             )}

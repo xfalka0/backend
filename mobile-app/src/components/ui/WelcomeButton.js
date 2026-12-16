@@ -1,5 +1,6 @@
 import React from 'react';
-import { TouchableOpacity, Text, StyleSheet, Platform, ActivityIndicator, View } from 'react-native';
+import { TouchableOpacity, Text, StyleSheet, Platform, View } from 'react-native';
+import FioraLoader from './FioraLoader';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
     useAnimatedStyle,
@@ -20,6 +21,7 @@ export default function WelcomeButton({
     gradient,
     loading = false,
     disabled = false,
+    compact = false,
     style,
 }) {
     const scale = useSharedValue(1);
@@ -46,7 +48,7 @@ export default function WelcomeButton({
                     exiting={FadeOut.duration(200)}
                     style={styles.loadingContainer}
                 >
-                    <ActivityIndicator size="small" color="white" />
+                    <FioraLoader size="small" color="white" />
                 </Animated.View>
             ) : (
                 <Animated.View
@@ -54,8 +56,8 @@ export default function WelcomeButton({
                     exiting={FadeOut.duration(200)}
                     style={styles.innerContent}
                 >
-                    {icon && <Ionicons name={icon} size={22} color="white" style={styles.icon} />}
-                    <Text style={styles.text} numberOfLines={1} adjustsFontSizeToFit>
+                    {icon && <Ionicons name={icon} size={compact ? 18 : 22} color="white" style={[styles.icon, compact && styles.iconCompact]} />}
+                    <Text style={[styles.text, compact && styles.textCompact]} numberOfLines={1} adjustsFontSizeToFit>
                         {title}
                     </Text>
                 </Animated.View>
@@ -71,7 +73,7 @@ export default function WelcomeButton({
                 onPressOut={handlePressOut}
                 onPress={onPress}
                 disabled={loading || disabled}
-                style={[styles.button, animatedStyle, style]}
+                style={[styles.button, compact && styles.buttonCompact, animatedStyle, style]}
             >
                 <LinearGradient
                     colors={gradient || ['#8b5cf6', '#ec4899']}
@@ -93,7 +95,7 @@ export default function WelcomeButton({
                 onPressOut={handlePressOut}
                 onPress={onPress}
                 disabled={loading || disabled}
-                style={[styles.button, styles.outlineButton, animatedStyle, style]}
+                style={[styles.button, styles.outlineButton, compact && styles.buttonCompact, animatedStyle, style]}
             >
                 {renderContent()}
             </AnimatedTouchableOpacity>
@@ -107,7 +109,7 @@ export default function WelcomeButton({
             onPressOut={handlePressOut}
             onPress={onPress}
             disabled={loading || disabled}
-            style={[styles.button, styles.glassButton, animatedStyle, style]}
+            style={[styles.button, styles.glassButton, compact && styles.buttonCompact, animatedStyle, style]}
         >
             <View style={styles.glassInner}>
                 {renderContent()}
@@ -134,6 +136,11 @@ const styles = StyleSheet.create({
                 elevation: 4,
             },
         }),
+    },
+    buttonCompact: {
+        height: 43,
+        borderRadius: 21.5,
+        marginBottom: 9,
     },
     glassButton: {
         backgroundColor: 'rgba(255, 255, 255, 0.08)',
@@ -173,11 +180,17 @@ const styles = StyleSheet.create({
     icon: {
         marginRight: 10,
     },
+    iconCompact: {
+        marginRight: 8,
+    },
     text: {
         color: 'white',
         fontSize: 16,
         fontWeight: '600',
         fontFamily: 'Outfit_500Medium',
         letterSpacing: 0.3,
+    },
+    textCompact: {
+        fontSize: 14,
     },
 });

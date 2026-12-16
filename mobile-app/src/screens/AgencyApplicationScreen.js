@@ -5,7 +5,6 @@ import {
     StyleSheet,
     TextInput,
     TouchableOpacity,
-    ActivityIndicator,
     SafeAreaView,
     StatusBar,
     ScrollView,
@@ -14,6 +13,7 @@ import {
     Alert,
     Linking
 } from 'react-native';
+import FioraLoader from '../components/ui/FioraLoader';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -114,7 +114,7 @@ export default function AgencyApplicationScreen() {
             <View style={styles.container}>
                 <StatusBar barStyle="light-content" />
                 <SafeAreaView style={styles.loadingContainer}>
-                    <ActivityIndicator size="large" color="#06b6d4" />
+                    <FioraLoader size="large" color="#06b6d4" />
                     <Text style={styles.loadingText}>Başvuru durumu sorgulanıyor...</Text>
                 </SafeAreaView>
             </View>

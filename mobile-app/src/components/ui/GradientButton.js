@@ -1,5 +1,6 @@
 import React from 'react';
-import { Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
+import { Text, TouchableOpacity, StyleSheet } from 'react-native';
+import FioraLoader from './FioraLoader';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '../../contexts/ThemeContext';
 
@@ -25,7 +26,7 @@ export default function GradientButton({ onPress, title, loading, style, icon, d
                 style={styles.gradient}
             >
                 {loading ? (
-                    <ActivityIndicator color="white" />
+                    <FioraLoader color="white" />
                 ) : (
                     <>
                         {icon && icon}

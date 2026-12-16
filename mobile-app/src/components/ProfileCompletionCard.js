@@ -5,8 +5,8 @@ import {
     StyleSheet,
     TouchableOpacity,
     ScrollView,
-    ActivityIndicator,
 } from 'react-native';
+import FioraLoader from './ui/FioraLoader';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -233,7 +233,7 @@ export default function ProfileCompletionCard({
                             style={styles.claimBtn}
                         >
                             {claiming ? (
-                                <ActivityIndicator size="small" color="#451a03" />
+                                <FioraLoader size="small" color="#451a03" />
                             ) : (
                                 <>
                                     <Ionicons name="sparkles" size={16} color="#451a03" />

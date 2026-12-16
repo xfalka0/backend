@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import {
     Modal, View, Text, StyleSheet, TouchableOpacity,
-    FlatList, Image, TextInput, Dimensions, ActivityIndicator,
+    FlatList, Image, TextInput, Dimensions,
     KeyboardAvoidingView, Platform
 } from 'react-native';
+import FioraLoader from '../ui/FioraLoader';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import axios from 'axios';
@@ -299,7 +300,7 @@ export default function MessagesBottomSheet({
                         <View style={{ flex: 1 }}>
                             {msgLoading ? (
                                 <View style={styles.loaderContainer}>
-                                    <ActivityIndicator size="small" color="#FF4D8D" />
+                                    <FioraLoader size="small" color="#FF4D8D" />
                                 </View>
                             ) : (
                                 <FlatList
@@ -352,7 +353,7 @@ export default function MessagesBottomSheet({
 
                             {loading ? (
                                 <View style={styles.loaderContainer}>
-                                    <ActivityIndicator size="small" color="#FF4D8D" />
+                                    <FioraLoader size="small" color="#FF4D8D" />
                                 </View>
                             ) : (
                                 <FlatList

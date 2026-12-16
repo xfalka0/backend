@@ -4,11 +4,11 @@ import {
     View,
     Text,
     TouchableOpacity,
-    ActivityIndicator,
     Animated,
     Easing,
     StyleSheet,
 } from 'react-native';
+import FioraLoader from './ui/FioraLoader';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons, FontAwesome5 } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -309,7 +309,7 @@ export default function DailyStreakModal({ visible, onClose, initialStatus = nul
 
                         {loading && !status ? (
                             <View style={styles.loaderBox}>
-                                <ActivityIndicator size="large" color="#ec4899" />
+                                <FioraLoader size="large" color="#ec4899" />
                             </View>
                         ) : (
                             <>
@@ -418,7 +418,7 @@ export default function DailyStreakModal({ visible, onClose, initialStatus = nul
                                                 style={styles.ctaButton}
                                             >
                                                 {claiming ? (
-                                                    <ActivityIndicator color="#fff" />
+                                                    <FioraLoader color="#fff" />
                                                 ) : (
                                                     <>
                                                         <Ionicons name={status.todayRewardCoins > 0 ? 'gift-outline' : 'refresh-circle-outline'} size={20} color="#fff" />

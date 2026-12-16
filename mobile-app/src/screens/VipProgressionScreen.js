@@ -5,10 +5,10 @@ import {
     StyleSheet,
     TouchableOpacity,
     TextInput,
-    ActivityIndicator,
     Dimensions,
     ScrollView
 } from 'react-native';
+import FioraLoader from '../components/ui/FioraLoader';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, {
@@ -216,7 +216,7 @@ const VipProgressionScreen = ({ navigation, route }) => {
     if (loading) {
         return (
             <View style={styles.loadingContainer}>
-                <ActivityIndicator size="large" color="#fbbf24" />
+                <FioraLoader size="large" color="#fbbf24" />
             </View>
         );
     }
@@ -341,7 +341,7 @@ const VipProgressionScreen = ({ navigation, route }) => {
                                     style={styles.purchaseButtonGradient}
                                 >
                                     {purchasing ? (
-                                        <ActivityIndicator color="#000" />
+                                        <FioraLoader color="#000" />
                                     ) : (
                                         <Text style={styles.purchaseButtonText}>SATIN AL</Text>
                                     )}

@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, RefreshControl, ActivityIndicator, Dimensions, TouchableOpacity, Platform } from 'react-native';
+import { View, Text, StyleSheet, FlatList, RefreshControl, Dimensions, TouchableOpacity, Platform } from 'react-native';
+import FioraLoader from '../components/ui/FioraLoader';
 import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
@@ -206,7 +207,7 @@ export default function PartyRoomsListScreen({ navigation }) {
             {/* Party Rooms List */}
             {loading ? (
                 <View style={styles.loadingContainer}>
-                    <ActivityIndicator size="large" color="#FF2F8B" />
+                    <FioraLoader size="large" color="#FF2F8B" />
                 </View>
             ) : (
                 <FlatList

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TextInput, Image, TouchableOpacity, ScrollView, KeyboardAvoidingView, Platform, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TextInput, Image, TouchableOpacity, ScrollView, KeyboardAvoidingView, Platform, Alert } from 'react-native';
+import FioraLoader from '../components/ui/FioraLoader';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -125,7 +126,7 @@ export default function CreatePostScreen({ route, navigation }) {
                 <Text style={styles.headerTitle}>{isStory ? 'Hikaye Paylaş' : 'Yeni Paylaşım'}</Text>
                 <TouchableOpacity onPress={handleShare} disabled={isUploading}>
                     {isUploading ? (
-                        <ActivityIndicator size="small" color="#d946ef" />
+                        <FioraLoader size="small" color="#d946ef" />
                     ) : (
                         <Text style={[styles.shareText, !image && { opacity: 0.5 }]}>
                             {isStory ? 'Hikaye' : 'Paylaş'}
@@ -212,7 +213,7 @@ export default function CreatePostScreen({ route, navigation }) {
                         style={styles.shareGradient}
                     >
                         {isUploading ? (
-                            <ActivityIndicator color="white" />
+                            <FioraLoader color="white" />
                         ) : (
                             <Text style={styles.shareButtonText}>
                                 {isStory ? 'Şimdi Hikayende Paylaş' : 'Şimdi Paylaş'}

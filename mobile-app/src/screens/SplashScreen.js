@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Dimensions, StatusBar, Animated, Easing } from 'react-native';
+import { View, Image, StyleSheet, Dimensions, StatusBar, Animated, Easing } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import axios from 'axios';
@@ -9,10 +9,11 @@ import { resetTo } from '../services/navigationRef';
 import { useMotionPreferences } from '../utils/useScreenActive';
 
 const { width, height } = Dimensions.get('window');
+const FIORA_LOGO = require('../../assets/fioralogo.png');
 
 const AUTH_ME_BOOT_WAIT_MS = 2000;
 const CINEMATIC_HOLD_MS = 2550;
-const REDUCED_HOLD_MS = 600;
+const REDUCED_HOLD_MS = 1200;
 const EXIT_DURATION_MS = 450; // 2550 + 450 = 3000ms (3 saniye)
 
 const applyFreshUser = async (token, freshUser, navigateOnInvalidOnboarding = false) => {
@@ -43,9 +44,9 @@ const clearInvalidSessionAndGoWelcome = async (token, navigationRefOrNull) => {
 };
 
 export default function SplashScreen({ navigation }) {
-    const { reducedMotion, isLowPerf } = useMotionPreferences();
-    const isReducedRef = useRef(reducedMotion || isLowPerf);
-    isReducedRef.current = reducedMotion || isLowPerf;
+    const { reducedMotion } = useMotionPreferences();
+    const isReducedRef = useRef(reducedMotion);
+    isReducedRef.current = reducedMotion;
 
     // GPU-composited native driver animated values (opacity & transform only)
     const sheenTranslateX = useRef(new Animated.Value(-width * 0.85)).current;
@@ -438,15 +439,28 @@ export default function SplashScreen({ navigation }) {
                     ]}
                 >
                     <Animated.View
-                        style={{
-                            opacity: brandOpacity,
-                            transform: [
-                                { translateY: brandTranslateY },
-                                { scale: brandScale },
-                            ],
-                        }}
+                        style={[
+                            styles.brandLogoHost,
+                            {
+                                opacity: brandOpacity,
+                                transform: [
+                                    { translateY: brandTranslateY },
+                                    { scale: brandScale },
+                                ],
+                            },
+                        ]}
                     >
-                        <Text style={styles.brandText}>Fiora</Text>
+                        <Image
+                            source={FIORA_LOGO}
+                            style={styles.brandLogoShadow}
+                            blurRadius={4}
+                            resizeMode="contain"
+                        />
+                        <Image
+                            source={FIORA_LOGO}
+                            style={styles.brandLogo}
+                            resizeMode="contain"
+                        />
                     </Animated.View>
 
                     <Animated.View
@@ -500,8 +514,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     background: {
-        width,
-        height,
+        ...StyleSheet.absoluteFillObject,
     },
     stageWrapper: {
         ...StyleSheet.absoluteFillObject,
@@ -523,11 +536,28 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         zIndex: 10,
     },
-    brandText: {
-        fontSize: 66,
-        fontFamily: 'Outfit_800ExtraBold',
-        letterSpacing: 3,
-        color: '#ffffff',
+    brandLogoHost: {
+        width: 214,
+        height: 72,
+        alignItems: 'center',
+        justifyContent: 'center',
+        position: 'relative',
+    },
+    brandLogoShadow: {
+        position: 'absolute',
+        width: 210,
+        height: 70,
+        tintColor: '#070210',
+        opacity: 0.65,
+        transform: [{ translateY: 5 }, { scale: 1.02 }],
+    },
+    brandLogo: {
+        width: 210,
+        height: 70,
+        shadowColor: '#070210',
+        shadowOffset: { width: 0, height: 5 },
+        shadowOpacity: 0.65,
+        shadowRadius: 8,
     },
     accentLineWrapper: {
         marginTop: 14,

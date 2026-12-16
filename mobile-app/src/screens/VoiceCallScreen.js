@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
     StyleSheet, View, Text, TouchableOpacity, Image, Dimensions, 
-    Platform, PermissionsAndroid, ActivityIndicator, Alert 
+    Platform, PermissionsAndroid, Alert 
 } from 'react-native';
+import FioraLoader from '../components/ui/FioraLoader';
 import Animated, {
     useSharedValue,
     useAnimatedStyle,
@@ -600,7 +601,7 @@ export default function VoiceCallScreen({ route, navigation }) {
             );
         }
 
-        return <ActivityIndicator size="large" color="#FF007F" />;
+        return <FioraLoader size="large" color="#FF007F" />;
     };
 
     return (

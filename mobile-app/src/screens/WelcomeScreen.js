@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
     View,
     Text,
@@ -10,10 +10,12 @@ import {
     Image,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Video, ResizeMode } from 'expo-av';
 import { getRegistrationMeta } from '../utils/attribution';
 import Animated, {
     FadeIn,
     FadeInUp,
+    Easing,
     useAnimatedStyle,
     useSharedValue,
     withRepeat,
@@ -22,58 +24,207 @@ import Animated, {
     withSpring,
     cancelAnimation,
 } from 'react-native-reanimated';
-import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 
-import FloatingProfiles from '../components/animated/FloatingProfiles';
 import WelcomeButton from '../components/ui/WelcomeButton';
+import FioraLoader from '../components/ui/FioraLoader';
 import { API_URL } from '../config';
 import { useAppStore } from '../store/useAppStore';
 import { useScreenActive } from '../utils/useScreenActive';
 
+const WELCOME_VIDEO = require('../../assets/splashvideo.mp4');
+const FIORA_WORDMARK = require('../../assets/fioralogo.png');
+
 const { width, height } = Dimensions.get('window');
 
-const LoadingHeart = () => {
-    const { shouldAnimate } = useScreenActive();
-    const scale = useSharedValue(1);
+const WelcomeBackgroundVideo = React.memo(({ isActive }) => {
+    const videoRef = useRef(null);
+    const isLoadedRef = useRef(false);
+    const loggedPlayRef = useRef(false);
 
     useEffect(() => {
-        if (!shouldAnimate) {
-            cancelAnimation(scale);
-            scale.value = 1;
-            return;
+        if (!isLoadedRef.current || !videoRef.current) return;
+        if (isActive) {
+            videoRef.current.playAsync?.().catch(() => {});
+        } else {
+            videoRef.current.pauseAsync?.().catch(() => {});
         }
-        scale.value = withRepeat(
+    }, [isActive]);
+
+    const handleLoad = useCallback((status) => {
+        isLoadedRef.current = true;
+        console.log('[WelcomeVideo] loaded:', {
+            isLoaded: status?.isLoaded,
+            isPlaying: status?.isPlaying,
+            durationMillis: status?.durationMillis,
+        });
+        if (isActive) {
+            videoRef.current?.playAsync?.().catch(() => {});
+        }
+    }, [isActive]);
+
+    const handlePlaybackStatusUpdate = useCallback((status) => {
+        if (!status?.isLoaded) return;
+        if (!loggedPlayRef.current && status.isPlaying && (status.positionMillis || 0) > 100) {
+            loggedPlayRef.current = true;
+            console.log('[WelcomeVideo] playing:', status.positionMillis);
+        }
+        if (status.didJustFinish && isActive) {
+            videoRef.current?.replayAsync?.().catch(() => {});
+        }
+    }, [isActive]);
+
+    const handleError = useCallback((err) => {
+        console.warn('[WelcomeVideo] playback error:', err);
+    }, []);
+
+    return (
+        <Video
+            ref={videoRef}
+            source={WELCOME_VIDEO}
+            style={StyleSheet.absoluteFill}
+            resizeMode={ResizeMode.COVER}
+            shouldPlay={true}
+            isLooping={true}
+            isMuted={true}
+            useNativeControls={false}
+            progressUpdateIntervalMillis={1000}
+            onLoad={handleLoad}
+            onPlaybackStatusUpdate={handlePlaybackStatusUpdate}
+            onError={handleError}
+        />
+    );
+});
+
+const FioraAnimatedLogo = () => {
+    const { shouldAnimate } = useScreenActive();
+    const entryScale = useSharedValue(0.68);
+    const entryOpacity = useSharedValue(0);
+    const breathScale = useSharedValue(1);
+    const floatY = useSharedValue(0);
+    const tiltDeg = useSharedValue(0);
+
+    useEffect(() => {
+        entryOpacity.value = withTiming(1, { duration: 420 });
+        entryScale.value = withSpring(1, { damping: 9, stiffness: 130 });
+
+        if (!shouldAnimate) {
+            cancelAnimation(breathScale);
+            cancelAnimation(floatY);
+            cancelAnimation(tiltDeg);
+            breathScale.value = 1;
+            floatY.value = 0;
+            tiltDeg.value = 0;
+            return undefined;
+        }
+
+        breathScale.value = withRepeat(
             withSequence(
-                withTiming(1.2, { duration: 600 }),
-                withTiming(1, { duration: 600 })
+                withTiming(1.05, { duration: 1900, easing: Easing.inOut(Easing.sin) }),
+                withTiming(1.0, { duration: 1900, easing: Easing.inOut(Easing.sin) })
             ),
-            -1
+            -1,
+            false
         );
+
+        floatY.value = withRepeat(
+            withSequence(
+                withTiming(-4, { duration: 1350, easing: Easing.inOut(Easing.sin) }),
+                withTiming(4, { duration: 2400, easing: Easing.inOut(Easing.sin) }),
+                withTiming(0, { duration: 1350, easing: Easing.inOut(Easing.sin) })
+            ),
+            -1,
+            false
+        );
+
+        tiltDeg.value = withRepeat(
+            withSequence(
+                withTiming(-1.6, { duration: 2200, easing: Easing.inOut(Easing.sin) }),
+                withTiming(1.6, { duration: 2200, easing: Easing.inOut(Easing.sin) })
+            ),
+            -1,
+            true
+        );
+
         return () => {
-            cancelAnimation(scale);
-            scale.value = 1;
+            cancelAnimation(breathScale);
+            cancelAnimation(floatY);
+            cancelAnimation(tiltDeg);
         };
     }, [shouldAnimate]);
 
-    const animatedStyle = useAnimatedStyle(() => ({
-        transform: [{ scale: scale.value }]
+    const logoMotionStyle = useAnimatedStyle(() => ({
+        opacity: entryOpacity.value,
+        transform: [
+            { translateY: floatY.value },
+            { rotate: `${tiltDeg.value}deg` },
+            { scale: entryScale.value * breathScale.value },
+        ],
     }));
 
     return (
-        <Animated.View style={[styles.loadingHeartContainer, animatedStyle]}>
-            <LinearGradient
-                colors={['#8b5cf6', '#ec4899']}
-                style={styles.loadingHeartGradient}
-            >
-                <Ionicons name="heart" size={40} color="white" />
-            </LinearGradient>
+        <Animated.View style={[styles.fioraLogoHost, logoMotionStyle]}>
+            <Image
+                source={FIORA_WORDMARK}
+                style={styles.fioraWordmarkShadow}
+                blurRadius={4}
+                resizeMode="contain"
+            />
+            <Image
+                source={FIORA_WORDMARK}
+                style={styles.fioraWordmark}
+                resizeMode="contain"
+            />
         </Animated.View>
     );
 };
+
+const AnimatedOnlineCount = React.memo(({ count }) => {
+    const prevCountRef = useRef(count);
+    const numTranslateY = useSharedValue(0);
+    const numOpacity = useSharedValue(1);
+    const numScale = useSharedValue(1);
+
+    useEffect(() => {
+        const prev = prevCountRef.current;
+        if (count === prev) return;
+        const isUp = count > prev;
+        prevCountRef.current = count;
+
+        cancelAnimation(numTranslateY);
+        cancelAnimation(numOpacity);
+        cancelAnimation(numScale);
+
+        numTranslateY.value = isUp ? 7 : -7;
+        numOpacity.value = 0.15;
+        numScale.value = isUp ? 1.14 : 0.94;
+
+        numTranslateY.value = withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) });
+        numOpacity.value = withTiming(1, { duration: 260, easing: Easing.out(Easing.quad) });
+        numScale.value = withSpring(1, { damping: 14, stiffness: 180 });
+    }, [count, numTranslateY, numOpacity, numScale]);
+
+    const numAnimatedStyle = useAnimatedStyle(() => ({
+        opacity: numOpacity.value,
+        transform: [
+            { translateY: numTranslateY.value },
+            { scale: numScale.value },
+        ],
+    }));
+
+    return (
+        <View style={styles.onlineRow}>
+            <Text style={styles.bubbleText}>Şu an </Text>
+            <Animated.View style={[styles.onlineCountBadge, numAnimatedStyle]}>
+                <Text style={styles.onlineCountNumber}>{count}</Text>
+            </Animated.View>
+            <Text style={styles.bubbleText}> kişi online</Text>
+        </View>
+    );
+});
 
 const getInitialOnlineState = () => {
     const hour = new Date().getHours();
@@ -87,7 +238,7 @@ const getInitialOnlineState = () => {
 
 export default function WelcomeScreen({ navigation }) {
     const insets = useSafeAreaInsets();
-    const { shouldAnimate } = useScreenActive();
+    const { isActive, shouldAnimate } = useScreenActive();
     const bubbleY = useSharedValue(0);
     const [loading, setLoading] = useState(false);
     const initialOnlineRef = React.useRef(null);
@@ -229,15 +380,16 @@ export default function WelcomeScreen({ navigation }) {
 
     return (
         <View style={styles.container}>
-            {/* 1. BACKGROUND LAYER (SAFE) */}
+            {/* 1. BACKGROUND LAYER (LOOPING VIDEO) */}
             <View style={StyleSheet.absoluteFill} pointerEvents="none">
                 <LinearGradient
                     colors={['#0f172a', '#1e1b4b', '#4c1d95', '#1e1b4b', '#0f172a']}
                     style={StyleSheet.absoluteFill}
                 />
-                <FloatingProfiles />
+                <WelcomeBackgroundVideo isActive={isActive && !loading} />
                 <LinearGradient
-                    colors={['rgba(15, 23, 42, 0.4)', 'rgba(15, 23, 42, 0.8)', '#0f172a']}
+                    colors={['transparent', 'transparent', 'rgba(12, 8, 18, 0.35)', 'rgba(12, 8, 18, 0.72)']}
+                    locations={[0, 0.55, 0.78, 1]}
                     style={StyleSheet.absoluteFill}
                 />
             </View>
@@ -245,34 +397,11 @@ export default function WelcomeScreen({ navigation }) {
             {/* 2. INTERACTIVE LAYER */}
             <SafeAreaView style={[styles.safeArea, { paddingTop: Math.max(insets.top, 16), paddingBottom: Math.max(insets.bottom, 16) }]}>
                 <View style={styles.content}>
-                    {/* Top Logo Section */}
-                    <Animated.View entering={FadeIn.delay(200).duration(800)} style={styles.header}>
-                        <View style={styles.logoContainer}>
-                            <LinearGradient
-                                colors={['#4a152e', '#230a17', '#12050c']}
-                                start={{ x: 0, y: 0 }}
-                                end={{ x: 1, y: 1 }}
-                                style={styles.logoGradient}
-                            >
-                                <Image
-                                    source={require('../../assets/fiva_heart_clean.png')}
-                                    style={styles.logoImage}
-                                    resizeMode="contain"
-                                />
-                            </LinearGradient>
-                        </View>
+                    {/* Top Logo & Online Count */}
+                    <View style={styles.header}>
+                        <FioraAnimatedLogo />
                         <Animated.View style={[styles.onlineBubble, bubbleStyle]}>
-                            <View style={styles.bubbleBlur}>
-                                <Text style={styles.bubbleText}>🔥 Şu an {onlineCount} kişi online</Text>
-                            </View>
-                        </Animated.View>
-                    </Animated.View>
-
-                    {/* Middle Section (Vertically Centered Title & Subtitle) */}
-                    <View style={styles.middleSection}>
-                        <Animated.View entering={FadeInUp.delay(400).duration(800)} style={styles.titleWrapper}>
-                            <Text style={styles.title}>Fiora</Text>
-                            <Text style={styles.subtitle}>Gerçek bağlantılar, samimi sohbetler.</Text>
+                            <AnimatedOnlineCount count={onlineCount} />
                         </Animated.View>
                     </View>
 
@@ -285,6 +414,7 @@ export default function WelcomeScreen({ navigation }) {
                                     icon="logo-google"
                                     onPress={handleGoogleLogin}
                                     loading={loading}
+                                    compact={true}
                                     variant="gradient"
                                     gradient={['#4285F4', '#34A853']}
                                 />
@@ -296,6 +426,7 @@ export default function WelcomeScreen({ navigation }) {
                                     icon="mail-outline"
                                     onPress={() => navigation.navigate('Auth', { mode: 'email' })}
                                     loading={loading}
+                                    compact={true}
                                     variant="gradient"
                                     gradient={['#8b5cf6', '#ec4899']}
                                 />
@@ -312,7 +443,7 @@ export default function WelcomeScreen({ navigation }) {
                                 <Text style={styles.linkText} onPress={() => navigation.navigate('Legal', { type: 'privacy' })}>
                                     Gizlilik Politikası
                                 </Text>
-                                'nı kabul etmiş olursunuz.
+                                {"'nı\nkabul etmiş olursunuz."}
                             </Text>
                         </Animated.View>
                     </View>
@@ -330,7 +461,7 @@ export default function WelcomeScreen({ navigation }) {
                             style={StyleSheet.absoluteFill}
                         />
                         <View style={styles.loadingContent}>
-                            <LoadingHeart />
+                            <FioraLoader size="large" style={{ marginBottom: 20 }} />
                             <Animated.View entering={FadeIn.delay(200)}>
                                 <Text style={styles.loadingText}>Hazırlanıyor...</Text>
                             </Animated.View>
@@ -359,111 +490,93 @@ const styles = StyleSheet.create({
     },
     header: {
         alignItems: 'center',
-        paddingTop: Platform.OS === 'ios' ? 12 : 24,
-    },
-    logoContainer: {
-        width: 86,
-        height: 86,
-        borderRadius: 24,
-        overflow: 'hidden',
-        borderWidth: 1.5,
-        borderColor: 'rgba(255, 255, 255, 0.16)',
-        backgroundColor: '#1b0c11',
-        ...Platform.select({
-            ios: {
-                shadowColor: '#ec4899',
-                shadowOffset: { width: 0, height: 6 },
-                shadowOpacity: 0.35,
-                shadowRadius: 12,
-            },
-            android: {
-                elevation: 8,
-            },
-        }),
-    },
-    logoGradient: {
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 10,
-    },
-    logoImage: {
-        width: '100%',
-        height: '100%',
+        paddingTop: Platform.OS === 'ios' ? 48 : 54,
     },
     onlineBubble: {
-        marginTop: 14,
-        borderRadius: 20,
-        overflow: 'hidden',
-        borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.12)',
+        marginTop: 8,
+        backgroundColor: 'transparent',
     },
-    bubbleBlur: {
-        paddingHorizontal: 14,
-        paddingVertical: 6,
-        backgroundColor: 'rgba(255,255,255,0.1)',
+    onlineRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    onlineCountBadge: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        overflow: 'hidden',
+    },
+    onlineCountNumber: {
+        color: '#6EE7B7',
+        fontSize: 13,
+        fontWeight: '400',
+        fontFamily: 'Outfit_400Regular',
+        fontVariant: ['tabular-nums'],
+        textShadowColor: 'rgba(0, 0, 0, 0.72)',
+        textShadowOffset: { width: 0, height: 1 },
+        textShadowRadius: 4,
     },
     bubbleText: {
-        color: 'white',
-        fontSize: 13,
-        fontWeight: '600',
-        fontFamily: 'Outfit_500Medium',
+        color: 'rgba(255, 255, 255, 0.88)',
+        fontSize: 12.5,
+        fontWeight: '300',
+        fontFamily: 'Outfit_300Light',
+        letterSpacing: 0.2,
+        textShadowColor: 'rgba(0, 0, 0, 0.7)',
+        textShadowOffset: { width: 0, height: 1 },
+        textShadowRadius: 4,
     },
-    middleSection: {
-        flex: 1,
+    fioraLogoHost: {
+        width: 172,
+        height: 58,
+        alignItems: 'center',
         justifyContent: 'center',
-        alignItems: 'center',
-        width: '100%',
-        paddingVertical: 10,
+        position: 'relative',
+        alignSelf: 'center',
     },
-    titleWrapper: {
-        alignItems: 'center',
-        width: '100%',
+    fioraWordmarkShadow: {
+        position: 'absolute',
+        width: 146,
+        height: 50,
+        tintColor: '#070210',
+        opacity: 0.68,
+        transform: [{ translateY: 5 }, { scale: 1.02 }],
     },
-    title: {
-        fontSize: 34,
-        fontWeight: '800',
-        fontFamily: 'Outfit_800ExtraBold',
-        color: 'white',
-        textAlign: 'center',
-        marginBottom: 8,
-        letterSpacing: -0.5,
-    },
-    subtitle: {
-        fontSize: 16,
-        color: 'rgba(255,255,255,0.75)',
-        textAlign: 'center',
-        fontFamily: 'Outfit_400Regular',
-        fontWeight: '400',
-        lineHeight: 22,
-        paddingHorizontal: 16,
+    fioraWordmark: {
+        width: 144,
+        height: 48,
+        alignSelf: 'center',
+        shadowColor: '#070210',
+        shadowOffset: { width: 0, height: 5 },
+        shadowOpacity: 0.65,
+        shadowRadius: 8,
     },
     bottomSection: {
         width: '100%',
         alignItems: 'center',
-        marginBottom: Platform.OS === 'ios' ? 48 : 68,
+        marginBottom: Platform.OS === 'ios' ? 56 : 64,
     },
     buttonContainer: {
-        width: '100%',
+        width: '86%',
         alignItems: 'center',
         justifyContent: 'center',
-        marginBottom: 6,
+        marginBottom: 4,
     },
     buttonWrapper: {
         width: '100%',
     },
     footerLinks: {
-        marginTop: 30,
+        marginTop: 12,
         width: '100%',
-        paddingHorizontal: 16,
+        paddingHorizontal: 12,
         alignItems: 'center',
         justifyContent: 'center',
     },
     footerText: {
-        color: 'rgba(255,255,255,0.45)',
-        fontSize: 12,
+        color: 'rgba(255,255,255,0.58)',
+        fontSize: 10.5,
         textAlign: 'center',
-        lineHeight: 18,
+        lineHeight: 15,
     },
     linkText: {
         color: 'rgba(255,255,255,0.75)',
@@ -477,20 +590,6 @@ const styles = StyleSheet.create({
         zIndex: 9999,
     },
     loadingContent: {
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    loadingHeartContainer: {
-        width: 100,
-        height: 100,
-        borderRadius: 50,
-        padding: 3,
-        backgroundColor: 'rgba(255,255,255,0.2)',
-        marginBottom: 20,
-    },
-    loadingHeartGradient: {
-        flex: 1,
-        borderRadius: 50,
         alignItems: 'center',
         justifyContent: 'center',
     },

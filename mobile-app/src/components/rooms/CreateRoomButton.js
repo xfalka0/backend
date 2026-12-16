@@ -1,5 +1,6 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, ActivityIndicator, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import FioraLoader from '../ui/FioraLoader';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -24,7 +25,7 @@ export default function CreateRoomButton({ onPress, loading }) {
                 style={styles.gradient}
             >
                 {loading ? (
-                    <ActivityIndicator size="small" color="#FFF" />
+                    <FioraLoader size="small" color="#FFF" />
                 ) : (
                     <View style={styles.contentRow}>
                         <View style={styles.iconCircle}>

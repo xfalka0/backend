@@ -1,6 +1,7 @@
 import { DISCOVERY_TABS, DEFAULT_TAB } from '../constants/tabs';
 import React, { useEffect, useState, useRef } from 'react';
-import { View, Text, FlatList, Image, TouchableOpacity, StyleSheet, Dimensions, ScrollView, TextInput, ActivityIndicator, Platform, StatusBar, AppState, InteractionManager } from 'react-native';
+import { View, Text, FlatList, Image, TouchableOpacity, StyleSheet, Dimensions, ScrollView, TextInput, Platform, StatusBar, AppState, InteractionManager } from 'react-native';
+import FioraLoader from '../components/ui/FioraLoader';
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -688,7 +689,7 @@ export default function HomeScreen({ navigation, route }) {
         if (loadingMore) {
             return (
                 <View style={{ paddingVertical: 24, alignItems: 'center' }}>
-                    <ActivityIndicator size="small" color="#ec4899" />
+                    <FioraLoader size="small" color="#ec4899" />
                     <Text style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 8 }}>Daha fazla profil yükleniyor...</Text>
                 </View>
             );
@@ -984,7 +985,7 @@ export default function HomeScreen({ navigation, route }) {
                 ListFooterComponent={renderFooter}
                 ListEmptyComponent={loading ? (
                     <View style={{ padding: 40, alignItems: 'center', justifyContent: 'center' }}>
-                        <ActivityIndicator size="large" color="#ec4899" />
+                        <FioraLoader size="large" color="#ec4899" />
                         <Text style={{ marginTop: 16, color: theme.colors.textSecondary }}>Yükleniyor...</Text>
                     </View>
                 ) : timeoutError ? (

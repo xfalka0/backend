@@ -10,13 +10,13 @@ import {
     StatusBar,
     RefreshControl,
     Image,
-    ActivityIndicator,
     Modal,
     TextInput,
     Alert,
     Animated,
     Platform
 } from 'react-native';
+import FioraLoader from '../components/ui/FioraLoader';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -806,7 +806,7 @@ export default function AgencyDashboardScreen() {
                                     end={{ x: 1, y: 1 }}
                                 >
                                     {inviting ? (
-                                        <ActivityIndicator size="small" color="#fff" />
+                                        <FioraLoader size="small" color="#fff" />
                                     ) : (
                                         <Text style={styles.modalSubmitText}>Davet Gönder</Text>
                                     )}

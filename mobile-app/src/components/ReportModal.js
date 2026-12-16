@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, TextInput, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, TextInput } from 'react-native';
+import FioraLoader from './ui/FioraLoader';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAlert } from '../contexts/AlertContext';
 import { Ionicons } from '@expo/vector-icons';
@@ -105,7 +106,7 @@ export default function ReportModal({ visible, onClose, reporterId, reportedId, 
                             style={styles.submitBtn}
                         >
                             {loading ? (
-                                <ActivityIndicator color="white" />
+                                <FioraLoader color="white" />
                             ) : (
                                 <Text style={styles.submitBtnText}>Şikayet Gönder</Text>
                             )}

@@ -6,7 +6,6 @@ import {
     TouchableOpacity,
     ScrollView,
     TextInput,
-    ActivityIndicator,
     KeyboardAvoidingView,
     Platform,
     StatusBar,
@@ -16,6 +15,7 @@ import {
     Image,
     Modal
 } from 'react-native';
+import FioraLoader from '../components/ui/FioraLoader';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -396,7 +396,7 @@ const WalletScreen = () => {
                     >
                         {loading ? (
                             <View style={styles.loaderBox}>
-                                <ActivityIndicator size="large" color="#db2777" />
+                                <FioraLoader size="large" color="#db2777" />
                                 <Text style={styles.loaderText}>Yükleniyor...</Text>
                             </View>
                         ) : activeTab === 'withdraw' ? (
@@ -629,7 +629,7 @@ const WalletScreen = () => {
 
                             {submitting ? (
                                 <View style={styles.submittingBox}>
-                                    <ActivityIndicator size="small" color="#db2777" />
+                                    <FioraLoader size="small" color="#db2777" />
                                     <Text style={styles.submittingText}>Talep gönderiliyor...</Text>
                                 </View>
                             ) : (

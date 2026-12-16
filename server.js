@@ -2704,7 +2704,7 @@ app.get('/account-deletion', (req, res) => {
     `);
 });
 
-// Safety Standards Page (Google Play Requirement)
+// Safety Standards Page (Google Play Child Safety Standards / CSAE Requirement)
 app.get('/safety-standards', (req, res) => {
     res.send(`
         <!DOCTYPE html>
@@ -2712,40 +2712,57 @@ app.get('/safety-standards', (req, res) => {
         <head>
             <meta charset="UTF-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>Güvenlik Standartları - Fiora</title>
+            <title>Güvenlik Standartları ve CSAE Politikası - Fiora - Tanışma &amp; Sohbet</title>
             <style>
-                body { font-family: sans-serif; padding: 20px; max-width: 800px; margin: 0 auto; line-height: 1.6; color: #333; }
-                h1 { color: #2563eb; }
-                h2 { color: #1e40af; border-bottom: 2px solid #e5e7eb; padding-bottom: 10px; margin-top: 30px; }
-                .policy-box { background: #f9fafb; padding: 20px; border-radius: 8px; border: 1px solid #e5e7eb; margin-bottom: 20px; }
-                strong { color: #111; }
+                body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 24px; max-width: 820px; margin: 0 auto; line-height: 1.65; color: #1f2937; background: #fff; }
+                h1 { color: #db2777; margin-bottom: 4px; }
+                h2 { color: #9d174d; border-bottom: 2px solid #fce7f3; padding-bottom: 8px; margin-top: 28px; }
+                .meta { color: #6b7280; font-size: 14px; margin-bottom: 20px; }
+                .policy-box { background: #fdf2f8; padding: 20px; border-radius: 10px; border: 1px solid #fbcfe8; margin-bottom: 24px; }
+                .contact-box { background: #f8fafc; padding: 16px; border-radius: 8px; border: 1px solid #e2e8f0; margin-top: 14px; }
+                strong { color: #111827; }
             </style>
         </head>
         <body>
-            <h1>Fiora Güvenlik Standartları ve Politikası</h1>
-            <p>Son Güncelleme: 18 Şubat 2026</p>
+            <h1>Fiora - Tanışma &amp; Sohbet Güvenlik Standartları</h1>
+            <p class="meta">Uygulama: <strong>Fiora - Tanışma &amp; Sohbet (com.fivachat.app)</strong> • Geliştirici: <strong>FalkaSoft</strong> • Güncelleme: 17 Aralık 2026</p>
 
             <div class="policy-box">
-                <h2>Çocukların Güvenliği (CSAE) Politikası</h2>
-                <p><strong>Fiora olarak, çocuk istismarı ve sömürüsüne (CSAE) karşı kesinlikle sıfır tolerans politikası izliyoruz.</strong> Platformumuzda çocukların güvenliğini tehdit eden hiçbir içeriğe, davranışa veya kullanıcıya izin verilmez.</p>
-                
-                <h3>Temel İlkelerimiz:</h3>
+                <h2>Çocuk Güvenliği Standartları ve CSAE Politikası</h2>
+                <p><strong>FalkaSoft</strong> ve <strong>Fiora - Tanışma &amp; Sohbet</strong> olarak, çocukların cinsel istismarına ve sömürüsüne (<strong>CSAE / CSAM</strong>) karşı kesinlikle sıfır tolerans politikası uyguluyoruz. Uygulamamız yalnızca 18 yaş ve üzeri yetişkin kullanıcılar içindir; küçüklerin erişimine ve çocuk güvenliğini tehdit eden her türlü içeriğe veya davranışa kesinlikle izin verilmez.</p>
+
+                <h3>Temel İlkeler ve Uygulamalar:</h3>
                 <ul>
-                    <li><strong>Sıfır Tolerans:</strong> Çocuk istismarı (CSAE) içeren veya teşvik eden her türlü içerik derhal kaldırılır ve sorumlular platformdan kalıcı olarak yasaklanır.</li>
-                    <li><strong>Raporlama:</strong> Bu tür içerikleri tespit ettiğimizde, derhal NCMEC (Ulusal Kayıp ve Sömürülen Çocuklar Merkezi) ve yerel kolluk kuvvetlerine (CyberTipline) bildiriyoruz.</li>
-                    <li><strong>Yapay Zeka ve Moderasyon:</strong> Platformumuzdaki görseller ve metinler, zararlı içerikleri tespit etmek için gelişmiş filtreleme sistemleri ve 7/24 moderasyon ekibi tarafından izlenmektedir.</li>
+                    <li><strong>Sıfır Tolerans:</strong> CSAE veya CSAM içeren, teşvik eden ya da çocuk güvenliğini tehlikeye atan tüm içerikler ve hesaplar derhal kaldırılır ve kalıcı olarak yasaklanır.</li>
+                    <li><strong>Uygulama İçi Geri Bildirim ve Bildirim Mekanizması:</strong> Kullanıcılar uygulamadan ayrılmadan <em>Ayarlar → Uygulama İçi Geri Bildirim</em> bölümünden veya doğrudan profil ve sohbet ekranlarındaki <em>Şikayet Et / Engelle</em> seçenekleriyle ihlalleri 7/24 bildirebilir.</li>
+                    <li><strong>Yasal Bildirim ve İş Birliği:</strong> Tespit edilen tüm CSAM/CSAE ihlalleri, uygulanabilir tüm çocuk güvenliği yasaları kapsamında derhal NCMEC (CyberTipline) ve ilgili yetkili kolluk kuvvetlerine bildirilir.</li>
+                    <li><strong>Aktif Moderasyon:</strong> Profil metinleri, görseller ve kullanıcı şikayetleri otomatik güvenlik filtreleri ve moderasyon ekibimiz tarafından incelenir.</li>
                 </ul>
 
-                <h3>Kullanıcı Yükümlülükleri:</h3>
-                <p>Kullanıcılarımız, Hizmet Şartlarımızı kabul ederek platformda yasa dışı, zararlı veya çocuk güvenliğini tehlikeye atan içerik paylaşmayacaklarını taahhüt ederler. İhlaller yasal işlem gerektirir.</p>
+                <div class="contact-box">
+                    <strong>Çocuk Güvenliği İletişim Kişisi (Child Safety Point of Contact):</strong><br/>
+                    Geliştirici / Ekip: FalkaSoft — Fiora Güvenlik Ekibi<br/>
+                    E-posta: <strong>falkasoft@gmail.com</strong>
+                </div>
+            </div>
 
-                <h3>Şikayet ve İletişim:</h3>
-                <p>Güvenlik ihlali veya şüpheli bir durum fark ederseniz, lütfen anında bize bildirin:</p>
-                <p>E-posta: <strong>falkasoft@gmail.com</strong></p>
+            <div class="policy-box">
+                <h2>Child Safety Standards &amp; Anti-CSAE Policy (English)</h2>
+                <p><strong>Fiora - Tanışma &amp; Sohbet</strong> (<code>com.fivachat.app</code>), published by <strong>FalkaSoft</strong>, strictly prohibits Child Sexual Abuse and Exploitation (<strong>CSAE</strong>) and Child Sexual Abuse Material (<strong>CSAM</strong>). The app is strictly restricted to users aged 18 and older.</p>
+                <ul>
+                    <li><strong>Zero Tolerance:</strong> Any content, profile, or message involving or facilitating CSAE/CSAM is immediately removed, and offending accounts are permanently banned.</li>
+                    <li><strong>In-App Feedback &amp; Reporting Mechanism:</strong> Users can submit safety reports and feedback directly inside the app without leaving it via <em>Settings → Uygulama İçi Geri Bildirim</em>, as well as the in-app report/block controls on profiles and chats.</li>
+                    <li><strong>CSAM Reporting &amp; Compliance:</strong> Confirmed CSAM/CSAE incidents are promptly reported to NCMEC and relevant law enforcement authorities in full compliance with applicable child safety laws and regulations.</li>
+                </ul>
+                <div class="contact-box">
+                    <strong>Child Safety Point of Contact:</strong><br/>
+                    App: Fiora - Tanışma &amp; Sohbet (com.fivachat.app) • Publisher: FalkaSoft<br/>
+                    Email: <strong>falkasoft@gmail.com</strong>
+                </div>
             </div>
 
             <h2>Topluluk Kuralları</h2>
-            <p>Fiora, saygılı ve güvenli bir ortam sağlamayı amaçlar. Taciz, nefret söylemi, şiddet ve müstehcenlik içeren paylaşımlar yasaktır.</p>
+            <p>Fiora, saygılı ve güvenli bir ortam sağlamayı amaçlar. Taciz, nefret söylemi, şiddet ve yasa dışı paylaşımlar yasaktır.</p>
         </body>
         </html>
     `);
@@ -3263,12 +3280,16 @@ app.get('/api/admin/users', authenticateToken, authorizeRole('admin', 'super_adm
         console.log(`[ADMIN] Fetching users list for admin: ${req.user.id}`);
         const result = await db.query(`
             SELECT id, username, display_name, email, phone, gender, gender_confirmed_at, role, account_status, balance, 
-                   is_vip, created_at, last_login_at, ban_expires_at, avatar_url 
+                   is_vip, is_premium, premium_expire_date, vip_expire_date, created_at, last_login_at, ban_expires_at, avatar_url 
             FROM users 
             ORDER BY created_at DESC
         `);
-        console.log(`[ADMIN] User List Fetch Success: Found ${result.rows.length} users. IDs: ${result.rows.map(u => u.id).join(', ')}`);
-        res.json(result.rows);
+        const rows = result.rows.map((u) => ({
+            ...u,
+            is_premium: isUserPremiumActive(u),
+        }));
+        console.log(`[ADMIN] User List Fetch Success: Found ${rows.length} users. IDs: ${rows.map(u => u.id).join(', ')}`);
+        res.json(rows);
     } catch (err) {
         console.error(`[ADMIN] Fetch users error:`, err.message);
         res.status(500).json({ error: err.message });
@@ -3583,6 +3604,35 @@ app.post('/api/report', authenticateToken, async (req, res) => {
     } catch (err) {
         console.error('Report Error:', err);
         res.status(500).json({ error: 'Şikayet iletilirken bir hata oluştu.' });
+    }
+});
+
+// IN-APP FEEDBACK & CHILD SAFETY REPORTING (without leaving the app)
+app.post('/api/feedback', authenticateToken, async (req, res) => {
+    const { category, message, contactEmail } = req.body || {};
+    const reporterId = req.user.id;
+    const cleanCategory = String(category || 'Genel Geri Bildirim').trim().slice(0, 120);
+    const cleanMessage = String(message || '').trim().slice(0, 2000);
+    const cleanEmail = String(contactEmail || '').trim().slice(0, 150);
+
+    if (!cleanMessage || cleanMessage.length < 5) {
+        return res.status(400).json({ error: 'Lütfen en az 5 karakterlik bir açıklama yazın.' });
+    }
+
+    const detailsText = cleanEmail
+        ? `[${cleanCategory}] (${cleanEmail}) ${cleanMessage}`
+        : `[${cleanCategory}] ${cleanMessage}`;
+
+    try {
+        await db.query(
+            `INSERT INTO reports (reporter_id, reported_id, reporter_user_id, target_user_id, reason, details, description, status)
+             VALUES ($1, NULL, $1, NULL, $2, $3, $3, 'pending')`,
+            [reporterId, cleanCategory, detailsText]
+        );
+        res.json({ success: true, message: 'Geri bildiriminiz alındı ve inceleme ekibimize iletildi.' });
+    } catch (err) {
+        console.error('Feedback Error:', err);
+        res.status(500).json({ error: 'Geri bildirim gönderilirken bir hata oluştu.' });
     }
 });
 

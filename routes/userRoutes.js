@@ -402,7 +402,6 @@ router.delete('/:id', authenticateToken, async (req, res) => {
         const result = await db.query(
             `UPDATE users 
              SET account_status = 'deleted', 
-                 status = 'deleted',
                  username = LEFT('del_' || REPLACE(id::text, '-', '') || '_' || EXTRACT(EPOCH FROM NOW())::bigint, 50),
                  display_name = 'Silinmiş Hesap',
                  name = 'Silinmiş Hesap',

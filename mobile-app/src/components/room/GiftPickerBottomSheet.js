@@ -1,8 +1,9 @@
 import React, { useEffect, useRef } from 'react';
 import {
     Modal, View, Text, StyleSheet, FlatList, TouchableOpacity,
-    Dimensions, Animated, PanResponder, ActivityIndicator
+    Dimensions, Animated, PanResponder
 } from 'react-native';
+import FioraLoader from '../ui/FioraLoader';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useGiftStore } from '../../store/useGiftStore';
@@ -152,7 +153,7 @@ export default function GiftPickerBottomSheet({ room }) {
 
                 {isSending && (
                     <View style={styles.sendingOverlay}>
-                        <ActivityIndicator color="#ec4899" size="small" />
+                        <FioraLoader color="#ec4899" size="small" />
                         <Text style={styles.sendingText}>Gönderiliyor...</Text>
                     </View>
                 )}

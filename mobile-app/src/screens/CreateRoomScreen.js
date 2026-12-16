@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, ScrollView, Text, TouchableOpacity, ActivityIndicator, KeyboardAvoidingView, Platform, Dimensions, Linking } from 'react-native';
+import { View, StyleSheet, ScrollView, Text, TouchableOpacity, KeyboardAvoidingView, Platform, Dimensions, Linking } from 'react-native';
+import FioraLoader from '../components/ui/FioraLoader';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -185,7 +186,7 @@ export default function CreateRoomScreen({ navigation }) {
         return (
             <View style={styles.loadingContainer}>
                 <LinearGradient colors={['#070415', '#120a2a', '#070415']} style={StyleSheet.absoluteFill} />
-                <ActivityIndicator size="large" color="#ec4899" />
+                <FioraLoader size="large" color="#ec4899" />
             </View>
         );
     }

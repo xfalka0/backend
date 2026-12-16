@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, FlatList, Image, TouchableOpacity, ActivityIndicator, TextInput, Alert, InteractionManager, Platform } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Image, TouchableOpacity, TextInput, Alert, InteractionManager, Platform } from 'react-native';
+import FioraLoader from '../components/ui/FioraLoader';
 import * as Haptics from 'expo-haptics';
 import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -764,7 +765,7 @@ export default function MessagesScreen({ navigation, route }) {
                     ListFooterComponent={
                         loadingMore ? (
                             <View style={{ paddingVertical: 20, alignItems: 'center' }}>
-                                <ActivityIndicator size="small" color={theme.colors.primary} />
+                                <FioraLoader size="small" color={theme.colors.primary} />
                             </View>
                         ) : (!hasMore && filteredChats.length > 5) ? (
                             <View style={{ paddingVertical: 30, alignItems: 'center', opacity: 0.5 }}>

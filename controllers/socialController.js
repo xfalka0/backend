@@ -164,7 +164,7 @@ exports.getExplore = async (req, res) => {
 // TOGGLE POST LIKE
 exports.toggleLike = async (req, res) => {
     const postId = req.params.id;
-    const { user_id } = req.body;
+    const user_id = req.user?.id || req.body?.user_id;
 
     if (!user_id) return res.status(401).json({ error: 'User ID gerekli' });
 
@@ -187,7 +187,7 @@ exports.toggleLike = async (req, res) => {
 // TOGGLE STORY LIKE
 exports.toggleStoryLike = async (req, res) => {
     const storyId = req.params.id;
-    const { user_id } = req.body;
+    const user_id = req.user?.id || req.body?.user_id;
 
     if (!user_id) return res.status(401).json({ error: 'User ID gerekli' });
 

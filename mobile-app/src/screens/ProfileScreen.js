@@ -11,7 +11,6 @@ import {
     StatusBar,
     Animated,
     Easing,
-    ActivityIndicator,
     Alert,
     Modal,
     TextInput,
@@ -20,6 +19,7 @@ import {
     Keyboard,
     InteractionManager
 } from 'react-native';
+import FioraLoader from '../components/ui/FioraLoader';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons, FontAwesome5 } from '@expo/vector-icons';
@@ -183,7 +183,7 @@ const VipBoostClaimWidget = ({ userId, vipLevel, balance, setBalance, showAlert 
                         end={{ x: 1, y: 1 }}
                     >
                         {claiming ? (
-                            <ActivityIndicator size="small" color="#451A03" />
+                            <FioraLoader size="small" color="#451A03" />
                         ) : (
                             <Text style={[
                                 styles.depositBtnText,
@@ -280,6 +280,113 @@ const ProfileScreen = ({ route }) => {
     const streakFlameScale = streakFlameAnim.interpolate({
         inputRange: [-1, 0, 1],
         outputRange: [1.03, 0.98, 1.07],
+    });
+
+    // Mines bomb explosion cycle animation (fuse pulse -> shake -> boom ring + sparks)
+    const mineScale = React.useRef(new Animated.Value(1)).current;
+    const mineShake = React.useRef(new Animated.Value(0)).current;
+    const mineBlast = React.useRef(new Animated.Value(0)).current;
+
+    useEffect(() => {
+        if (!shouldAnimate) {
+            mineScale.stopAnimation();
+            mineShake.stopAnimation();
+            mineBlast.stopAnimation();
+            mineScale.setValue(1);
+            mineShake.setValue(0);
+            mineBlast.setValue(0);
+            return;
+        }
+
+        const bombLoop = Animated.loop(
+            Animated.sequence([
+                Animated.delay(900),
+                // Swell + rapid fuse shake before detonation
+                Animated.parallel([
+                    Animated.timing(mineScale, {
+                        toValue: 1.13,
+                        duration: 520,
+                        easing: Easing.out(Easing.quad),
+                        useNativeDriver: true,
+                    }),
+                    Animated.sequence([
+                        Animated.timing(mineShake, { toValue: -1, duration: 75, useNativeDriver: true }),
+                        Animated.timing(mineShake, { toValue: 1, duration: 75, useNativeDriver: true }),
+                        Animated.timing(mineShake, { toValue: -1, duration: 70, useNativeDriver: true }),
+                        Animated.timing(mineShake, { toValue: 1, duration: 70, useNativeDriver: true }),
+                        Animated.timing(mineShake, { toValue: -0.7, duration: 65, useNativeDriver: true }),
+                        Animated.timing(mineShake, { toValue: 0.7, duration: 65, useNativeDriver: true }),
+                        Animated.timing(mineShake, { toValue: 0, duration: 60, useNativeDriver: true }),
+                    ]),
+                ]),
+                // BOOM! Pop + expanding shockwave blast
+                Animated.parallel([
+                    Animated.sequence([
+                        Animated.timing(mineScale, {
+                            toValue: 1.24,
+                            duration: 110,
+                            easing: Easing.out(Easing.cubic),
+                            useNativeDriver: true,
+                        }),
+                        Animated.spring(mineScale, {
+                            toValue: 1,
+                            friction: 5,
+                            tension: 120,
+                            useNativeDriver: true,
+                        }),
+                    ]),
+                    Animated.sequence([
+                        Animated.timing(mineBlast, {
+                            toValue: 1,
+                            duration: 620,
+                            easing: Easing.out(Easing.cubic),
+                            useNativeDriver: true,
+                        }),
+                        Animated.timing(mineBlast, {
+                            toValue: 0,
+                            duration: 0,
+                            useNativeDriver: true,
+                        }),
+                    ]),
+                ]),
+                Animated.delay(750),
+            ])
+        );
+        bombLoop.start();
+        return () => bombLoop.stop();
+    }, [shouldAnimate, mineScale, mineShake, mineBlast]);
+
+    const mineRotate = mineShake.interpolate({
+        inputRange: [-1, 0, 1],
+        outputRange: ['-7deg', '0deg', '7deg'],
+    });
+    const blastRingScale = mineBlast.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0.35, 1.45],
+    });
+    const blastRingOpacity = mineBlast.interpolate({
+        inputRange: [0, 0.12, 0.6, 1],
+        outputRange: [0, 0.95, 0.45, 0],
+    });
+    const blastFlashScale = mineBlast.interpolate({
+        inputRange: [0, 0.3, 1],
+        outputRange: [0.4, 1.15, 1.35],
+    });
+    const blastFlashOpacity = mineBlast.interpolate({
+        inputRange: [0, 0.1, 0.45, 1],
+        outputRange: [0, 0.85, 0.25, 0],
+    });
+    const sparkDistPos = mineBlast.interpolate({
+        inputRange: [0, 1],
+        outputRange: [2, 18],
+    });
+    const sparkDistNeg = mineBlast.interpolate({
+        inputRange: [0, 1],
+        outputRange: [-2, -18],
+    });
+    const sparkOpacity = mineBlast.interpolate({
+        inputRange: [0, 0.08, 0.55, 1],
+        outputRange: [0, 1, 0.65, 0],
     });
 
     useEffect(() => {
@@ -1233,7 +1340,7 @@ const ProfileScreen = ({ route }) => {
                 {/* Floating Action Grid */}
                 <View style={styles.glassCardWrapper}>
                     <View style={styles.glassCard}>
-                        <View style={styles.quickActionsGrid}>
+                        <View style={[styles.quickActionsGrid, isShowWallet && styles.quickActionsGridFive]}>
                             {false && (<TouchableOpacity style={styles.qaItem} onPress={() => {
                                 if (user?.is_agency_owner) {
                                     navigation.navigate('AgencyDashboard');
@@ -1249,7 +1356,7 @@ const ProfileScreen = ({ route }) => {
                                 </Text>
                             </TouchableOpacity>)}
 
-                            <TouchableOpacity style={styles.qaItem} onPress={() => navigation.navigate('ProfileVisitors', { user })}>
+                            <TouchableOpacity style={[styles.qaItem, isShowWallet && styles.qaItemFive]} onPress={() => navigation.navigate('ProfileVisitors', { user })}>
                                 <View style={styles.qaIconOnly}>
                                     <View style={styles.avatarIconWrapper}>
                                         <Animated.View style={{ transform: [{ scaleY: visitorEyeScaleY }] }}>
@@ -1262,7 +1369,7 @@ const ProfileScreen = ({ route }) => {
                             </TouchableOpacity>
 
                             {isShowWallet && (
-                                <TouchableOpacity style={styles.qaItem} onPress={() => navigation.navigate('Wallet')}>
+                                <TouchableOpacity style={[styles.qaItem, styles.qaItemFive]} onPress={() => navigation.navigate('Wallet')}>
                                     <View style={styles.qaIconOnly}>
                                         <GradientIcon IconComponent={Ionicons} name="wallet-outline" size={26} colors={['#FFE082', '#F59E0B']} />
                                     </View>
@@ -1270,7 +1377,7 @@ const ProfileScreen = ({ route }) => {
                                 </TouchableOpacity>
                             )}
 
-                            <TouchableOpacity style={styles.qaItem} onPress={() => navigation.navigate('Vip')}>
+                            <TouchableOpacity style={[styles.qaItem, isShowWallet && styles.qaItemFive]} onPress={() => navigation.navigate('Vip')}>
                                 <View style={styles.qaIconOnly}>
                                     <GradientIcon IconComponent={Ionicons} name="ribbon-outline" size={26} colors={['#C084FC', '#EC4899']} />
                                 </View>
@@ -1278,7 +1385,7 @@ const ProfileScreen = ({ route }) => {
                             </TouchableOpacity>
 
 
-                            <TouchableOpacity style={styles.qaItem} onPress={() => navigation.navigate('Favorites', { user })}>
+                            <TouchableOpacity style={[styles.qaItem, isShowWallet && styles.qaItemFive]} onPress={() => navigation.navigate('Favorites', { user })}>
                                 <View style={styles.qaIconOnly}>
                                     <GradientIcon IconComponent={Ionicons} name="heart-outline" size={26} colors={['#FDA4AF', '#E11D48']} />
                                 </View>
@@ -1292,7 +1399,7 @@ const ProfileScreen = ({ route }) => {
                                 <Text style={styles.qaLabel} numberOfLines={1}>Ailem</Text>
                             </TouchableOpacity>)}
 
-                            <TouchableOpacity style={styles.qaItem} onPress={() => navigation.navigate('Nobility')}>
+                            <TouchableOpacity style={[styles.qaItem, isShowWallet && styles.qaItemFive]} onPress={() => navigation.navigate('Nobility')}>
                                 <View style={styles.qaIconOnly}>
                                     <Animated.View style={{
                                         transform: [{ scale: nobilityScale }],
@@ -1302,6 +1409,83 @@ const ProfileScreen = ({ route }) => {
                                     </Animated.View>
                                 </View>
                                 <Text style={styles.qaLabel} numberOfLines={1}>Asalet</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+
+                {/* Games Glass Card */}
+                <View style={styles.glassCardWrapper}>
+                    <View style={styles.glassCard}>
+                        <View style={styles.gamesHeaderRow}>
+                            <Text style={styles.gamesSectionTitle}>Oyunlar</Text>
+                        </View>
+                        <View style={styles.quickActionsGrid}>
+                            <TouchableOpacity style={styles.qaItem} onPress={() => navigation.navigate('MinesGame', { user })}>
+                                <View style={styles.gameIconBox}>
+                                    <Animated.View
+                                        pointerEvents="none"
+                                        style={[
+                                            styles.mineBlastFlash,
+                                            {
+                                                opacity: blastFlashOpacity,
+                                                transform: [{ scale: blastFlashScale }],
+                                            },
+                                        ]}
+                                    />
+                                    <Animated.View
+                                        pointerEvents="none"
+                                        style={[
+                                            styles.mineBlastRing,
+                                            {
+                                                opacity: blastRingOpacity,
+                                                transform: [{ scale: blastRingScale }],
+                                            },
+                                        ]}
+                                    />
+                                    <Animated.View
+                                        pointerEvents="none"
+                                        style={[
+                                            styles.mineSpark,
+                                            { backgroundColor: '#FBBF24', opacity: sparkOpacity, transform: [{ translateX: sparkDistNeg }, { translateY: sparkDistNeg }] },
+                                        ]}
+                                    />
+                                    <Animated.View
+                                        pointerEvents="none"
+                                        style={[
+                                            styles.mineSpark,
+                                            { backgroundColor: '#FB7185', opacity: sparkOpacity, transform: [{ translateX: sparkDistPos }, { translateY: sparkDistNeg }] },
+                                        ]}
+                                    />
+                                    <Animated.View
+                                        pointerEvents="none"
+                                        style={[
+                                            styles.mineSpark,
+                                            { backgroundColor: '#F97316', opacity: sparkOpacity, transform: [{ translateX: sparkDistNeg }, { translateY: sparkDistPos }] },
+                                        ]}
+                                    />
+                                    <Animated.View
+                                        pointerEvents="none"
+                                        style={[
+                                            styles.mineSpark,
+                                            { backgroundColor: '#FDE047', opacity: sparkOpacity, transform: [{ translateX: sparkDistPos }, { translateY: sparkDistPos }] },
+                                        ]}
+                                    />
+                                    <Animated.Image
+                                        source={require('../../assets/mine.png')}
+                                        style={[
+                                            styles.gameLogoImage,
+                                            {
+                                                transform: [
+                                                    { rotate: mineRotate },
+                                                    { scale: mineScale },
+                                                ],
+                                            },
+                                        ]}
+                                        resizeMode="contain"
+                                    />
+                                </View>
+                                <Text style={styles.qaLabel} numberOfLines={1}>Mayın Tarlası</Text>
                             </TouchableOpacity>
                         </View>
                     </View>
@@ -2011,7 +2195,7 @@ const ProfileScreen = ({ route }) => {
                     <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill}>
                         <View style={styles.loadingOverlay}>
                             <View style={styles.loadingContent}>
-                                <ActivityIndicator size="large" color="#ec4899" />
+                                <FioraLoader size="large" color="#ec4899" />
                                 <Text style={styles.loadingText}>İşleniyor...</Text>
                             </View>
                         </View>
@@ -2311,10 +2495,65 @@ const styles = StyleSheet.create({
         columnGap: 8,
         rowGap: 14,
     },
+    quickActionsGridFive: {
+        flexWrap: 'nowrap',
+        justifyContent: 'space-between',
+        columnGap: 4,
+    },
     qaItem: {
         alignItems: 'center',
         width: (width - 32 - 24 - 32) / 4, // Clean 4-column spacing
-        overflow: 'hidden',
+        overflow: 'visible',
+    },
+    qaItemFive: {
+        flex: 1,
+        width: undefined,
+    },
+    gamesHeaderRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: 10,
+        paddingHorizontal: 4,
+    },
+    gamesSectionTitle: {
+        fontSize: 12.5,
+        fontWeight: '700',
+        color: 'rgba(255,255,255,0.9)',
+        letterSpacing: 0.3,
+    },
+    gameIconBox: {
+        width: 48,
+        height: 48,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginBottom: 6,
+        overflow: 'visible',
+        position: 'relative',
+    },
+    mineBlastFlash: {
+        position: 'absolute',
+        width: 42,
+        height: 42,
+        borderRadius: 21,
+        backgroundColor: 'rgba(251, 146, 60, 0.55)',
+    },
+    mineBlastRing: {
+        position: 'absolute',
+        width: 46,
+        height: 46,
+        borderRadius: 23,
+        borderWidth: 2,
+        borderColor: '#FBBF24',
+    },
+    mineSpark: {
+        position: 'absolute',
+        width: 5,
+        height: 5,
+        borderRadius: 2.5,
+    },
+    gameLogoImage: {
+        width: 42,
+        height: 42,
     },
     qaIconOnly: {
         width: 44,

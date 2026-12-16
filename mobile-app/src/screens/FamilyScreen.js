@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
     View, Text, StyleSheet, FlatList, TextInput, TouchableOpacity,
-    Image, Dimensions, ActivityIndicator, Alert, StatusBar, Modal, ScrollView
+    Image, Dimensions, Alert, StatusBar, Modal, ScrollView
 } from 'react-native';
+import FioraLoader from '../components/ui/FioraLoader';
 import { Ionicons, FontAwesome5 } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
@@ -533,7 +534,7 @@ export default function FamilyScreen({ navigation }) {
     if (loading) {
         return (
             <View style={styles.center}>
-                <ActivityIndicator size="large" color="#ec4899" />
+                <FioraLoader size="large" color="#ec4899" />
             </View>
         );
     }
@@ -1135,7 +1136,7 @@ export default function FamilyScreen({ navigation }) {
                         </TouchableOpacity>
                         <TouchableOpacity style={styles.modalSubmitBtn} onPress={saveFamilyEdit} disabled={submitting}>
                             <LinearGradient colors={['rgba(255,255,255,0.18)', 'rgba(139,92,246,0.28)']} style={styles.submitBtnGradient}>
-                                {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.submitBtnText}>Değişiklikleri Kaydet</Text>}
+                                {submitting ? <FioraLoader color="#fff" /> : <Text style={styles.submitBtnText}>Değişiklikleri Kaydet</Text>}
                             </LinearGradient>
                         </TouchableOpacity>
                     </View>
@@ -1212,7 +1213,7 @@ export default function FamilyScreen({ navigation }) {
                         </View>
 
                         {submitting ? (
-                            <ActivityIndicator size="large" color="#ec4899" style={{ marginTop: 24 }} />
+                            <FioraLoader size="large" color="#ec4899" style={{ marginTop: 24 }} />
                         ) : (
                             <TouchableOpacity style={styles.modalSubmitBtn} onPress={handleCreateFamily}>
                                 <LinearGradient colors={['rgba(255,255,255,0.18)', 'rgba(139,92,246,0.28)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.submitBtnGradient}>

@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     AccessibilityInfo,
-    ActivityIndicator,
     Animated,
     Dimensions,
     Easing,
@@ -16,6 +15,7 @@ import {
     TouchableOpacity,
     View,
 } from 'react-native';
+import FioraLoader from '../components/ui/FioraLoader';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -645,7 +645,7 @@ export function NobilityDualActionButtons({
                         onPress={onActivate}
                     >
                         {disabled ? (
-                            <ActivityIndicator size="small" color="#FFFFFF" />
+                            <FioraLoader size="small" color="#FFFFFF" />
                         ) : (
                             <Text style={[
                                 premiumStyles.primaryText,
@@ -847,7 +847,7 @@ function PurchaseConfirmationModal({ visible, title, theme, isOwned, loading, on
                         <TouchableOpacity disabled={loading} style={styles.modalConfirmShell} onPress={onConfirm}>
                             <LinearGradient colors={['#F0DFC9', '#C79465', '#8A5B38']} style={styles.modalConfirm}>
                                 {loading
-                                    ? <ActivityIndicator size="small" color="#21150C" />
+                                    ? <FioraLoader size="small" color="#21150C" />
                                     : <Text style={styles.modalConfirmText}>{isOwned ? 'Yenile' : 'Onayla'}</Text>}
                             </LinearGradient>
                         </TouchableOpacity>
@@ -1074,7 +1074,7 @@ export default function NobilityScreen({ navigation }) {
             <View style={styles.loadingRoot}>
                 <LinearGradient colors={['#17130F', '#080A0E', '#050505']} style={StyleSheet.absoluteFill} />
                 <View style={styles.loadingCrest}><Ionicons name="shield" size={30} color="#C69A6B" /></View>
-                <ActivityIndicator size="small" color="#C69A6B" />
+                <FioraLoader size="small" color="#C69A6B" />
                 <Text style={styles.loadingText}>Asalet Merkezi hazırlanıyor</Text>
             </View>
         );

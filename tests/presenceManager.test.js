@@ -31,7 +31,7 @@ describe('presenceManager', () => {
         expect(isProfileOnline({ id: 'user-1', role: 'user', is_operator: false })).toBe(false);
     });
 
-    test('operators become online when a management user connects from web-admin panel and offline on disconnect', () => {
+    test('operators rotate online naturally when a management user connects from web-admin panel and go offline on disconnect', () => {
         const io = { emit: jest.fn() };
         const adminSocket = createMockSocket({
             id: 'sock-admin-1',
@@ -43,14 +43,28 @@ describe('presenceManager', () => {
 
         expect(isPanelActive()).toBe(true);
         expect(io.emit).toHaveBeenCalledWith('panel_presence_changed', { isPanelActive: true });
-        expect(isProfileOnline({ id: 'op-1', role: 'operator', is_operator: true })).toBe(true);
+
+        // Smart rotation: across a realistic pool of operators, some are online and some offline (not 0%, not 100%)
+        const poolOnline = [];
+        for (let i = 1; i <= 40; i++) {
+            if (isProfileOnline({ id: `op-${i}`, role: 'operator', is_operator: true })) {
+                poolOnline.push(`op-${i}`);
+            }
+        }
+        expect(poolOnline.length).toBeGreaterThan(5);
+        expect(poolOnline.length).toBeLessThan(35);
+
+        // Coin dealer and active user chat partner remain online while panel is active
+        expect(isProfileOnline({ id: 'dealer-1', role: 'operator', gender: 'coin_bayisi', is_operator: true })).toBe(true);
+        expect(isProfileOnline({ id: 'op-chat-1', role: 'operator', is_operator: true, has_active_user_chat: true })).toBe(true);
         expect(isProfileOnline({ id: 'user-1', role: 'user', is_operator: false })).toBe(false);
 
         adminSocket.emit('disconnect');
 
         expect(isPanelActive()).toBe(false);
         expect(io.emit).toHaveBeenCalledWith('panel_presence_changed', { isPanelActive: false });
-        expect(isProfileOnline({ id: 'op-1', role: 'operator', is_operator: true })).toBe(false);
+        expect(isProfileOnline({ id: 'op-chat-1', role: 'operator', is_operator: true, has_active_user_chat: true })).toBe(false);
+        expect(isProfileOnline({ id: 'dealer-1', role: 'operator', gender: 'coin_bayisi', is_operator: true })).toBe(false);
     });
 
     test('staff/operator panel_active and panel_inactive events toggle panel presence', () => {
@@ -65,11 +79,11 @@ describe('presenceManager', () => {
 
         staffSocket.emit('panel_active');
         expect(isPanelActive()).toBe(true);
-        expect(isProfileOnline({ id: 'op-2', role: 'operator', is_operator: true })).toBe(true);
+        expect(isProfileOnline({ id: 'op-2', role: 'operator', is_operator: true, has_active_user_chat: true })).toBe(true);
 
         staffSocket.emit('panel_inactive');
         expect(isPanelActive()).toBe(false);
-        expect(isProfileOnline({ id: 'op-2', role: 'operator', is_operator: true })).toBe(false);
+        expect(isProfileOnline({ id: 'op-2', role: 'operator', is_operator: true, has_active_user_chat: true })).toBe(false);
     });
 
     test('mobile customer socket marks only that user online and does not activate panel', () => {

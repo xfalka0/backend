@@ -5,7 +5,6 @@ import {
     StyleSheet,
     TextInput,
     TouchableOpacity,
-    ActivityIndicator,
     SafeAreaView,
     StatusBar,
     ScrollView,
@@ -13,6 +12,7 @@ import {
     Platform,
     Alert
 } from 'react-native';
+import FioraLoader from '../components/ui/FioraLoader';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -163,7 +163,7 @@ export default function AgencyJoinScreen() {
 
                 {fetchingAgency ? (
                     <View style={styles.loadingWrapper}>
-                        <ActivityIndicator size="large" color="#db2777" />
+                        <FioraLoader size="large" color="#db2777" />
                         <Text style={styles.loadingText}>Ajans bilgileri doğrulanıyor...</Text>
                     </View>
                 ) : (
@@ -263,7 +263,7 @@ export default function AgencyJoinScreen() {
                                         end={{ x: 1, y: 0 }}
                                     >
                                         {loading ? (
-                                            <ActivityIndicator size="small" color="#fff" />
+                                            <FioraLoader size="small" color="#fff" />
                                         ) : (
                                             <>
                                                 <Text style={styles.submitButtonText}>Ajansa Katıl</Text>

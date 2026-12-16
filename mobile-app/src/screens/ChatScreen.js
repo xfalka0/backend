@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { View, Text, TextInput, FlatList, StyleSheet, KeyboardAvoidingView, Platform, TouchableOpacity, Image, RefreshControl, Animated, ScrollView, Keyboard, PanResponder, Alert, Linking, BackHandler, ActivityIndicator, UIManager, findNodeHandle } from 'react-native';
+import { View, Text, TextInput, FlatList, StyleSheet, KeyboardAvoidingView, Platform, TouchableOpacity, Image, RefreshControl, Animated, ScrollView, Keyboard, PanResponder, Alert, Linking, BackHandler, UIManager, findNodeHandle } from 'react-native';
+import FioraLoader from '../components/ui/FioraLoader';
 import { useFocusEffect } from '@react-navigation/native';
 
 import * as Haptics from 'expo-haptics';
@@ -3365,7 +3366,7 @@ export default function ChatScreen({ route, navigation }) {
                     ListFooterComponent={
                         loadingOlder ? (
                             <View style={{ paddingVertical: 14, alignItems: 'center' }}>
-                                <ActivityIndicator size="small" color={theme.colors.primary} />
+                                <FioraLoader size="small" color={theme.colors.primary} />
                             </View>
                         ) : (!hasMoreMessages && messages.length >= PAGE_SIZE) ? (
                             <Text style={{ textAlign: 'center', color: 'rgba(255,255,255,0.45)', fontSize: 11, paddingVertical: 10 }}>

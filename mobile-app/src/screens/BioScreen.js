@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView, TextInput, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
+import FioraLoader from '../components/ui/FioraLoader';
 import { LinearGradient } from 'expo-linear-gradient';
 import axios from 'axios';
 import { API_URL } from '../config';
@@ -85,7 +86,7 @@ export default function BioScreen({ navigation, route }) {
                     >
                         <LinearGradient colors={GRADIENTS.primary} style={styles.buttonGradient}>
                             {loading ? (
-                                <ActivityIndicator color="white" />
+                                <FioraLoader color="white" />
                             ) : (
                                 <Text style={styles.buttonText}>Kaydet ve Başla</Text>
                             )}

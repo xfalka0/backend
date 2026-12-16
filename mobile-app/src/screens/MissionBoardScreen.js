@@ -9,9 +9,9 @@ import {
     SafeAreaView,
     StatusBar,
     RefreshControl,
-    ActivityIndicator,
     Image
 } from 'react-native';
+import FioraLoader from '../components/ui/FioraLoader';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -395,7 +395,7 @@ export default function MissionBoardScreen() {
 
                 {loading ? (
                     <View style={styles.loadingBox}>
-                        <ActivityIndicator size="large" color="#ec4899" />
+                        <FioraLoader size="large" color="#ec4899" />
                         <Text style={styles.loadingText}>Görevler yükleniyor...</Text>
                     </View>
                 ) : (

@@ -212,6 +212,7 @@ const Chats = () => {
     const [presetMediaLoading, setPresetMediaLoading] = useState(false);
     const [presetMediaList, setPresetMediaList] = useState([]);
     const [presetMediaLocked, setPresetMediaLocked] = useState(true);
+    const [deletingMessageId, setDeletingMessageId] = useState(null);
     const socketRef = useRef(null);
     const messagesEndRef = useRef(null);
     const typingTimeoutRef = useRef(null);
@@ -470,6 +471,25 @@ const Chats = () => {
             fetchChats();
             fetchRegularChats();
             fetchUnansweredChats();
+        });
+
+        socketRef.current.on('admin_message_deleted', ({ messageId, chatId, lastMessage, lastMessageAt, lastMessageSenderId }) => {
+            if (!messageId) return;
+            if (selectedChatIdRef.current == chatId) {
+                setMessages((prev) => prev.filter((m) => String(m.id) !== String(messageId)));
+            }
+            if (chatId) {
+                setChats((prev) => prev.map((c) => {
+                    if (String(c.id) !== String(chatId)) return c;
+                    return {
+                        ...c,
+                        last_message: lastMessage ?? c.last_message,
+                        last_message_sender_id: lastMessageSenderId ?? c.last_message_sender_id,
+                        last_message_at: lastMessageAt ?? c.last_message_at,
+                        last_message_time: lastMessageAt ?? c.last_message_time,
+                    };
+                }));
+            }
         });
 
         socketRef.current.on('regular_customers_updated', () => {
@@ -1335,6 +1355,8 @@ const Chats = () => {
         return filteredMessages.map((msg, idx) => {
             const isOutgoing = msg.sender_id == selectedChat.operator_id || msg.sender_id == user?.id;
             const isGift = Boolean(msg.content_type === 'gift' || msg.type === 'gift' || msg.gift_id);
+            const canDeleteMsg = Boolean(msg?.id && !msg.is_optimistic && !String(msg.id).startsWith('temp_'));
+            const isDeletingThis = String(deletingMessageId || '') === String(msg?.id || '');
             const senderLabel = msg.sender_id == selectedChat.operator_id && msg.sender_source === 'ai'
                 ? 'AI'
                 : msg.sender_id == selectedChat.operator_id && msg.sender_source === 'auto_message'
@@ -1349,8 +1371,8 @@ const Chats = () => {
 
             return (
             <div
-                key={idx}
-                className={`flex ${isOutgoing ? 'justify-end' : 'justify-start'}`}
+                key={msg.id || idx}
+                className={`group/msg flex items-end gap-1.5 ${isOutgoing ? 'flex-row-reverse' : 'flex-row'}`}
             >
                 <div className={`max-w-[88%] md:max-w-[82%] space-y-1`}>
                     {/* Gift Message Styling */}
@@ -1531,10 +1553,57 @@ const Chats = () => {
                         </p>
                     )}
                 </div>
+                {canDeleteMsg && (
+                    <button
+                        type="button"
+                        disabled={isDeletingThis}
+                        onClick={() => handleDeleteMessage(msg)}
+                        title="Mesajı Sil"
+                        className="mb-1 p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/15 opacity-75 md:opacity-0 md:group-hover/msg:opacity-100 transition cursor-pointer disabled:opacity-40 shrink-0"
+                    >
+                        {isDeletingThis ? (
+                            <span className="inline-block w-3.5 h-3.5 border-2 border-rose-400/70 border-t-transparent rounded-full animate-spin" />
+                        ) : (
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                        )}
+                    </button>
+                )}
             </div>
             );
         });
-    }, [filteredMessages, messageSearchQuery, selectedChat, user?.id]);
+    }, [filteredMessages, messageSearchQuery, selectedChat, user?.id, deletingMessageId]);
+
+    const handleDeleteMessage = async (msg) => {
+        if (!msg?.id || deletingMessageId) return;
+        if (!window.confirm('Bu mesajı kalıcı olarak silmek istiyor musunuz?')) return;
+        const msgIdStr = String(msg.id);
+        setDeletingMessageId(msgIdStr);
+        try {
+            const res = await axios.delete(`${API_URL}/api/chats/admin/messages/${msgIdStr}`, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            const { chatId, lastMessage, lastMessageAt, lastMessageSenderId } = res.data || {};
+            setMessages((prev) => prev.filter((m) => String(m.id) !== msgIdStr));
+            if (chatId) {
+                setChats((prev) => prev.map((c) => {
+                    if (String(c.id) !== String(chatId)) return c;
+                    return {
+                        ...c,
+                        last_message: lastMessage ?? c.last_message,
+                        last_message_sender_id: lastMessageSenderId ?? c.last_message_sender_id,
+                        last_message_at: lastMessageAt ?? c.last_message_at,
+                        last_message_time: lastMessageAt ?? c.last_message_time,
+                    };
+                }));
+            }
+        } catch (err) {
+            alert(err?.response?.data?.error || 'Mesaj silinemedi.');
+        } finally {
+            setDeletingMessageId(null);
+        }
+    };
 
     const openPresetMediaModal = async () => {
         if (!selectedChat?.user_id) return;

@@ -903,4 +903,67 @@ router.post('/:chatId/notes', authenticateToken, authorizeRole('admin', 'super_a
     }
 });
 
+// ADMIN/STAFF DELETE SINGLE MESSAGE FROM CHAT
+router.delete('/admin/messages/:messageId', authenticateToken, authorizeRole('admin', 'super_admin', 'operator', 'moderator', 'staff'), async (req, res) => {
+    try {
+        const messageIdStr = String(req.params.messageId || '').trim();
+        if (!messageIdStr) {
+            return res.status(400).json({ error: 'Mesaj ID gerekli.' });
+        }
+
+        const delRes = await db.query(
+            'DELETE FROM messages WHERE id::text = $1::text RETURNING id, chat_id',
+            [messageIdStr]
+        );
+        if (delRes.rows.length === 0) {
+            return res.status(404).json({ error: 'Mesaj bulunamadı.' });
+        }
+
+        const deleted = delRes.rows[0];
+        const chatIdStr = String(deleted.chat_id);
+
+        const latestRes = await db.query(
+            `SELECT id, content, sender_id, created_at
+             FROM messages
+             WHERE chat_id::text = $1::text
+             ORDER BY created_at DESC, id DESC
+             LIMIT 1`,
+            [chatIdStr]
+        );
+        const latestMsg = latestRes.rows[0] || null;
+        const lastMessage = latestMsg?.content ?? '';
+        const lastMessageAt = latestMsg?.created_at || null;
+        const lastMessageSenderId = latestMsg?.sender_id || null;
+
+        await db.query(
+            'UPDATE chats SET last_message = $1, last_message_at = COALESCE($2, last_message_at) WHERE id::text = $3::text',
+            [lastMessage, lastMessageAt, chatIdStr]
+        );
+
+        const io = req.app.get('io');
+        if (io) {
+            io.to(chatIdStr).emit('message_deleted', { messageId: deleted.id, chatId: chatIdStr });
+            io.emit('admin_message_deleted', {
+                messageId: deleted.id,
+                chatId: chatIdStr,
+                lastMessage,
+                lastMessageAt,
+                lastMessageSenderId,
+            });
+        }
+
+        res.json({
+            success: true,
+            messageId: deleted.id,
+            chatId: chatIdStr,
+            lastMessage,
+            lastMessageAt,
+            lastMessageSenderId,
+        });
+    } catch (err) {
+        console.error('DELETE /api/chats/admin/messages/:messageId ERROR:', err.message);
+        res.status(500).json({ error: err.message || 'Mesaj silinemedi.' });
+    }
+});
+
 module.exports = router;

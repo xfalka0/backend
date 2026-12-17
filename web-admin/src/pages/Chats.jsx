@@ -218,6 +218,8 @@ const Chats = () => {
     const typingTimeoutRef = useRef(null);
     const fileInputRef = useRef(null);
     const selectedChatIdRef = useRef(null);
+    const messagesFetchSeqRef = useRef(0);
+    const messagesFetchAbortRef = useRef(null);
     const chatListRef = useRef(null);
     const chatsRef = useRef([]);
     const pendingChatListScrollRef = useRef(null);
@@ -403,7 +405,7 @@ const Chats = () => {
         });
 
         socketRef.current.on('receive_message', (msg) => {
-            if (selectedChatIdRef.current == msg.chat_id) {
+            if (selectedChatIdRef.current != null && msg?.chat_id != null && String(selectedChatIdRef.current) === String(msg.chat_id)) {
                 setMessages((prev) => {
                     if (prev.some(m => m.id === msg.id)) return prev;
 
@@ -475,7 +477,7 @@ const Chats = () => {
 
         socketRef.current.on('admin_message_deleted', ({ messageId, chatId, lastMessage, lastMessageAt, lastMessageSenderId }) => {
             if (!messageId) return;
-            if (selectedChatIdRef.current == chatId) {
+            if (selectedChatIdRef.current != null && chatId != null && String(selectedChatIdRef.current) === String(chatId)) {
                 setMessages((prev) => prev.filter((m) => String(m.id) !== String(messageId)));
             }
             if (chatId) {
@@ -523,7 +525,7 @@ const Chats = () => {
         });
 
         socketRef.current.on('display_typing', (data) => {
-            if (selectedChatIdRef.current == data.chatId) {
+            if (selectedChatIdRef.current != null && data?.chatId != null && String(selectedChatIdRef.current) === String(data.chatId)) {
                 setIsTyping(true);
                 if (window.adminTypingTimeout) clearTimeout(window.adminTypingTimeout);
                 window.adminTypingTimeout = setTimeout(() => setIsTyping(false), 5000);
@@ -531,7 +533,7 @@ const Chats = () => {
         });
 
         socketRef.current.on('hide_typing', (data) => {
-            if (selectedChatIdRef.current == data.chatId) {
+            if (selectedChatIdRef.current != null && data?.chatId != null && String(selectedChatIdRef.current) === String(data.chatId)) {
                 setIsTyping(false);
                 if (window.adminTypingTimeout) clearTimeout(window.adminTypingTimeout);
             }
@@ -748,9 +750,18 @@ const Chats = () => {
     };
 
     const fetchMessages = async (chat, isLoadMore = false) => {
+        if (!chat?.id) return;
+        const targetChatId = String(chat.id);
+        const reqSeq = isLoadMore ? messagesFetchSeqRef.current : ++messagesFetchSeqRef.current;
+
         if (!isLoadMore) {
             console.log('[Admin] Switching to chat:', chat.id);
-            const wasChatOpen = Boolean(selectedChatIdRef.current);
+            const prevChatId = selectedChatIdRef.current;
+            const wasChatOpen = Boolean(prevChatId);
+            if (messagesFetchAbortRef.current) {
+                try { messagesFetchAbortRef.current.abort(); } catch (_) {}
+                messagesFetchAbortRef.current = null;
+            }
             setSelectedChat(chat);
             setShowMobileDetails(false);
             selectedChatIdRef.current = chat.id;
@@ -778,7 +789,7 @@ const Chats = () => {
             axios.get(`${API_URL}/api/chats/${chat.id}/notes`, {
                 headers: { Authorization: `Bearer ${localToken}` }
             }).then(notesRes => {
-                if (notesRes.data && selectedChatIdRef.current === chat.id) {
+                if (notesRes.data && String(selectedChatIdRef.current) === targetChatId && messagesFetchSeqRef.current === reqSeq) {
                     const dbUserNote = notesRes.data.user_notes !== undefined ? notesRes.data.user_notes : '';
                     const dbOpNote = notesRes.data.operator_notes !== undefined ? notesRes.data.operator_notes : '';
                     setUserNotes(dbUserNote);
@@ -791,9 +802,17 @@ const Chats = () => {
             });
 
             if (socketRef.current) {
+                if (prevChatId && String(prevChatId) !== targetChatId) {
+                    socketRef.current.emit('leave_room', String(prevChatId));
+                }
                 console.log('[Admin] Joining room:', chat.id);
-                socketRef.current.emit('join_room', chat.id.toString());
+                socketRef.current.emit('join_room', targetChatId);
             }
+        }
+
+        const abortController = !isLoadMore && typeof AbortController !== 'undefined' ? new AbortController() : null;
+        if (abortController) {
+            messagesFetchAbortRef.current = abortController;
         }
 
         try {
@@ -801,17 +820,26 @@ const Chats = () => {
             const offset = isLoadMore ? messages.length : 0;
 
             const res = await axios.get(`${API_URL}/api/messages/${chat.id}?limit=${limit}&offset=${offset}`, {
-                headers: { Authorization: `Bearer ${token}` }
+                headers: { Authorization: `Bearer ${token}` },
+                signal: abortController?.signal,
             });
+
+            // Drop stale responses if user switched to another chat while request was in flight
+            if (String(selectedChatIdRef.current) !== targetChatId) return;
+            if (!isLoadMore && messagesFetchSeqRef.current !== reqSeq) return;
 
             if (isLoadMore) {
                 const container = messagesContainerRef.current;
                 const prevScrollHeight = container ? container.scrollHeight : 0;
                 const prevScrollTop = container ? container.scrollTop : 0;
                 skipNextAutoScrollRef.current = true;
-                setMessages(prev => [...res.data, ...prev]);
+                setMessages(prev => {
+                    const existingIds = new Set(prev.map(m => String(m.id)));
+                    const fresh = (res.data || []).filter(m => !existingIds.has(String(m.id)));
+                    return [...fresh, ...prev];
+                });
                 requestAnimationFrame(() => {
-                    if (messagesContainerRef.current) {
+                    if (messagesContainerRef.current && String(selectedChatIdRef.current) === targetChatId) {
                         const heightDiff = messagesContainerRef.current.scrollHeight - prevScrollHeight;
                         messagesContainerRef.current.scrollTop = prevScrollTop + heightDiff;
                     }
@@ -823,14 +851,20 @@ const Chats = () => {
                 }, {
                     headers: { Authorization: `Bearer ${token}` }
                 });
+                if (String(selectedChatIdRef.current) !== targetChatId) return;
                 if (chatListRef.current && chatListRef.current.scrollTop > 0) {
                     pendingChatListScrollRef.current = chatListRef.current.scrollTop;
                 }
-                setChats(prev => sortAdminChatsPriority(prev.map(c => c.id === chat.id ? { ...c, unread_count: 0 } : c)));
-                setUnansweredChats(prev => prev.map(c => String(c.id) === String(chat.id) ? { ...c, unread_count: 0 } : c));
+                setChats(prev => sortAdminChatsPriority(prev.map(c => String(c.id) === targetChatId ? { ...c, unread_count: 0 } : c)));
+                setUnansweredChats(prev => prev.map(c => String(c.id) === targetChatId ? { ...c, unread_count: 0 } : c));
             }
         } catch (err) {
+            if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError') return;
             console.error('Error fetching messages:', err);
+        } finally {
+            if (abortController && messagesFetchAbortRef.current === abortController) {
+                messagesFetchAbortRef.current = null;
+            }
         }
     };
 
@@ -1215,7 +1249,7 @@ const Chats = () => {
                 className={`w-full px-3.5 py-2.5 md:px-4 md:py-2.5 md:flex-1 md:min-h-[78px] md:max-h-[120px] flex items-center gap-3.5 hover:bg-white/[0.03] active:bg-white/[0.06] transition-all text-left border-b border-white/[0.05] relative group ${selectedChat?.id === chat.id ? 'bg-gradient-to-r from-rose-500/[0.14] via-fuchsia-500/[0.06] to-transparent border-r-[3px] border-r-rose-400' : ''} ${chat.unread_count > 0 ? 'bg-rose-500/[0.09] shadow-[inset_0_0_24px_rgba(244,63,94,0.16)] border-l-[3px] border-l-rose-500' : ''}`}
             >
                 <div className="relative shrink-0">
-                    <div className={`w-14 h-14 md:w-[58px] md:h-[58px] rounded-2xl overflow-hidden border-2 shadow-lg transition-all ${chat.unread_count > 0 ? 'border-fuchsia-500 shadow-fuchsia-500/20' : 'border-white/5'}`}>
+                    <div key={`main-av-${chat.id}-${chat.user_avatar || 'none'}`} className={`w-14 h-14 md:w-[58px] md:h-[58px] rounded-2xl overflow-hidden border-2 shadow-lg transition-all ${chat.unread_count > 0 ? 'border-fuchsia-500 shadow-fuchsia-500/20' : 'border-white/5'}`}>
                         {chat.user_avatar ? (
                             <img
                                 src={chat.user_avatar}
@@ -1885,7 +1919,7 @@ const Chats = () => {
                                             }`}
                                         >
                                             <div className="relative shrink-0">
-                                                <div className={`w-13 h-13 md:w-14 md:h-14 rounded-2xl overflow-hidden border-2 shadow-lg ${chat.unread_count > 0 ? 'border-rose-500' : 'border-amber-400/40'}`}>
+                                                <div key={`unans-av-${chat.id}-${chat.user_avatar || 'none'}`} className={`w-13 h-13 md:w-14 md:h-14 rounded-2xl overflow-hidden border-2 shadow-lg ${chat.unread_count > 0 ? 'border-rose-500' : 'border-amber-400/40'}`}>
                                                     {chat.user_avatar ? (
                                                         <img
                                                             src={chat.user_avatar}
@@ -2010,7 +2044,7 @@ const Chats = () => {
                                         className={`w-full px-4 py-3.5 flex items-center gap-3.5 hover:bg-white/5 active:bg-white/10 transition-all text-left border-b border-white/5 cursor-pointer relative group ${selectedChat?.id === chat.id ? 'bg-emerald-500/10 border-r-4 border-r-emerald-500' : ''} ${chat.unread_count > 0 ? 'bg-fuchsia-500/15 border-l-4 border-l-fuchsia-500' : ''}`}
                                     >
                                         <div className="relative shrink-0">
-                                            <div className="w-14 h-14 rounded-2xl overflow-hidden border-2 border-emerald-500/35 shadow-lg">
+                                            <div key={`reg-av-${chat.id}-${chat.user_avatar || 'none'}`} className="w-14 h-14 rounded-2xl overflow-hidden border-2 border-emerald-500/35 shadow-lg">
                                                 {chat.user_avatar ? (
                                                     <img
                                                         src={chat.user_avatar}
@@ -2177,7 +2211,7 @@ const Chats = () => {
                                     </svg>
                                     <span>Geri</span>
                                 </button>
-                                <div className="w-11 h-11 rounded-xl overflow-hidden border border-purple-500/40 bg-slate-800 shrink-0 flex items-center justify-center">
+                                <div key={`mob-av-${selectedChat.id}-${selectedChat.user_avatar || 'none'}`} className="w-11 h-11 rounded-xl overflow-hidden border border-purple-500/40 bg-slate-800 shrink-0 flex items-center justify-center">
                                     {selectedChat.user_avatar ? (
                                         <img src={selectedChat.user_avatar} alt={selectedChat.user_name} className="w-full h-full object-cover" />
                                     ) : (
@@ -2714,16 +2748,18 @@ const Chats = () => {
                                     <div className="w-11 h-11 rounded-xl overflow-hidden border border-rose-400/35 bg-[#0d1020]">
                                         {selectedChat.user_avatar ? (
                                             <img
+                                                key={`sel-av-${selectedChat.id}-${selectedChat.user_avatar}`}
                                                 src={selectedChat.user_avatar}
                                                 alt={selectedChat.user_name}
                                                 className="w-full h-full object-cover"
                                                 onError={(e) => {
                                                     e.target.style.display = 'none';
-                                                    e.target.nextSibling.style.display = 'flex';
+                                                    if (e.target.nextSibling) e.target.nextSibling.style.display = 'flex';
                                                 }}
                                             />
                                         ) : null}
                                         <div
+                                            key={`sel-fb-${selectedChat.id}-${selectedChat.user_avatar || 'none'}`}
                                             className="w-full h-full bg-gradient-to-br from-purple-600 to-indigo-600 flex items-center justify-center"
                                             style={{ display: selectedChat.user_avatar ? 'none' : 'flex' }}
                                         >

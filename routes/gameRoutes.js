@@ -423,24 +423,157 @@ router.get('/mines/history', authenticateToken, async (req, res) => {
     }
 });
 
-// Admin: Get Mines config + live telemetry
+function formatPeriodStats(prefix, raw) {
+    const rounds = Number(raw[`${prefix}_rounds`] || 0);
+    const wonRounds = Number(raw[`${prefix}_won`] || 0);
+    const bustedRounds = Number(raw[`${prefix}_busted`] || 0);
+    const uniquePlayers = Number(raw[`${prefix}_players`] || 0);
+    const bet = Number(raw[`${prefix}_bet`] || 0);
+    const win = Number(raw[`${prefix}_win`] || 0);
+    const maxWin = Number(raw[`${prefix}_max_win`] || 0);
+    return {
+        rounds,
+        won_rounds: wonRounds,
+        busted_rounds: bustedRounds,
+        unique_players: uniquePlayers,
+        bet,
+        win,
+        profit: bet - win,
+        max_win: maxWin,
+        avg_bet: rounds > 0 ? Math.round(bet / rounds) : 0,
+        win_rate: rounds > 0 ? Number(((wonRounds / rounds) * 100).toFixed(1)) : 0,
+        rtp: bet > 0 ? Number(((win / bet) * 100).toFixed(2)) : 0,
+    };
+}
+
+// Admin: Get Mines config + live telemetry & detailed report
 router.get('/mines/admin', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
     try {
         const settings = await getMinesGameSettings(db);
         const statsRes = await db.query(`
+            WITH bounds AS (
+                SELECT
+                    DATE_TRUNC('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul' AS today_start,
+                    (DATE_TRUNC('day', NOW() AT TIME ZONE 'Europe/Istanbul') - INTERVAL '1 day') AT TIME ZONE 'Europe/Istanbul' AS yesterday_start,
+                    (DATE_TRUNC('day', NOW() AT TIME ZONE 'Europe/Istanbul') - INTERVAL '6 days') AT TIME ZONE 'Europe/Istanbul' AS week_start,
+                    (DATE_TRUNC('day', NOW() AT TIME ZONE 'Europe/Istanbul') - INTERVAL '29 days') AT TIME ZONE 'Europe/Istanbul' AS month_start
+            ),
+            settled AS (
+                SELECT user_id, bet_amount, win_amount, status, COALESCE(settled_at, created_at) AS ts
+                FROM mines_game_sessions
+                WHERE status IN ('cashed_out', 'busted')
+            )
             SELECT
-                COUNT(*) FILTER (WHERE status IN ('cashed_out', 'busted'))::int as total_rounds,
-                COUNT(*) FILTER (WHERE status IN ('cashed_out', 'busted') AND settled_at >= DATE_TRUNC('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')::int as today_rounds,
-                COALESCE(SUM(bet_amount) FILTER (WHERE status IN ('cashed_out', 'busted')), 0)::bigint as total_bet,
-                COALESCE(SUM(win_amount) FILTER (WHERE status IN ('cashed_out', 'busted')), 0)::bigint as total_win,
-                COALESCE(SUM(bet_amount) FILTER (WHERE status IN ('cashed_out', 'busted') AND settled_at >= DATE_TRUNC('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul'), 0)::bigint as today_bet,
-                COALESCE(SUM(win_amount) FILTER (WHERE status IN ('cashed_out', 'busted') AND settled_at >= DATE_TRUNC('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul'), 0)::bigint as today_win
-            FROM mines_game_sessions
+                COUNT(*)::int AS total_rounds,
+                COUNT(*) FILTER (WHERE status = 'cashed_out' AND win_amount > 0)::int AS total_won,
+                COUNT(*) FILTER (WHERE status = 'busted')::int AS total_busted,
+                COUNT(DISTINCT user_id)::int AS total_players,
+                COALESCE(SUM(bet_amount), 0)::bigint AS total_bet,
+                COALESCE(SUM(win_amount), 0)::bigint AS total_win,
+                COALESCE(MAX(win_amount), 0)::bigint AS total_max_win,
+
+                COUNT(*) FILTER (WHERE s.ts >= b.today_start)::int AS today_rounds,
+                COUNT(*) FILTER (WHERE s.ts >= b.today_start AND status = 'cashed_out' AND win_amount > 0)::int AS today_won,
+                COUNT(*) FILTER (WHERE s.ts >= b.today_start AND status = 'busted')::int AS today_busted,
+                COUNT(DISTINCT user_id) FILTER (WHERE s.ts >= b.today_start)::int AS today_players,
+                COALESCE(SUM(bet_amount) FILTER (WHERE s.ts >= b.today_start), 0)::bigint AS today_bet,
+                COALESCE(SUM(win_amount) FILTER (WHERE s.ts >= b.today_start), 0)::bigint AS today_win,
+                COALESCE(MAX(win_amount) FILTER (WHERE s.ts >= b.today_start), 0)::bigint AS today_max_win,
+
+                COUNT(*) FILTER (WHERE s.ts >= b.yesterday_start AND s.ts < b.today_start)::int AS yesterday_rounds,
+                COUNT(*) FILTER (WHERE s.ts >= b.yesterday_start AND s.ts < b.today_start AND status = 'cashed_out' AND win_amount > 0)::int AS yesterday_won,
+                COUNT(*) FILTER (WHERE s.ts >= b.yesterday_start AND s.ts < b.today_start AND status = 'busted')::int AS yesterday_busted,
+                COUNT(DISTINCT user_id) FILTER (WHERE s.ts >= b.yesterday_start AND s.ts < b.today_start)::int AS yesterday_players,
+                COALESCE(SUM(bet_amount) FILTER (WHERE s.ts >= b.yesterday_start AND s.ts < b.today_start), 0)::bigint AS yesterday_bet,
+                COALESCE(SUM(win_amount) FILTER (WHERE s.ts >= b.yesterday_start AND s.ts < b.today_start), 0)::bigint AS yesterday_win,
+                COALESCE(MAX(win_amount) FILTER (WHERE s.ts >= b.yesterday_start AND s.ts < b.today_start), 0)::bigint AS yesterday_max_win,
+
+                COUNT(*) FILTER (WHERE s.ts >= b.week_start)::int AS weekly_rounds,
+                COUNT(*) FILTER (WHERE s.ts >= b.week_start AND status = 'cashed_out' AND win_amount > 0)::int AS weekly_won,
+                COUNT(*) FILTER (WHERE s.ts >= b.week_start AND status = 'busted')::int AS weekly_busted,
+                COUNT(DISTINCT user_id) FILTER (WHERE s.ts >= b.week_start)::int AS weekly_players,
+                COALESCE(SUM(bet_amount) FILTER (WHERE s.ts >= b.week_start), 0)::bigint AS weekly_bet,
+                COALESCE(SUM(win_amount) FILTER (WHERE s.ts >= b.week_start), 0)::bigint AS weekly_win,
+                COALESCE(MAX(win_amount) FILTER (WHERE s.ts >= b.week_start), 0)::bigint AS weekly_max_win,
+
+                COUNT(*) FILTER (WHERE s.ts >= b.month_start)::int AS monthly_rounds,
+                COUNT(*) FILTER (WHERE s.ts >= b.month_start AND status = 'cashed_out' AND win_amount > 0)::int AS monthly_won,
+                COUNT(*) FILTER (WHERE s.ts >= b.month_start AND status = 'busted')::int AS monthly_busted,
+                COUNT(DISTINCT user_id) FILTER (WHERE s.ts >= b.month_start)::int AS monthly_players,
+                COALESCE(SUM(bet_amount) FILTER (WHERE s.ts >= b.month_start), 0)::bigint AS monthly_bet,
+                COALESCE(SUM(win_amount) FILTER (WHERE s.ts >= b.month_start), 0)::bigint AS monthly_win,
+                COALESCE(MAX(win_amount) FILTER (WHERE s.ts >= b.month_start), 0)::bigint AS monthly_max_win
+            FROM settled s
+            CROSS JOIN bounds b
         `);
         const raw = statsRes.rows[0] || {};
-        const totalBet = Number(raw.total_bet || 0);
-        const totalWin = Number(raw.total_win || 0);
-        const actualRtp = totalBet > 0 ? Number(((totalWin / totalBet) * 100).toFixed(2)) : 0;
+        const todayStats = formatPeriodStats('today', raw);
+        const yesterdayStats = formatPeriodStats('yesterday', raw);
+        const weeklyStats = formatPeriodStats('weekly', raw);
+        const monthlyStats = formatPeriodStats('monthly', raw);
+        const totalStats = formatPeriodStats('total', raw);
+
+        const dailyRes = await db.query(`
+            SELECT
+                TO_CHAR(DATE_TRUNC('day', COALESCE(settled_at, created_at) AT TIME ZONE 'Europe/Istanbul'), 'YYYY-MM-DD') AS day_key,
+                COUNT(*)::int AS rounds,
+                COUNT(*) FILTER (WHERE status = 'cashed_out' AND win_amount > 0)::int AS won_rounds,
+                COUNT(*) FILTER (WHERE status = 'busted')::int AS busted_rounds,
+                COUNT(DISTINCT user_id)::int AS unique_players,
+                COALESCE(SUM(bet_amount), 0)::bigint AS bet,
+                COALESCE(SUM(win_amount), 0)::bigint AS win
+            FROM mines_game_sessions
+            WHERE status IN ('cashed_out', 'busted')
+              AND COALESCE(settled_at, created_at) >= (DATE_TRUNC('day', NOW() AT TIME ZONE 'Europe/Istanbul') - INTERVAL '6 days') AT TIME ZONE 'Europe/Istanbul'
+            GROUP BY 1
+            ORDER BY 1 DESC
+        `);
+
+        const dailyBreakdown = dailyRes.rows.map((d) => {
+            const bet = Number(d.bet || 0);
+            const win = Number(d.win || 0);
+            return {
+                day_key: d.day_key,
+                rounds: Number(d.rounds || 0),
+                won_rounds: Number(d.won_rounds || 0),
+                busted_rounds: Number(d.busted_rounds || 0),
+                unique_players: Number(d.unique_players || 0),
+                bet,
+                win,
+                profit: bet - win,
+                rtp: bet > 0 ? Number(((win / bet) * 100).toFixed(2)) : 0,
+            };
+        });
+
+        const topPlayersRes = await db.query(`
+            SELECT
+                r.user_id,
+                COALESCE(u.display_name, u.name, u.username, r.user_id) AS player_name,
+                COUNT(*)::int AS rounds,
+                COUNT(*) FILTER (WHERE r.status = 'cashed_out' AND r.win_amount > 0)::int AS won_rounds,
+                COALESCE(SUM(r.bet_amount), 0)::bigint AS total_bet,
+                COALESCE(SUM(r.win_amount), 0)::bigint AS total_win
+            FROM mines_game_sessions r
+            LEFT JOIN users u ON u.id::TEXT = r.user_id::TEXT
+            WHERE r.status IN ('cashed_out', 'busted')
+            GROUP BY r.user_id, player_name
+            ORDER BY total_bet DESC, rounds DESC
+            LIMIT 8
+        `);
+
+        const topPlayers = topPlayersRes.rows.map((p) => {
+            const totalBetP = Number(p.total_bet || 0);
+            const totalWinP = Number(p.total_win || 0);
+            return {
+                user_id: p.user_id,
+                player_name: p.player_name,
+                rounds: Number(p.rounds || 0),
+                won_rounds: Number(p.won_rounds || 0),
+                total_bet: totalBetP,
+                total_win: totalWinP,
+                net_profit: totalBetP - totalWinP,
+            };
+        });
 
         const recentRes = await db.query(`
             SELECT r.id, r.user_id, r.bet_amount, r.mine_count, r.status, r.current_multiplier, r.win_amount, r.rtp_snapshot, r.created_at,
@@ -448,28 +581,63 @@ router.get('/mines/admin', authenticateToken, authorizeRole('admin', 'super_admi
             FROM mines_game_sessions r
             LEFT JOIN users u ON u.id::TEXT = r.user_id::TEXT
             WHERE r.status IN ('cashed_out', 'busted')
+              AND ($1::timestamp IS NULL OR r.created_at >= $1::timestamp)
             ORDER BY r.created_at DESC
             LIMIT 25
-        `);
+        `, [settings.logs_reset_at || null]);
 
         res.json({
             settings,
             stats: {
-                total_rounds: raw.total_rounds || 0,
-                today_rounds: raw.today_rounds || 0,
-                total_bet: totalBet,
-                total_win: totalWin,
-                house_profit: totalBet - totalWin,
-                today_bet: Number(raw.today_bet || 0),
-                today_win: Number(raw.today_win || 0),
-                today_profit: Number(raw.today_bet || 0) - Number(raw.today_win || 0),
-                actual_rtp: actualRtp,
+                total_rounds: totalStats.rounds,
+                today_rounds: todayStats.rounds,
+                total_bet: totalStats.bet,
+                total_win: totalStats.win,
+                house_profit: totalStats.profit,
+                today_bet: todayStats.bet,
+                today_win: todayStats.win,
+                today_profit: todayStats.profit,
+                weekly_rounds: weeklyStats.rounds,
+                weekly_bet: weeklyStats.bet,
+                weekly_win: weeklyStats.win,
+                weekly_profit: weeklyStats.profit,
+                actual_rtp: totalStats.rtp,
+                periods: {
+                    today: todayStats,
+                    yesterday: yesterdayStats,
+                    weekly: weeklyStats,
+                    monthly: monthlyStats,
+                    total: totalStats,
+                },
+                dailyBreakdown,
+                topPlayers,
             },
             recentRounds: recentRes.rows,
         });
     } catch (err) {
         console.error('[MINES] Admin telemetry error:', err.message);
         res.status(500).json({ error: 'Mayın Tarlası verileri yüklenemedi.' });
+    }
+});
+
+// Admin: Reset Mines recent logs (clears "Son Oynanan Eller" cleanly while preserving stats)
+router.post('/mines/admin/reset-logs', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+    try {
+        await ensureMinesGameSchema(db);
+        const upd = await db.query(
+            `UPDATE mines_game_settings
+             SET logs_reset_at = NOW(), updated_at = NOW()
+             WHERE id = 1
+             RETURNING logs_reset_at`
+        );
+        res.json({
+            success: true,
+            logs_reset_at: upd.rows[0]?.logs_reset_at || new Date().toISOString(),
+            message: 'Son oynanan el logları sıfırlandı.',
+        });
+    } catch (err) {
+        console.error('[MINES] Reset logs error:', err.message);
+        res.status(500).json({ error: 'Loglar sıfırlanamadı.' });
     }
 });
 

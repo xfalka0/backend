@@ -53,6 +53,7 @@ async function ensureMinesGameSchema(db) {
     `);
     await db.query(`CREATE INDEX IF NOT EXISTS idx_mines_sessions_user_status ON mines_game_sessions (user_id, status, created_at DESC)`);
     await db.query(`CREATE INDEX IF NOT EXISTS idx_mines_sessions_created ON mines_game_sessions (created_at DESC)`);
+    await db.query(`ALTER TABLE mines_game_settings ADD COLUMN IF NOT EXISTS logs_reset_at TIMESTAMP`);
     schemaReady = true;
 }
 
@@ -77,6 +78,7 @@ function normalizeSettings(row) {
         mine_options: mineOpts,
         max_payout_multiplier: Math.min(500, Math.max(5, parseInt(src.max_payout_multiplier ?? DEFAULT_SETTINGS.max_payout_multiplier, 10) || 100)),
         daily_profit_cap: Math.max(100, parseInt(src.daily_profit_cap ?? DEFAULT_SETTINGS.daily_profit_cap, 10) || 15000),
+        logs_reset_at: src.logs_reset_at || null,
         updated_at: src.updated_at || null,
     };
 }

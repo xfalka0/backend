@@ -261,6 +261,7 @@ router.get('/admin/unanswered', authenticateToken, authorizeRole('admin', 'super
                 SELECT c.id,
                        lm.content AS last_message,
                        lm.content_type AS last_message_type,
+                       lm.sender_id AS sender_id,
                        lm.sender_id AS last_message_sender_id,
                        lm.created_at AS last_message_time
                 FROM chats c
@@ -268,10 +269,10 @@ router.get('/admin/unanswered', authenticateToken, authorizeRole('admin', 'super
                     SELECT m.content, m.content_type, m.sender_id, m.created_at
                     FROM messages m
                     WHERE m.chat_id = c.id
-                    ORDER BY m.created_at DESC
+                    ORDER BY m.created_at DESC, m.id DESC
                     LIMIT 1
                 ) lm ON true
-                WHERE lm.sender_id = c.user_id
+                WHERE lm.sender_id::text = c.user_id::text
                 ORDER BY COALESCE(lm.created_at, c.last_message_at) DESC NULLS LAST
                 LIMIT $1 OFFSET $2
             )

@@ -175,6 +175,7 @@ const Chats = () => {
     const [regularSearch, setRegularSearch] = useState('');
     const [unansweredChats, setUnansweredChats] = useState([]);
     const [unansweredLoading, setUnansweredLoading] = useState(false);
+    const [unansweredError, setUnansweredError] = useState('');
     const [unansweredSearch, setUnansweredSearch] = useState('');
     const [regularMenu, setRegularMenu] = useState(null);
     const [regularActionLoading, setRegularActionLoading] = useState(false);
@@ -608,6 +609,7 @@ const Chats = () => {
     const fetchUnansweredChats = async () => {
         if (!token) return;
         setUnansweredLoading(true);
+        setUnansweredError('');
         try {
             const res = await axios.get(`${API_URL}/api/chats/admin/unanswered`, {
                 headers: { Authorization: `Bearer ${token}` }
@@ -615,6 +617,7 @@ const Chats = () => {
             setUnansweredChats(Array.isArray(res.data) ? res.data : []);
         } catch (err) {
             console.error('Error fetching unanswered chats:', err);
+            setUnansweredError(err?.response?.data?.error || 'Cevapsız sohbetler yüklenemedi.');
         } finally {
             setUnansweredLoading(false);
         }
@@ -1894,7 +1897,18 @@ const Chats = () => {
                         </div>
 
                         <div className="flex-1 overflow-y-auto pb-4 md:pb-0">
-                            {unansweredLoading && unansweredChats.length === 0 ? (
+                            {unansweredError ? (
+                                <div className="p-6 text-center text-xs text-rose-300 space-y-2">
+                                    <p>{unansweredError}</p>
+                                    <button
+                                        type="button"
+                                        onClick={fetchUnansweredChats}
+                                        className="px-3 py-1.5 rounded-lg bg-rose-500/20 border border-rose-400/35 text-rose-200 font-bold cursor-pointer"
+                                    >
+                                        Tekrar Dene
+                                    </button>
+                                </div>
+                            ) : unansweredLoading && unansweredChats.length === 0 ? (
                                 <div className="p-8 text-center text-xs text-slate-500">Yükleniyor...</div>
                             ) : filteredUnansweredChats.length === 0 ? (
                                 <div className="p-8 text-center text-xs text-slate-400 leading-relaxed">

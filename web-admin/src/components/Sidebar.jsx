@@ -35,6 +35,7 @@ import {
     PanelLeftOpen,
 } from 'lucide-react';
 import falkaLogo from '../assets/falkasoft-logo.jpg';
+import fioraLogo from '../assets/fioralogo.png';
 
 const DEFAULT_OPEN_GROUPS = {
     'ANA MENÜ': true,
@@ -182,13 +183,14 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
                         />
                     </div>
                     {!collapsed && (
-                        <div className="min-w-0">
-                            <h1 className="text-[19px] font-black tracking-tight leading-none">
-                                <span className="text-white">Falka</span>
-                                <span className="text-transparent bg-clip-text bg-gradient-to-r from-fuchsia-300 via-pink-200 to-purple-300">Soft</span>
-                            </h1>
-                            <p className="text-[8.5px] font-bold text-fuchsia-300/60 tracking-[0.22em] uppercase mt-1">
-                                FIORA PANEL
+                        <div className="min-w-0 flex flex-col justify-center">
+                            <img
+                                src={fioraLogo}
+                                alt="Fiora"
+                                className="h-8 w-auto max-w-[120px] object-contain object-left drop-shadow-[0_2px_10px_rgba(217,70,239,0.3)]"
+                            />
+                            <p className="text-[8.5px] font-bold text-fuchsia-300/60 tracking-[0.22em] uppercase mt-0.5 pl-0.5">
+                                ADMIN PANEL
                             </p>
                         </div>
                     )}

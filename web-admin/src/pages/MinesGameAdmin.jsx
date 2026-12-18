@@ -13,6 +13,10 @@ import {
     AlertTriangle,
     History,
     Diamond,
+    Trash2,
+    BarChart3,
+    Calendar,
+    Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import HeartLoader from '../components/HeartLoader';
@@ -23,6 +27,7 @@ export default function MinesGameAdmin() {
     const { token } = useAuth();
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+    const [resettingLogs, setResettingLogs] = useState(false);
     const [stats, setStats] = useState(null);
     const [recentRounds, setRecentRounds] = useState([]);
     const [feedback, setFeedback] = useState(null);
@@ -106,6 +111,27 @@ export default function MinesGameAdmin() {
         }
     };
 
+    const handleResetLogs = async () => {
+        if (resettingLogs) return;
+        if (!window.confirm('Son Oynanan Eller logları temizlensin mi? (İstatistik raporları korunur.)')) return;
+        setResettingLogs(true);
+        setFeedback(null);
+        try {
+            await axios.post(
+                `${API_URL}/api/games/mines/admin/reset-logs`,
+                {},
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+            setRecentRounds([]);
+            setFeedback({ ok: true, text: 'Son oynanan el logları sıfırlandı.' });
+            await loadAdminData();
+        } catch (err) {
+            setFeedback({ ok: false, text: err.response?.data?.error || 'Loglar sıfırlanamadı.' });
+        } finally {
+            setResettingLogs(false);
+        }
+    };
+
     if (loading) {
         return (
             <div className="p-8 min-h-screen flex items-center justify-center">
@@ -115,6 +141,16 @@ export default function MinesGameAdmin() {
     }
 
     const houseProfit = Number(stats?.house_profit || 0);
+    const periods = stats?.periods || {};
+    const periodRows = [
+        { key: 'today', label: 'Bugün', data: periods.today },
+        { key: 'yesterday', label: 'Dün', data: periods.yesterday },
+        { key: 'weekly', label: 'Son 7 Gün (Haftalık)', data: periods.weekly },
+        { key: 'monthly', label: 'Son 30 Gün (Aylık)', data: periods.monthly },
+        { key: 'total', label: 'Toplam (Tüm Zamanlar)', data: periods.total },
+    ];
+    const dailyBreakdown = Array.isArray(stats?.dailyBreakdown) ? stats.dailyBreakdown : [];
+    const topPlayers = Array.isArray(stats?.topPlayers) ? stats.topPlayers : [];
 
     return (
         <div className="p-8 max-w-6xl mx-auto space-y-6">
@@ -184,6 +220,9 @@ export default function MinesGameAdmin() {
                     <p className="text-[11px] text-slate-500 mt-1">
                         Bugün: {Number(stats?.today_bet || 0).toLocaleString('tr-TR')} Coin ({stats?.today_rounds || 0} el)
                     </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                        7 Gün: {Number(stats?.weekly_bet || 0).toLocaleString('tr-TR')} Coin ({stats?.weekly_rounds || 0} el)
+                    </p>
                 </div>
 
                 <div className="p-5 rounded-3xl bg-white/[0.02] border border-white/10">
@@ -197,6 +236,9 @@ export default function MinesGameAdmin() {
                     <p className="text-[11px] text-slate-500 mt-1">
                         Bugün: {Number(stats?.today_win || 0).toLocaleString('tr-TR')} Coin
                     </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                        7 Gün: {Number(stats?.weekly_win || 0).toLocaleString('tr-TR')} Coin
+                    </p>
                 </div>
 
                 <div className="p-5 rounded-3xl bg-white/[0.02] border border-white/10">
@@ -209,6 +251,9 @@ export default function MinesGameAdmin() {
                     </p>
                     <p className="text-[11px] text-slate-500 mt-1">
                         Bugün Net: {Number(stats?.today_profit || 0).toLocaleString('tr-TR')} Coin
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                        7 Gün Net: {Number(stats?.weekly_profit || 0).toLocaleString('tr-TR')} Coin
                     </p>
                 </div>
 
@@ -347,10 +392,22 @@ export default function MinesGameAdmin() {
 
                 {/* Recent Rounds */}
                 <div className="p-6 rounded-3xl bg-white/[0.02] border border-white/10 flex flex-col">
-                    <h2 className="text-lg font-black text-white flex items-center gap-2 mb-4">
-                        <History size={18} className="text-amber-400" />
-                        Son Oynanan Eller
-                    </h2>
+                    <div className="flex items-center justify-between gap-2 mb-4">
+                        <h2 className="text-lg font-black text-white flex items-center gap-2">
+                            <History size={18} className="text-amber-400" />
+                            Son Oynanan Eller
+                        </h2>
+                        <button
+                            type="button"
+                            disabled={resettingLogs || recentRounds.length === 0}
+                            onClick={handleResetLogs}
+                            title="Son Oynanan Eller listesini sıfırla"
+                            className="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 text-[11px] font-black flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                            {resettingLogs ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                            Sıfırla
+                        </button>
+                    </div>
                     <div className="space-y-2.5 overflow-y-auto max-h-[430px] pr-1">
                         {recentRounds.length === 0 ? (
                             <p className="text-xs text-slate-500 py-8 text-center">Henüz el oynanmadı.</p>
@@ -381,6 +438,130 @@ export default function MinesGameAdmin() {
                             })
                         )}
                     </div>
+                </div>
+            </div>
+
+            {/* Detailed Period Report Table */}
+            <div className="p-6 rounded-3xl bg-white/[0.02] border border-white/10 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-lg font-black text-white flex items-center gap-2">
+                        <BarChart3 size={18} className="text-emerald-400" />
+                        Detaylı Dönem Raporu
+                    </h2>
+                    <span className="text-[11px] font-semibold text-slate-400">
+                        Türkiye saati (UTC+3) bazlı özet
+                    </span>
+                </div>
+
+                <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                        <thead>
+                            <tr className="border-b border-white/10 text-[10px] font-black uppercase tracking-wider text-slate-400">
+                                <th className="py-2.5 px-3">Dönem</th>
+                                <th className="py-2.5 px-3">Oynanan El</th>
+                                <th className="py-2.5 px-3">Kazanç / Patlama</th>
+                                <th className="py-2.5 px-3">Oyuncu</th>
+                                <th className="py-2.5 px-3">Oynanan Coin</th>
+                                <th className="py-2.5 px-3">Ödenen Ödül</th>
+                                <th className="py-2.5 px-3">Ort. Bahis</th>
+                                <th className="py-2.5 px-3">Net Kasa Kârı</th>
+                                <th className="py-2.5 px-3">Gerçek RTP</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/5 text-xs">
+                            {periodRows.map(({ key, label, data }) => {
+                                const p = data || {};
+                                const prof = Number(p.profit || 0);
+                                return (
+                                    <tr key={key} className="hover:bg-white/[0.02] transition">
+                                        <td className="py-3 px-3 font-bold text-white whitespace-nowrap">{label}</td>
+                                        <td className="py-3 px-3 font-black text-slate-200 tabular-nums">{Number(p.rounds || 0).toLocaleString('tr-TR')}</td>
+                                        <td className="py-3 px-3 whitespace-nowrap tabular-nums">
+                                            <span className="text-emerald-400 font-bold">{p.won_rounds || 0}</span>
+                                            <span className="text-slate-500"> / </span>
+                                            <span className="text-rose-400 font-bold">{p.busted_rounds || 0}</span>
+                                            <span className="text-slate-400 text-[10px] ml-1.5">(%{p.win_rate ?? 0})</span>
+                                        </td>
+                                        <td className="py-3 px-3 font-semibold text-slate-300 tabular-nums">{p.unique_players || 0}</td>
+                                        <td className="py-3 px-3 font-bold text-amber-300 tabular-nums">{Number(p.bet || 0).toLocaleString('tr-TR')}</td>
+                                        <td className="py-3 px-3 font-bold text-slate-200 tabular-nums">{Number(p.win || 0).toLocaleString('tr-TR')}</td>
+                                        <td className="py-3 px-3 text-slate-300 tabular-nums">{Number(p.avg_bet || 0).toLocaleString('tr-TR')}</td>
+                                        <td className={`py-3 px-3 font-black tabular-nums ${prof >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                            {prof >= 0 ? '+' : ''}{prof.toLocaleString('tr-TR')} Coin
+                                        </td>
+                                        <td className="py-3 px-3 font-black text-white tabular-nums">%{p.rtp ?? 0}</td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            {/* 7-Day Breakdown & Top Players */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="p-6 rounded-3xl bg-white/[0.02] border border-white/10 space-y-4">
+                    <h2 className="text-base font-black text-white flex items-center gap-2">
+                        <Calendar size={17} className="text-sky-400" />
+                        Son 7 Günlük Dağılım
+                    </h2>
+                    {dailyBreakdown.length === 0 ? (
+                        <p className="text-xs text-slate-500 py-6 text-center">Son 7 günde tamamlanan el yok.</p>
+                    ) : (
+                        <div className="space-y-2">
+                            {dailyBreakdown.map((d) => {
+                                const prof = Number(d.profit || 0);
+                                return (
+                                    <div key={d.day_key} className="p-3 rounded-xl bg-black/25 border border-white/5 flex items-center justify-between gap-3">
+                                        <div>
+                                            <p className="text-xs font-black text-white">{d.day_key}</p>
+                                            <p className="text-[11px] text-slate-400">
+                                                {d.rounds} el ({d.won_rounds} kazanç / {d.busted_rounds} patlama) • {d.unique_players} oyuncu
+                                            </p>
+                                        </div>
+                                        <div className="text-right shrink-0">
+                                            <p className="text-xs font-bold text-amber-300">{Number(d.bet).toLocaleString('tr-TR')} Coin</p>
+                                            <p className={`text-[11px] font-black ${prof >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                                {prof >= 0 ? '+' : ''}{prof.toLocaleString('tr-TR')} • RTP %{d.rtp}
+                                            </p>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+
+                <div className="p-6 rounded-3xl bg-white/[0.02] border border-white/10 space-y-4">
+                    <h2 className="text-base font-black text-white flex items-center gap-2">
+                        <Users size={17} className="text-fuchsia-400" />
+                        En Çok Oynayanlar
+                    </h2>
+                    {topPlayers.length === 0 ? (
+                        <p className="text-xs text-slate-500 py-6 text-center">Henüz oyuncu verisi yok.</p>
+                    ) : (
+                        <div className="space-y-2">
+                            {topPlayers.map((pl) => {
+                                const netHouse = Number(pl.net_profit || 0);
+                                return (
+                                    <div key={pl.user_id} className="p-3 rounded-xl bg-black/25 border border-white/5 flex items-center justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <p className="text-xs font-black text-white truncate">{pl.player_name}</p>
+                                            <p className="text-[11px] text-slate-400">
+                                                {pl.rounds} el ({pl.won_rounds} kazanç) • Ödenen: {Number(pl.total_win).toLocaleString('tr-TR')} Coin
+                                            </p>
+                                        </div>
+                                        <div className="text-right shrink-0">
+                                            <p className="text-xs font-bold text-amber-300">{Number(pl.total_bet).toLocaleString('tr-TR')} Coin</p>
+                                            <p className={`text-[11px] font-black ${netHouse >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                                Kasa: {netHouse >= 0 ? '+' : ''}{netHouse.toLocaleString('tr-TR')}
+                                            </p>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
                 </div>
             </div>
         </div>

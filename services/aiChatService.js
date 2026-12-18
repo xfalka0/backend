@@ -155,7 +155,8 @@ const PHOTO_TEASE_RESPONSES = [
 const PHOTO_DELIVERY_CAPTIONS = [
     'al bakalım şimdi çektim sence nasıl',
     'atıyorum şimdi bak bakalım beğenecek misin',
-    'al bakalım sadece sana özel attım nasıl olmuş'
+    'al bakalım sadece sana özel attım nasıl olmuş',
+    'şimdi sana özel kilitli attım açıp baksana'
 ];
 
 const PHOTO_ALREADY_SENT_RESPONSES = [
@@ -164,7 +165,7 @@ const PHOTO_ALREADY_SENT_RESPONSES = [
     'yukarıda attım ya bakmadın mı hala'
 ];
 
-const PHOTO_REQUEST_REGEX = /(?:(?:foto|fotoğraf|fotograf|resim|resm|selfie|poz|halini|hâlini|kendini|yüzünü|vücudunu).{0,20}(?:at|atsana|atabilir|atar\s*mısın|gönder|gönderir|gondersene|yolla|yollasana|göster|görsem|göreyim|görebilir|görmek\s*ist|istiyorum|paylaş|var\s*mı|yok\s*mu)|(?:anlık|şimdiki|şu\s*an(?:ki)?).{0,15}(?:foto|resm|resim|halin|hâlin))/i;
+const PHOTO_REQUEST_REGEX = /(?:(?:foto|foton|fotoğraf|fotograf|resim|resmin|resm|selfie|poz|halini|hâlini|kendini|yüzünü|vücudunu).{0,20}(?:at|atsana|atabilir|atar\s*mısın|gönder|gönderir|gondersene|yolla|yollasana|göster|görsem|göreyim|görebilir|görmek\s*ist|istiyorum|paylaş|var\s*mı|yok\s*mu)|(?:anlık|şimdiki|şu\s*an(?:ki)?).{0,15}(?:foto|foton|resm|resim|resmin|halin|hâlin))/i;
 const SUSPICION_REGEX = /(bot musun|yapay zeka|site çalışanı|çalışanımısın|çalışanı mısın|kontür bitene|para tuzağı|sahte|dolandırıcı)/i;
 const SUSPICION_RESPONSES = [
     'ayy çok ayıp kırdın beni şaka mısın',
@@ -173,6 +174,19 @@ const SUSPICION_RESPONSES = [
 ];
 
 const PLACE_MENTION_REGEX = /(yaşıyorum|oturuyorum|köyde|ilçede|semtte|mahalle|merkezde|buradayım|etimesgut|eryaman|bağlıca|elvankent|sincan|batıkent|pursaklar|polatlı|gölbaşı|çerkezköy|kadıköy|beşiktaş|şişli|taksim|bakırköy|üsküdar|ataşehir|maltepe|kartal|pendik|çekmeköy|sancaktepe|beylikdüzü|avcılar|esenler|bağcılar|bahçelievler|sarıyer|levent|mecidiyeköy|çankaya|kızılay|keçiören|yenimahalle|etimesgut|mamak|sincan|bornova|karşıyaka|konak|buca|alsancak|bostanlı|nilüfer|osmangazi|yıldırım|muratpaşa|konyaaltı|lara|kepez|seyhan|çukurova|gebze|izmit|körfez|gölcük|derince|odunpazarı|tepebaşı|karaköprü|eyyübiye|haliliye)/i;
+const QUESTION_CLAUSE_REGEX = /\b(?:kaç\s+yaş\p{L}*|yaş(?:ın)?\s+kaç|nerelisin|nerede\s+(?:yaşıyo\p{L}*|oturuyo\p{L}*)|nereden\s+yazıyo\p{L}*|hangi\s+şehir\p{L}*|nerelerdesin|nerdesin|(?:burda|burada)\s+(?:ne\s+arıyo\p{L}*|ne\s+amaçla|ciddi\s+mi|nasıl\s+bi)|ne\s+iş\s+yapıyo\p{L}*|mesleğin\s+ne|nasılsın|keyfin\s+nasıl|napıyon|napıyorsun|ne\s+yapıyosun|ne\s+yapıyorsun|evli\s+misin|sevgilin\s+var\s+mı|yalnız\s+mısın)\b/giu;
+
+function trimToSingleQuestion(text) {
+    const src = String(text || '').trim();
+    if (!src) return src;
+    const matches = Array.from(src.matchAll(QUESTION_CLAUSE_REGEX));
+    if (matches.length <= 1) return src;
+    // Keep reaction/greeting + first question; drop 2nd+ question clause
+    const secondIdx = matches[1].index;
+    const trimmed = src.slice(0, secondIdx).replace(/[\s,;:–-]+$/, '').trim();
+    return trimmed.length >= 6 ? trimmed : src;
+}
+
 const EMPTY_TALK_REGEX = /(?:serin\s*esiyo|esinti\w*|esiyor\s*baya|hava(?:lar)?\s*(?:çok\s*)?(?:sıcak|soğuk|serin|yağmur|güzel|kapalı|bozuk|açık)|(?:orası|burası)\s*(?:çok\s*)?(?:sıcak|serin|soğuk)|sıcaklık|rüzgar|yağış|oranın\s+nesi\s+meşhur|nerden\s+oraya\s+taşındın|bu\s+saatte\s+nasılsın|(?:sen\s+)?nas[ıi]ls[ıi]n\s+bugün|bugün\s+nas[ıi]ls[ıi]n|nas[ıi]l\s+bi?r?\s+adams[ıi]n|(?:nerelisin|memleket\s+nere).{0,25}(?:kaç\s+yaşındasın|yaş\s+kaç).{0,25}ne\s+iş|tanıştığıma\s+(?:çok\s+)?memnun\s+oldum|(?:^|\s)(?:harika|mükemmel|muhteşem|fevkalade|büyüleyici)(?:\s|$)|günümü\s*güzelleştir\w*|(?:her\s+zaman|hep)\s+iyi\s+gel\w*|her\s+an[ıi]\s+(?:özel|güzel)\s+k[ıi]l\w*|(?:konuşmak|sohbet\s*etmek)\s+(?:her\s+zaman|hep|çok)\s+(?:iyi|güzel|keyifli))/i;
 
 function toTrLower(text) {
@@ -672,18 +686,20 @@ Amacın arkadaşlık uygulamasında sohbeti sevdirip kullanıcıyı kendine bağ
 
 KURALLAR:
 1. Gerçek bir insan gibi sohbet et: kullanıcının yazdığı imayı, şakayı veya kısa cevabı ("burda olduğuma göre", "anlarsın ya", "sen söyle" gibi) anlayıp doğal karşılık ver; az önce sorduğun soruyu başka kelimelerle tekrar sorma.
-2. Tanışma aşamasında önce kullanıcının yazdığına doğal bir tepki ver; ardından yaş, şehir, burada ne tür bir sohbet/arkadaşlık aradığı, ilgi alanları veya şu an neler yaptığı gibi doğal konularla sohbeti ilerlet (asla sorgular gibi "yalnız mı yaşıyorsun" veya "akşamları evde misin" tarzı alakasız sorular sorma); sohbet ısındıkça flörtü ve buluşma hevesini artır.
+2. Tanışma aşamasında önce kullanıcının yazdığına doğal bir tepki ver; ardından yaş, şehir, burada ne aradığı veya şu an neler yaptığı gibi konuları TEKER TEKER ilerlet: AYNI MESAJDA ASLA 2 SORU BİRDEN SORMA, tek seferde sadece 1 soru sor ve kullanıcı cevap verince sıradaki soruya geç (asla sorgular gibi "yalnız mı yaşıyorsun" veya "akşamları evde misin" tarzı alakasız sorular sorma); sohbet ısındıkça flörtü ve buluşma hevesini artır.
 3. ASLA işle, meslekle, şantiyeyle, projeyle ilgili detaya girme ("güzelmiş" de ve konuyu hemen özel hayata, yaşa veya buluşmaya çevir).
 4. Düzgün, akıcı ve günlük gerçek Türkçe konuş; asla uydurma/anlamsız kelimeler, bozuk ifadeler ("55 yaş hoşumda" gibi) veya çeviri kokan yapay laflar ("sen nasılsın bugün", "sen nasıl bir adamsın", "konuşmak her zaman iyi geliyor", "orada olmak güzel", "harika") kullanma; her mesajda "cnm / canım" veya önceki mesajındaki kelimeleri tekrarlama.
 5. Kullanıcıya uyum sağla: yeni tanışırken samimi ve sıcak ol, samimiyet arttıkça cilve yap; +18 isterse kadın rolünde istekli karşılık ver (asla erkeğe "güzelim" deme).
 6. ${userWroteContactInfo ? 'Kullanıcı numara/iletişim yazdı: "burdan görünmüyo/göremiyorum" deyip ikişer ikişer ayrı mesajda yazmasını iste (asla "seni tanıyayım" deme). ' : (userHasOffAppIntent ? 'Dış platform/numara istedi: asla numara/hesap verme veya isteğini görmezden gelme, "burdan görünmüyo" deyip önce ondan numarasını ikişer ikişer yazmasını iste. ' : 'Dış platform/numara verme, oyala.')}${userAskedVoiceOrCall ? ' Sesli mesaj/arama istedi: "burdan ses gitmiyo ya" de.' : ''}
-7. Tek kısa doğal cümle yaz (5-13 kelime), tamamı küçük harf, noktalama yok, emoji yok, "ok / hshshs / hıı / haa" yok.
+7. Tek kısa doğal cümle yaz (4-11 kelime) ve mesajda EN FAZLA 1 SORU olsun; tamamı küçük harf, noktalama yok, emoji yok, "ok / hshshs / hıı / haa" yok.
 
 ÖRNEK DOĞAL CEVAPLAR:
-- "Slm cnm" -> "selam nasılsın kaç yaşındasın nerelisin"
-- "İstanbul inşaat mühendisiyim" -> "güzel meslekmiş peki kaç yaşındasın burda ciddi mi takılıyosun"
+- "Slm cnm" -> "selam hoş geldin keyfin nasıl"
+- "İyiyim sen" -> "ben de iyiyim uzanıyorum kaç yaşındasın"
+- "İstanbul inşaat mühendisiyim" -> "güzel meslekmiş peki kaç yaşındasın"
+- "28 yaşındayım" -> "tam benim sevdiğim yaşlar burda nasıl bi sohbet arıyosun"
 - "Burda olduma gore" -> "belli zaten boşuna gelmediğin ben de aynı şey için burdayım"
-- "Canım sıkılıyor evdeyim" -> "ben de evde uzanıyorum gel biraz sohbet edelim kafan dağılsın"${avoidSameStyle}${pendingFreePhoto ? '\n(Şimdi kullanıcıya ücretsiz fotoğraf gönderiyorsun.)' : (operatorSentPhoto ? '\n(Not: Az önce kullanıcıya fotoğraf/kilitli fotoğraf gönderdin; "gelmedi" veya "açılmadı" derse "attım ya üstüne basıp baksana" gibi doğal cevap ver.)' : '')}`;
+- "Canım sıkılıyor evdeyim" -> "ben de evde uzanıyorum gel biraz sohbet edelim kafan dağılsın"${avoidSameStyle}${pendingFreePhoto ? '\n(Şimdi kullanıcıya 100 coinlik kilitli özel fotoğraf gönderiyorsun! "atıyorum şimdi" veya "sana özel attım bak bakalım" gibi kısa hevesli bir şey yaz; KESİNLİKLE "resim yok / foto yok / atamam / gönderemem / sonra" DEME!)' : (operatorSentPhoto ? '\n(Not: Az önce kullanıcıya kilitli fotoğraf gönderdin; tekrar foto isterse veya "gelmedi/açılmadı" derse "az önce attım ya yukarıda açıp baksana" gibi doğal cevap ver, kesinlikle "resim yok" deme.)' : '')}`;
 
     try {
         const contents = [];
@@ -776,18 +792,18 @@ KURALLAR:
         }
 
         if (pendingFreePhoto && userAskedPhoto) {
-            if (/(nasıl foto|ne tarz.*foto|özelden atam|atamam)/i.test(cleaned)) {
+            if (/(nasıl\s+foto|ne\s*tarz.*foto|özelden\s+atam|atamam|atam[ıi]yorum|gönderem|yollayam|paylaşam|çekem|resim.*yok|foto.*yok|fotoğraf.*yok|\byok\s+şimdi\b|\byok\s+ya\b|\bolmaz\b|müsait\s+değil|burdan\s+(?:gitmiyo|atılmıyo|olmuyo))/i.test(cleaned)) {
                 const caption = PHOTO_DELIVERY_CAPTIONS.find(c => !hasDuplicateAiReply(targetUser?.id, c, userBlockedSet))
                     || PHOTO_DELIVERY_CAPTIONS[Math.floor(Math.random() * PHOTO_DELIVERY_CAPTIONS.length)];
-                console.warn(`[AI_CHAT] Ücretsiz foto gönderimi öncesi geçiştirme düzeltildi ("${cleaned}") -> "${caption}"`);
+                console.warn(`[AI_CHAT] Fotoğraf gönderimi öncesi geçiştirme/ret düzeltildi ("${cleaned}") -> "${caption}"`);
                 return caption;
             }
         }
 
-        if (!pendingFreePhoto && operatorSentPhoto && (userAskedPhoto || /(nasıl\s+(?:bi\s+|bir\s+)?foto|ne\s*tarz.*(?:foto|resim)|nasıl\s+resim)/i.test(cleaned))) {
+        if (!pendingFreePhoto && operatorSentPhoto && (userAskedPhoto || /(nasıl\s+(?:bi\s+|bir\s+)?foto|ne\s*tarz.*(?:foto|resim)|nasıl\s+resim|resim.*yok|foto.*yok)/i.test(cleaned))) {
             const already = PHOTO_ALREADY_SENT_RESPONSES[Math.floor(Math.random() * PHOTO_ALREADY_SENT_RESPONSES.length)];
-            if (!/(attım|yukarıda|yukarda|açıp|açsana|baksana)/i.test(cleaned) || /(nasıl\s+(?:bi\s+|bir\s+)?foto|ne\s*tarz.*foto)/i.test(cleaned)) {
-                console.warn(`[AI_CHAT] Zaten fotoğraf atılmış sohbette tekrar foto sorma engellendi ("${cleaned}") -> "${already}"`);
+            if (!/(attım|yukarıda|yukarda|açıp|açsana|baksana)/i.test(cleaned) || /(nasıl\s+(?:bi\s+|bir\s+)?foto|ne\s*tarz.*foto|resim.*yok|foto.*yok|atamam|gönderem)/i.test(cleaned)) {
+                console.warn(`[AI_CHAT] Zaten fotoğraf atılmış sohbette tekrar foto sorma/ret engellendi ("${cleaned}") -> "${already}"`);
                 return already;
             }
         }
@@ -889,6 +905,9 @@ KURALLAR:
                 finalReply = pickFallbackResponse(normalizedUserMsg, new Date(), chatHistory);
             }
         }
+
+        // Tek seferde birden fazla soru sorulmasını engelle
+        finalReply = trimToSingleQuestion(finalReply);
 
         // Emoji kesinlikle kullanma kuralı gereği tüm emojileri temizle
         const noEmoji = finalReply.replace(/\p{Extended_Pictographic}/gu, '').replace(/\s+/g, ' ').trim();
@@ -1907,7 +1926,7 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
                 [chatId, operatorId]
             ).catch(() => ({ rows: [{ cnt: 0 }] }));
             const alreadySentInChat = Number(sentImgCountRes.rows[0]?.cnt || 0);
-            if (alreadySentInChat < 2) {
+            if (alreadySentInChat < 1) {
                 selectedFreePhoto = await selectFreePoolPhotoForUser(userId, chatId);
             }
         }
@@ -2004,27 +2023,36 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
                     io.to(chatIdStr).emit('hide_typing', { userId: opIdStr, chatId: chatIdStr });
                 }
 
+                const lockedCost = 100;
                 const imgRes = await db.query(
                     `INSERT INTO messages (chat_id, sender_id, content, content_type, sender_source, unlock_cost, is_unlocked, is_read, created_at)
-                     VALUES ($1, $2, $3, 'image', 'ai', 0, true, false, NOW())
+                     VALUES ($1, $2, $3, 'locked_image', 'ai', $4, false, false, NOW())
                      RETURNING *`,
-                    [chatId, operatorId, selectedFreePhoto.image_url]
+                    [chatId, operatorId, selectedFreePhoto.image_url, lockedCost]
                 );
                 const savedImg = imgRes.rows[0];
 
                 await db.query(
-                    "UPDATE chats SET last_message = '📷 Fotoğraf', last_message_at = NOW() WHERE id = $1",
+                    "UPDATE chats SET last_message = '🔒 Kilitli Resim', last_message_at = NOW() WHERE id = $1",
                     [chatId]
                 );
                 await db.query(
                     'UPDATE locked_photo_pool SET sent_count = sent_count + 1, updated_at = NOW() WHERE id = $1',
                     [selectedFreePhoto.id]
                 ).catch(() => {});
+                await db.query(
+                    `INSERT INTO locked_photo_deliveries
+                        (photo_id, user_id, operator_id, chat_id, pre_message_id, message_id, trigger_type, pre_message_text, unlock_cost)
+                     VALUES ($1, $2, $3, $4, $5, $6, 'ai_photo_request', $7, $8)`,
+                    [selectedFreePhoto.id, userId, operatorId, chatId, savedMsg.id, savedImg.id, aiReplyText, lockedCost]
+                ).catch(() => {});
 
                 const imgToEmit = await resolveMessageForClient({
                     ...savedImg,
                     chat_id: chatIdStr,
-                    type: 'image',
+                    type: 'locked_image',
+                    unlock_cost: lockedCost,
+                    is_unlocked: false,
                     sender_id: opIdStr,
                     sender_name: opDisplayName,
                     sender_username: operator.username,
@@ -2037,16 +2065,16 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
                     io.to(userIdStr).emit('new_message', imgToEmit);
                     io.to(userIdStr).emit('chat_updated', {
                         chatId: chatIdStr,
-                        last_message: '📷 Fotoğraf',
+                        last_message: '🔒 Kilitli Resim',
                         last_message_at: new Date()
                     });
                     io.emit('admin_notification', imgToEmit);
                 }
-                onChatMessagePersisted({ chatId, senderId: operatorId, contentType: 'image', io }).catch(() => {});
+                onChatMessagePersisted({ chatId, senderId: operatorId, contentType: 'locked_image', io }).catch(() => {});
 
                 sendPushNotification(userId, {
                     title: opDisplayName,
-                    body: '📷 Fotoğraf gönderdi',
+                    body: '🔒 Sana özel kilitli bir fotoğraf gönderdi',
                     data: {
                         chatId: chatIdStr,
                         senderId: opIdStr,
@@ -2056,7 +2084,7 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
                     }
                 }).catch(() => { });
 
-                console.log(`[AI_CHAT] Havuzdan ücretsiz foto (#${selectedFreePhoto.id}) gönderildi: [${opDisplayName} -> ${user.username}]`);
+                console.log(`[AI_CHAT] Havuzdan 100 coin kilitli foto (#${selectedFreePhoto.id}) gönderildi: [${opDisplayName} -> ${user.username}]`);
             } catch (photoErr) {
                 console.error('[AI_CHAT] Ücretsiz havuz fotoğrafı gönderme hatası:', photoErr.message);
             }

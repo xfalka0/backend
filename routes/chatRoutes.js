@@ -46,6 +46,58 @@ async function ensureRegularCustomersSchema() {
     return regularCustomersSchemaPromise;
 }
 
+const DEFAULT_UNANSWERED_NUDGE_POOL = [
+    'selam naberr',
+    'konuşalım mı',
+    'canım evim boş geleceksen beklerim',
+    'nerelerdesin ya unuttun beni',
+    'uyumadın di mi bi yazsana',
+    'canım sıkıldı gel biraz konuşalım',
+    'aklıma geldin napıyosun bakalım',
+    'hala buralarda mısın merak ettim',
+];
+
+let unansweredNudgeSchemaPromise = null;
+async function ensureUnansweredNudgeSchema() {
+    if (!unansweredNudgeSchemaPromise) {
+        unansweredNudgeSchemaPromise = (async () => {
+            await db.query(`
+                CREATE TABLE IF NOT EXISTS unanswered_nudge_settings (
+                    id INTEGER PRIMARY KEY DEFAULT 1,
+                    message_pool JSONB NOT NULL,
+                    updated_at TIMESTAMP DEFAULT NOW()
+                )
+            `);
+            await db.query(
+                `INSERT INTO unanswered_nudge_settings (id, message_pool)
+                 VALUES (1, $1::jsonb)
+                 ON CONFLICT (id) DO NOTHING`,
+                [JSON.stringify(DEFAULT_UNANSWERED_NUDGE_POOL)]
+            );
+        })().catch((err) => {
+            unansweredNudgeSchemaPromise = null;
+            throw err;
+        });
+    }
+    return unansweredNudgeSchemaPromise;
+}
+
+function normalizeNudgePool(raw) {
+    if (!Array.isArray(raw)) return [...DEFAULT_UNANSWERED_NUDGE_POOL];
+    const cleaned = [];
+    const seen = new Set();
+    for (const item of raw) {
+        const text = String(item || '').trim().slice(0, 400);
+        if (!text) continue;
+        const key = text.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        cleaned.push(text);
+        if (cleaned.length >= 50) break;
+    }
+    return cleaned.length > 0 ? cleaned : [...DEFAULT_UNANSWERED_NUDGE_POOL];
+}
+
 const ADMIN_UNREAD_COUNT_SQL = `
     CASE
         WHEN lm.sender_id = c.user_id THEN (
@@ -325,6 +377,196 @@ router.get('/admin/unanswered', authenticateToken, authorizeRole('admin', 'super
     } catch (err) {
         console.error('GET /api/chats/admin/unanswered ERROR:', err.message);
         res.status(500).json({ error: err.message });
+    }
+});
+
+// ADMIN-ONLY: GET UNANSWERED NUDGE MESSAGE POOL
+router.get('/admin/unanswered/nudge-pool', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+    try {
+        await ensureUnansweredNudgeSchema();
+        const r = await db.query('SELECT message_pool, updated_at FROM unanswered_nudge_settings WHERE id = 1');
+        const pool = normalizeNudgePool(r.rows[0]?.message_pool);
+        res.json({ pool, updated_at: r.rows[0]?.updated_at || null });
+    } catch (err) {
+        console.error('GET /api/chats/admin/unanswered/nudge-pool ERROR:', err.message);
+        res.status(500).json({ error: 'Mesaj havuzu yüklenemedi.' });
+    }
+});
+
+// ADMIN-ONLY: UPDATE UNANSWERED NUDGE MESSAGE POOL
+router.put('/admin/unanswered/nudge-pool', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+    try {
+        await ensureUnansweredNudgeSchema();
+        const rawPool = Array.isArray(req.body?.pool) ? req.body.pool : [];
+        const cleaned = [];
+        const seen = new Set();
+        for (const item of rawPool) {
+            const text = String(item || '').trim().slice(0, 400);
+            if (!text) continue;
+            const key = text.toLowerCase();
+            if (seen.has(key)) continue;
+            seen.add(key);
+            cleaned.push(text);
+            if (cleaned.length >= 50) break;
+        }
+        if (cleaned.length === 0) {
+            return res.status(400).json({ error: 'Havuzda en az 1 mesaj bulunmalıdır.' });
+        }
+        await db.query(
+            `INSERT INTO unanswered_nudge_settings (id, message_pool, updated_at)
+             VALUES (1, $1::jsonb, NOW())
+             ON CONFLICT (id) DO UPDATE SET message_pool = EXCLUDED.message_pool, updated_at = NOW()`,
+            [JSON.stringify(cleaned)]
+        );
+        res.json({ success: true, pool: cleaned });
+    } catch (err) {
+        console.error('PUT /api/chats/admin/unanswered/nudge-pool ERROR:', err.message);
+        res.status(500).json({ error: 'Mesaj havuzu kaydedilemedi.' });
+    }
+});
+
+// ADMIN-ONLY: SEND NUDGE MESSAGE TO ALL UNANSWERED CHATS
+router.post('/admin/unanswered/nudge', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
+    try {
+        await ensureUnansweredNudgeSchema();
+        await ensureMessageAttributionColumns();
+
+        const mode = req.body?.mode === 'single' ? 'single' : 'random';
+        const singleText = String(req.body?.messageText || '').trim().slice(0, 400);
+        const minWaitMinutes = Math.max(0, Math.min(10080, parseInt(req.body?.minWaitMinutes ?? 0, 10) || 0));
+        const limit = Math.min(300, Math.max(1, parseInt(req.body?.limit ?? 300, 10) || 300));
+
+        const poolRes = await db.query('SELECT message_pool FROM unanswered_nudge_settings WHERE id = 1');
+        const pool = normalizeNudgePool(poolRes.rows[0]?.message_pool);
+
+        if (mode === 'single' && !singleText) {
+            return res.status(400).json({ error: 'Lütfen havuzdan bir mesaj seçin veya yazın.' });
+        }
+
+        const targetsRes = await db.query(
+            `SELECT c.id AS chat_id,
+                    c.user_id,
+                    c.operator_id,
+                    lm.content AS last_message,
+                    COALESCE(op.display_name, op.name, op.username, 'Operatör') AS op_name,
+                    op.username AS op_username,
+                    op.avatar_url AS op_avatar
+             FROM chats c
+             JOIN LATERAL (
+                 SELECT m.content, m.sender_id, m.created_at
+                 FROM messages m
+                 WHERE m.chat_id = c.id
+                 ORDER BY m.created_at DESC, m.id DESC
+                 LIMIT 1
+             ) lm ON true
+             JOIN users u ON u.id::text = c.user_id::text
+             JOIN users op ON op.id::text = c.operator_id::text
+             WHERE lm.sender_id::text = c.user_id::text
+               AND COALESCE(u.account_status, 'active') = 'active'
+               AND ($1::int <= 0 OR lm.created_at <= NOW() - ($1::int * INTERVAL '1 minute'))
+             ORDER BY COALESCE(lm.created_at, c.last_message_at) DESC NULLS LAST
+             LIMIT $2`,
+            [minWaitMinutes, limit]
+        );
+
+        const targets = targetsRes.rows || [];
+        if (targets.length === 0) {
+            return res.json({ success: true, sentCount: 0, totalMatched: 0, message: 'Kriterlere uyan cevapsız sohbet bulunamadı.' });
+        }
+
+        const io = req.app.get('io');
+        const onlineSet = new Set(getOnlineSocketUserIds().map((id) => String(id)));
+        const staffIdStr = String(req.user.id);
+        let sentCount = 0;
+
+        for (const t of targets) {
+            let chosenText = singleText;
+            if (mode !== 'single') {
+                const candidates = pool.length > 1
+                    ? pool.filter((p) => p.toLowerCase() !== String(t.last_message || '').trim().toLowerCase())
+                    : pool;
+                const pickFrom = candidates.length > 0 ? candidates : pool;
+                chosenText = pickFrom[Math.floor(Math.random() * pickFrom.length)];
+            }
+
+            const msgRes = await db.query(
+                `INSERT INTO messages (chat_id, sender_id, content, content_type, sent_by_staff_id, sender_source, is_read, created_at)
+                 VALUES ($1, $2, $3, 'text', $4, 'admin_nudge', false, NOW())
+                 RETURNING *`,
+                [t.chat_id, t.operator_id, chosenText, staffIdStr]
+            );
+            const savedMsg = msgRes.rows[0];
+
+            await db.query(
+                'UPDATE messages SET is_read = true WHERE chat_id = $1 AND sender_id = $2 AND is_read = false',
+                [t.chat_id, t.user_id]
+            );
+            await db.query(
+                'UPDATE chats SET last_message = $1, last_message_at = NOW() WHERE id = $2',
+                [chosenText, t.chat_id]
+            );
+
+            const opAvatarSanitized = sanitizeUser({ avatar_url: t.op_avatar }, req)?.avatar_url || t.op_avatar;
+            const chatIdStr = String(t.chat_id);
+            const userIdStr = String(t.user_id);
+            const opIdStr = String(t.operator_id);
+
+            const msgToEmit = {
+                ...savedMsg,
+                chat_id: chatIdStr,
+                type: 'text',
+                sender_id: opIdStr,
+                sender_name: t.op_name,
+                sender_username: t.op_username,
+                sender_avatar: opAvatarSanitized,
+                created_at: savedMsg.created_at || new Date().toISOString(),
+            };
+
+            if (io) {
+                io.to(chatIdStr).emit('receive_message', msgToEmit);
+                io.to(userIdStr).emit('new_message', msgToEmit);
+                io.to(userIdStr).emit('chat_updated', {
+                    chatId: chatIdStr,
+                    last_message: chosenText,
+                    last_message_at: new Date(),
+                });
+                io.emit('admin_notification', msgToEmit);
+            }
+
+            onChatMessagePersisted({
+                chatId: t.chat_id,
+                senderId: t.operator_id,
+                contentType: 'text',
+                contentLength: chosenText.length,
+                io,
+            }).catch(() => {});
+
+            if (!onlineSet.has(userIdStr)) {
+                sendPushNotification(t.user_id, {
+                    title: t.op_name,
+                    body: chosenText,
+                    data: {
+                        chatId: chatIdStr,
+                        senderId: opIdStr,
+                        senderName: t.op_name,
+                        senderAvatar: opAvatarSanitized,
+                        type: 'message',
+                    },
+                }).catch(() => {});
+            }
+
+            sentCount += 1;
+        }
+
+        res.json({
+            success: true,
+            sentCount,
+            totalMatched: targets.length,
+            message: `${sentCount} cevapsız sohbete dürtme mesajı gönderildi.`,
+        });
+    } catch (err) {
+        console.error('POST /api/chats/admin/unanswered/nudge ERROR:', err.message);
+        res.status(500).json({ error: err.message || 'Dürtme mesajları gönderilemedi.' });
     }
 });
 

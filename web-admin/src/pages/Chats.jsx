@@ -167,6 +167,7 @@ const Chats = () => {
     const isPhone = useIsPhone();
     const canSeeTopBuyers = ['admin', 'super_admin', 'moderator'].includes(String(user?.role || '').toLowerCase());
     const canOpenCrm = ['admin', 'super_admin'].includes(String(user?.role || '').toLowerCase());
+    const isAdminOnly = canOpenCrm;
     const [crmDrawerUserId, setCrmDrawerUserId] = useState(null);
     const [sidebarTab, setSidebarTab] = useState('chats');
     const [chats, setChats] = useState([]);
@@ -214,6 +215,23 @@ const Chats = () => {
     const [presetMediaList, setPresetMediaList] = useState([]);
     const [presetMediaLocked, setPresetMediaLocked] = useState(true);
     const [deletingMessageId, setDeletingMessageId] = useState(null);
+    const [showNudgeModal, setShowNudgeModal] = useState(false);
+    const [nudgePool, setNudgePool] = useState([
+        'selam naberr',
+        'konuşalım mı',
+        'canım evim boş geleceksen beklerim',
+        'nerelerdesin ya unuttun beni',
+        'uyumadın di mi bi yazsana',
+        'canım sıkıldı gel biraz konuşalım',
+    ]);
+    const [nudgeLoadingPool, setNudgeLoadingPool] = useState(false);
+    const [nudgeSavingPool, setNudgeSavingPool] = useState(false);
+    const [nudgeMode, setNudgeMode] = useState('random');
+    const [nudgeSelectedText, setNudgeSelectedText] = useState('selam naberr');
+    const [nudgeNewMessage, setNudgeNewMessage] = useState('');
+    const [nudgeMinWaitMinutes, setNudgeMinWaitMinutes] = useState(0);
+    const [sendingNudge, setSendingNudge] = useState(false);
+    const [nudgeStatusMsg, setNudgeStatusMsg] = useState(null);
     const socketRef = useRef(null);
     const messagesEndRef = useRef(null);
     const typingTimeoutRef = useRef(null);
@@ -620,6 +638,115 @@ const Chats = () => {
             setUnansweredError(err?.response?.data?.error || 'Cevapsız sohbetler yüklenemedi.');
         } finally {
             setUnansweredLoading(false);
+        }
+    };
+
+    const openNudgeModal = async () => {
+        if (!isAdminOnly) return;
+        setNudgeStatusMsg(null);
+        setShowNudgeModal(true);
+        setNudgeLoadingPool(true);
+        try {
+            const res = await axios.get(`${API_URL}/api/chats/admin/unanswered/nudge-pool`, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            const list = Array.isArray(res.data?.pool) ? res.data.pool : [];
+            if (list.length > 0) {
+                setNudgePool(list);
+                setNudgeSelectedText((prev) => (list.includes(prev) ? prev : list[0]));
+            }
+        } catch (err) {
+            console.error('Nudge pool load error:', err);
+        } finally {
+            setNudgeLoadingPool(false);
+        }
+    };
+
+    const saveNudgePoolToServer = async (nextPool) => {
+        setNudgeSavingPool(true);
+        try {
+            const res = await axios.put(
+                `${API_URL}/api/chats/admin/unanswered/nudge-pool`,
+                { pool: nextPool },
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+            if (Array.isArray(res.data?.pool)) {
+                setNudgePool(res.data.pool);
+                if (!res.data.pool.includes(nudgeSelectedText)) {
+                    setNudgeSelectedText(res.data.pool[0] || '');
+                }
+            }
+        } catch (err) {
+            setNudgeStatusMsg({ ok: false, text: err?.response?.data?.error || 'Mesaj havuzu kaydedilemedi.' });
+        } finally {
+            setNudgeSavingPool(false);
+        }
+    };
+
+    const handleAddNudgeMessage = async (e) => {
+        if (e) e.preventDefault();
+        const trimmed = nudgeNewMessage.trim();
+        if (!trimmed || nudgeSavingPool) return;
+        if (nudgePool.some((p) => p.toLowerCase() === trimmed.toLowerCase())) {
+            setNudgeSelectedText(trimmed);
+            setNudgeNewMessage('');
+            return;
+        }
+        const nextPool = [...nudgePool, trimmed];
+        setNudgePool(nextPool);
+        setNudgeSelectedText(trimmed);
+        setNudgeNewMessage('');
+        await saveNudgePoolToServer(nextPool);
+    };
+
+    const handleRemoveNudgeMessage = async (textToRemove) => {
+        if (nudgePool.length <= 1 || nudgeSavingPool) return;
+        const nextPool = nudgePool.filter((p) => p !== textToRemove);
+        setNudgePool(nextPool);
+        if (nudgeSelectedText === textToRemove) {
+            setNudgeSelectedText(nextPool[0] || '');
+        }
+        await saveNudgePoolToServer(nextPool);
+    };
+
+    const handleSendUnansweredNudge = async () => {
+        if (!isAdminOnly || sendingNudge) return;
+        if (nudgeMode === 'single' && !nudgeSelectedText.trim()) {
+            setNudgeStatusMsg({ ok: false, text: 'Lütfen havuzdan bir mesaj seçin.' });
+            return;
+        }
+        const targetCount = unansweredTargetCount;
+        if (targetCount === 0) {
+            setNudgeStatusMsg({ ok: false, text: 'Seçilen bekleme süresine uyan cevapsız sohbet yok.' });
+            return;
+        }
+        const modeDesc = nudgeMode === 'single' ? `"${nudgeSelectedText}" mesajı` : 'havuzdan rastgele mesaj';
+        if (!window.confirm(`${targetCount} cevapsız sohbete ${modeDesc} gönderilsin mi?`)) return;
+
+        setSendingNudge(true);
+        setNudgeStatusMsg(null);
+        try {
+            const res = await axios.post(
+                `${API_URL}/api/chats/admin/unanswered/nudge`,
+                {
+                    mode: nudgeMode,
+                    messageText: nudgeSelectedText,
+                    minWaitMinutes: nudgeMinWaitMinutes,
+                },
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+            setNudgeStatusMsg({
+                ok: true,
+                text: res.data?.message || `${res.data?.sentCount || 0} sohbete dürtme mesajı gönderildi.`,
+            });
+            await Promise.all([fetchUnansweredChats(), fetchChats()]);
+        } catch (err) {
+            setNudgeStatusMsg({
+                ok: false,
+                text: err?.response?.data?.error || 'Dürtme mesajları gönderilemedi.',
+            });
+        } finally {
+            setSendingNudge(false);
         }
     };
 
@@ -1370,6 +1497,15 @@ const Chats = () => {
         );
     }, [unansweredChats, unansweredSearch]);
 
+    const unansweredTargetCount = React.useMemo(() => {
+        if (!nudgeMinWaitMinutes) return unansweredChats.length;
+        const cutoffMs = Date.now() - nudgeMinWaitMinutes * 60 * 1000;
+        return unansweredChats.filter((c) => {
+            const ts = new Date(c.last_message_time || c.last_message_at || 0).getTime();
+            return Number.isFinite(ts) && ts > 0 && ts <= cutoffMs;
+        }).length;
+    }, [unansweredChats, nudgeMinWaitMinutes]);
+
     const filteredMessages = React.useMemo(() => {
         const q = messageSearchQuery.trim().toLowerCase();
         if (!q) return messages;
@@ -1402,6 +1538,8 @@ const Chats = () => {
                 ? 'Promo'
                 : msg.sender_id == selectedChat.operator_id && msg.sender_source === 'numara_hook'
                 ? 'Hook'
+                : msg.sender_id == selectedChat.operator_id && msg.sender_source === 'admin_nudge'
+                ? 'Dürt'
                 : (msg.sender_source === 'staff' || msg.staff_email || msg.staff_username || msg.staff_name)
                 ? (msg.staff_email || msg.staff_username || msg.staff_name || 'Personel')
                 : null;
@@ -1894,6 +2032,17 @@ const Chats = () => {
                             >
                                 ↻
                             </button>
+                            {isAdminOnly && (
+                                <button
+                                    type="button"
+                                    onClick={openNudgeModal}
+                                    className="px-2.5 py-2 rounded-xl bg-gradient-to-r from-amber-500/25 to-rose-500/25 hover:from-amber-500/35 hover:to-rose-500/35 border border-amber-400/45 text-amber-200 text-[11px] font-black shrink-0 cursor-pointer flex items-center gap-1 transition"
+                                    title="Cevapsız sohbetlere mesaj havuzundan dürtme gönder (Sadece Admin)"
+                                >
+                                    <span>⚡</span>
+                                    <span>Dürt</span>
+                                </button>
+                            )}
                         </div>
 
                         <div className="flex-1 overflow-y-auto pb-4 md:pb-0">
@@ -3311,6 +3460,184 @@ const Chats = () => {
                 token={token}
                 onClose={() => setCrmDrawerUserId(null)}
             />
+            {isAdminOnly && showNudgeModal && (
+                <div className="fixed inset-0 z-[80] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className="w-full max-w-lg rounded-3xl bg-[#090d1b] border border-amber-400/30 shadow-2xl overflow-hidden">
+                        <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3">
+                            <div>
+                                <h3 className="text-base font-black text-white flex items-center gap-2">
+                                    <span>⚡ Cevapsızlara Dürtme Gönder</span>
+                                </h3>
+                                <p className="text-[11px] text-slate-400 mt-0.5">
+                                    Sadece admin görür • Gönderilen mesajlar ilgili operatör profilinden gider
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => !sendingNudge && setShowNudgeModal(false)}
+                                className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center text-sm font-bold cursor-pointer"
+                            >
+                                ✕
+                            </button>
+                        </div>
+
+                        <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+                            {nudgeStatusMsg && (
+                                <div className={`px-3.5 py-2.5 rounded-xl border text-xs font-bold ${
+                                    nudgeStatusMsg.ok
+                                        ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
+                                        : 'bg-rose-500/15 border-rose-400/35 text-rose-300'
+                                }`}>
+                                    {nudgeStatusMsg.text}
+                                </div>
+                            )}
+
+                            {/* Wait filter & target counter */}
+                            <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-bold text-slate-300">Hedef Bekleme Süresi</span>
+                                    <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[11px] font-black">
+                                        {unansweredTargetCount} sohbete gidecek
+                                    </span>
+                                </div>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {[
+                                        { label: 'Tüm Cevapsızlar', min: 0 },
+                                        { label: '10+ dk', min: 10 },
+                                        { label: '1+ saat', min: 60 },
+                                        { label: '24+ saat', min: 1440 },
+                                    ].map((opt) => (
+                                        <button
+                                            key={opt.min}
+                                            type="button"
+                                            onClick={() => setNudgeMinWaitMinutes(opt.min)}
+                                            className={`px-3 py-1 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
+                                                nudgeMinWaitMinutes === opt.min
+                                                    ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                                                    : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
+                                            }`}
+                                        >
+                                            {opt.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            {/* Mode selector */}
+                            <div className="grid grid-cols-2 gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setNudgeMode('random')}
+                                    className={`p-3 rounded-2xl border text-left transition cursor-pointer ${
+                                        nudgeMode === 'random'
+                                            ? 'bg-rose-500/15 border-rose-400/50 text-white'
+                                            : 'bg-white/[0.02] border-white/10 text-slate-400 hover:text-white'
+                                    }`}
+                                >
+                                    <p className="text-xs font-black">Havuzdan Rastgele Seç</p>
+                                    <p className="text-[10px] opacity-75 mt-0.5">Her kullanıcıya karışık gider</p>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setNudgeMode('single')}
+                                    className={`p-3 rounded-2xl border text-left transition cursor-pointer ${
+                                        nudgeMode === 'single'
+                                            ? 'bg-rose-500/15 border-rose-400/50 text-white'
+                                            : 'bg-white/[0.02] border-white/10 text-slate-400 hover:text-white'
+                                    }`}
+                                >
+                                    <p className="text-xs font-black">Tek Mesaj Seç</p>
+                                    <p className="text-[10px] opacity-75 mt-0.5">Aşağıdan seçtiğin mesaj gider</p>
+                                </button>
+                            </div>
+
+                            {/* Message Pool */}
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-xs font-black text-slate-200 uppercase tracking-wider">
+                                        Mesaj Havuzu ({nudgePool.length})
+                                    </span>
+                                    {(nudgeLoadingPool || nudgeSavingPool) && (
+                                        <span className="text-[10px] text-amber-300 font-bold">Kaydediliyor...</span>
+                                    )}
+                                </div>
+
+                                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                                    {nudgePool.map((item) => {
+                                        const isPicked = nudgeMode === 'single' && nudgeSelectedText === item;
+                                        return (
+                                            <div
+                                                key={item}
+                                                onClick={() => {
+                                                    setNudgeSelectedText(item);
+                                                    if (nudgeMode !== 'single') setNudgeMode('single');
+                                                }}
+                                                className={`px-3 py-2 rounded-xl border flex items-center justify-between gap-2 cursor-pointer transition ${
+                                                    isPicked
+                                                        ? 'bg-amber-500/15 border-amber-400/50 text-amber-100'
+                                                        : 'bg-black/30 border-white/10 text-slate-200 hover:border-white/25'
+                                                }`}
+                                            >
+                                                <span className="text-xs font-medium flex-1">{item}</span>
+                                                {nudgePool.length > 1 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleRemoveNudgeMessage(item);
+                                                        }}
+                                                        title="Havuzdan sil"
+                                                        className="w-6 h-6 rounded-lg bg-white/5 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 flex items-center justify-center text-[11px] font-bold shrink-0"
+                                                    >
+                                                        ✕
+                                                    </button>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+
+                                <form onSubmit={handleAddNudgeMessage} className="flex items-center gap-2 pt-1">
+                                    <input
+                                        type="text"
+                                        value={nudgeNewMessage}
+                                        onChange={(e) => setNudgeNewMessage(e.target.value)}
+                                        placeholder="Havuz'a yeni dürtme mesajı ekle..."
+                                        maxLength={400}
+                                        className="flex-1 bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400/50"
+                                    />
+                                    <button
+                                        type="submit"
+                                        disabled={!nudgeNewMessage.trim() || nudgeSavingPool}
+                                        className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-black text-white disabled:opacity-40 cursor-pointer shrink-0"
+                                    >
+                                        + Ekle
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+
+                        <div className="px-5 py-3.5 border-t border-white/10 bg-black/25 flex items-center justify-end gap-2.5">
+                            <button
+                                type="button"
+                                disabled={sendingNudge}
+                                onClick={() => setShowNudgeModal(false)}
+                                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-300 cursor-pointer"
+                            >
+                                Kapat
+                            </button>
+                            <button
+                                type="button"
+                                disabled={sendingNudge || unansweredTargetCount === 0}
+                                onClick={handleSendUnansweredNudge}
+                                className="px-5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 hover:brightness-110 text-xs font-black text-white shadow-lg shadow-rose-500/20 disabled:opacity-45 cursor-pointer flex items-center gap-1.5"
+                            >
+                                {sendingNudge ? 'Gönderiliyor...' : `⚡ ${unansweredTargetCount} Kişiye Gönder`}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

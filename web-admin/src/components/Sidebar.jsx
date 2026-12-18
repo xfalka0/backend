@@ -34,7 +34,6 @@ import {
     PanelLeftClose,
     PanelLeftOpen,
 } from 'lucide-react';
-import falkaLogo from '../assets/falkasoft-logo.jpg';
 import fioraLogo from '../assets/fioralogo.png';
 
 const DEFAULT_OPEN_GROUPS = {
@@ -172,22 +171,21 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
         <aside
             className={`hidden md:flex ${collapsed ? 'w-[74px]' : 'w-64'} bg-[#060813]/95 backdrop-blur-2xl border-r border-white/[0.06] h-screen fixed top-0 left-0 flex-col z-50 transition-[width] duration-200 select-none`}
         >
-            {/* Header: FalkaSoft Logo + Collapse Toggle */}
-            <div className={`pt-5 pb-3.5 ${collapsed ? 'px-3 flex justify-center' : 'px-4 flex items-center justify-between gap-2'}`}>
-                <Link to="/" className="flex items-center gap-3 min-w-0 group">
-                    <div className="w-9 h-9 rounded-xl overflow-hidden ring-1 ring-fuchsia-400/35 shadow-lg shadow-rose-950/60 shrink-0 bg-[#230618] transition-transform group-hover:scale-105">
+            {/* Header: Fiora Logo + Collapse Toggle */}
+            <div className={`pt-5 pb-3.5 ${collapsed ? 'px-2 flex justify-center' : 'px-4 flex items-center justify-between gap-2'}`}>
+                <Link to="/" className="flex items-center min-w-0 group">
+                    {collapsed ? (
                         <img
-                            src={falkaLogo}
-                            alt="FalkaSoft"
-                            className="w-full h-full object-cover scale-110"
+                            src={fioraLogo}
+                            alt="Fiora"
+                            className="w-12 h-auto object-contain drop-shadow-[0_2px_8px_rgba(217,70,239,0.35)] transition-transform group-hover:scale-105"
                         />
-                    </div>
-                    {!collapsed && (
+                    ) : (
                         <div className="min-w-0 flex flex-col justify-center">
                             <img
                                 src={fioraLogo}
                                 alt="Fiora"
-                                className="h-8 w-auto max-w-[120px] object-contain object-left drop-shadow-[0_2px_10px_rgba(217,70,239,0.3)]"
+                                className="h-9 w-auto max-w-[140px] object-contain object-left drop-shadow-[0_2px_10px_rgba(217,70,239,0.3)] transition-transform group-hover:scale-[1.03]"
                             />
                             <p className="text-[8.5px] font-bold text-fuchsia-300/60 tracking-[0.22em] uppercase mt-0.5 pl-0.5">
                                 ADMIN PANEL

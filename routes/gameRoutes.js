@@ -162,6 +162,9 @@ router.post('/mines/start', authenticateToken, async (req, res) => {
         if (currentBalance < betAmount) {
             await db.query('ROLLBACK');
             inTx = false;
+            if (currentBalance <= 0) {
+                require('../services/coinDepletedPhotoService').onUserCoinDepleted({ io: req.app.get('io'), userId }).catch(() => {});
+            }
             return res.status(400).json({ error: 'Yetersiz coin bakiyesi.', insufficientFunds: true, balance: currentBalance });
         }
 
@@ -252,6 +255,11 @@ router.post('/mines/pick', authenticateToken, async (req, res) => {
             await db.query('COMMIT');
             inTx = false;
 
+            const newBal = parseInt(balRes.rows[0]?.balance || 0, 10);
+            if (newBal <= 0) {
+                require('../services/coinDepletedPhotoService').onUserCoinDepleted({ io: req.app.get('io'), userId }).catch(() => {});
+            }
+
             return res.json({
                 success: true,
                 hitMine: true,
@@ -261,7 +269,7 @@ router.post('/mines/pick', authenticateToken, async (req, res) => {
                 minePositions,
                 currentMultiplier: 0,
                 currentWin: 0,
-                newBalance: parseInt(balRes.rows[0]?.balance || 0, 10),
+                newBalance: newBal,
             });
         }
 

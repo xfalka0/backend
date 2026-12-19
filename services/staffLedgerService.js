@@ -19,88 +19,136 @@ let schemaEnsurePromise = null;
 let cachedSettings = null;
 let cachedSettingsExpiresAt = 0;
 const SETTINGS_CACHE_TTL_MS = 10000;
+let cachedUnansweredCount = null;
+let cachedUnansweredExpiresAt = 0;
+const UNANSWERED_CACHE_TTL_MS = 5000;
 
 async function ensureStaffLedgerSchema(database) {
     if (!schemaEnsurePromise) {
         schemaEnsurePromise = (async () => {
             await ensureMessageAttributionColumns();
 
-            await database.query(`
-                CREATE TABLE IF NOT EXISTS moderator_earnings_ledger (
-                    id SERIAL PRIMARY KEY,
-                    moderator_id VARCHAR(64),
-                    base_receivable NUMERIC(12,2) NOT NULL DEFAULT 0.00,
-                    paid_amount NUMERIC(12,2) NOT NULL DEFAULT 0.00,
-                    share_pct NUMERIC(5,2) NOT NULL DEFAULT 50.00,
-                    accrual_start_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-                )
-            `);
-            await database.query('ALTER TABLE moderator_earnings_ledger ADD COLUMN IF NOT EXISTS moderator_id VARCHAR(64)');
-            await database.query('ALTER TABLE moderator_earnings_ledger ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()');
-            await database.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_mod_ledger_mod_id ON moderator_earnings_ledger (moderator_id) WHERE moderator_id IS NOT NULL');
-
-            // Legacy table compatibility: attach sequence if `id` lacks a DEFAULT
-            const idColRes = await database.query(
-                `SELECT data_type, column_default
-                 FROM information_schema.columns
-                 WHERE table_schema = 'public'
-                   AND table_name = 'moderator_earnings_ledger'
-                   AND column_name = 'id'
-                 LIMIT 1`
+            const checkRes = await database.query(
+                `SELECT
+                    to_regclass('public.moderator_earnings_ledger') IS NOT NULL AS has_ledger,
+                    to_regclass('public.staff_panel_settings') IS NOT NULL AS has_settings,
+                    EXISTS (
+                        SELECT 1 FROM information_schema.columns
+                        WHERE table_schema = 'public' AND table_name = 'moderator_earnings_ledger' AND column_name = 'moderator_id'
+                    ) AS has_mod_col,
+                    EXISTS (
+                        SELECT 1 FROM information_schema.columns
+                        WHERE table_schema = 'public' AND table_name = 'moderator_earnings_ledger' AND column_name = 'updated_at'
+                    ) AS has_upd_col,
+                    EXISTS (
+                        SELECT 1 FROM pg_indexes
+                        WHERE schemaname = 'public' AND tablename = 'moderator_earnings_ledger' AND indexname = 'idx_mod_ledger_mod_id'
+                    ) AS has_mod_idx`
             );
-            const idCol = idColRes.rows[0];
-            if (idCol && !idCol.column_default && ['integer', 'bigint', 'smallint'].includes(idCol.data_type)) {
-                await database.query('CREATE SEQUENCE IF NOT EXISTS moderator_earnings_ledger_id_seq');
-                await database.query(`SELECT setval('moderator_earnings_ledger_id_seq', COALESCE((SELECT MAX(id) FROM moderator_earnings_ledger), 0) + 1, false)`);
-                await database.query(`ALTER TABLE moderator_earnings_ledger ALTER COLUMN id SET DEFAULT nextval('moderator_earnings_ledger_id_seq')`);
+            const st = checkRes.rows[0] || {};
+
+            if (!st.has_ledger) {
+                await database.query(`
+                    CREATE TABLE IF NOT EXISTS moderator_earnings_ledger (
+                        id SERIAL PRIMARY KEY,
+                        moderator_id VARCHAR(64),
+                        base_receivable NUMERIC(12,2) NOT NULL DEFAULT 0.00,
+                        paid_amount NUMERIC(12,2) NOT NULL DEFAULT 0.00,
+                        share_pct NUMERIC(5,2) NOT NULL DEFAULT 50.00,
+                        accrual_start_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                    )
+                `);
+            }
+            if (!st.has_mod_col) {
+                await database.query('ALTER TABLE moderator_earnings_ledger ADD COLUMN IF NOT EXISTS moderator_id VARCHAR(64)');
+            }
+            if (!st.has_upd_col) {
+                await database.query('ALTER TABLE moderator_earnings_ledger ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()');
+            }
+            if (!st.has_mod_idx) {
+                await database.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_mod_ledger_mod_id ON moderator_earnings_ledger (moderator_id) WHERE moderator_id IS NOT NULL');
             }
 
-            await database.query(`
-                CREATE TABLE IF NOT EXISTS staff_panel_settings (
-                    id INTEGER PRIMARY KEY DEFAULT 1,
-                    default_share_pct NUMERIC(5,2) NOT NULL DEFAULT 35.00,
-                    daily_target_share NUMERIC(12,2) NOT NULL DEFAULT 500.00,
-                    daily_target_messages INTEGER NOT NULL DEFAULT 80,
-                    announcement_title VARCHAR(160) NOT NULL DEFAULT 'Yönetim Duyurusu & Çalışma Kuralları',
-                    announcement_text TEXT NOT NULL DEFAULT '',
-                    coin_guide JSONB NOT NULL DEFAULT '[]'::jsonb,
-                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-                )
-            `);
-            await database.query(
-                `INSERT INTO staff_panel_settings (id, default_share_pct, daily_target_share, daily_target_messages, announcement_title, announcement_text, coin_guide)
-                 VALUES (1, 35.00, 500.00, 80, $1, $2, $3::jsonb)
-                 ON CONFLICT (id) DO NOTHING`,
-                [DEFAULT_ANNOUNCEMENT_TITLE, DEFAULT_ANNOUNCEMENT_TEXT, JSON.stringify(DEFAULT_COIN_GUIDE)]
-            );
-
-            // Replace legacy "Kilitli Fotoğraf" coin guide entry with voice/video call rates when present
-            const guideRow = await database.query('SELECT coin_guide FROM staff_panel_settings WHERE id = 1 LIMIT 1');
-            const curGuide = guideRow.rows[0]?.coin_guide;
-            if (Array.isArray(curGuide) && curGuide.some((item) => String(item?.label || '').toLowerCase() === 'kilitli fotoğraf')) {
-                const updatedGuide = [];
-                for (const item of curGuide) {
-                    if (String(item?.label || '').toLowerCase() === 'kilitli fotoğraf') {
-                        updatedGuide.push(
-                            { label: 'Sesli Arama', coins: 200, desc: 'Sesli arama başlatma (Premium gerekir)' },
-                            { label: 'Görüntülü Arama', coins: 300, desc: 'Görüntülü arama başlatma (Premium gerekir)' }
-                        );
-                    } else {
-                        updatedGuide.push(item);
-                    }
-                }
-                await database.query(
-                    'UPDATE staff_panel_settings SET coin_guide = $1::jsonb, updated_at = NOW() WHERE id = 1',
-                    [JSON.stringify(updatedGuide)]
+            if (!st.has_ledger) {
+                // Legacy table compatibility: attach sequence if `id` lacks a DEFAULT
+                const idColRes = await database.query(
+                    `SELECT data_type, column_default
+                     FROM information_schema.columns
+                     WHERE table_schema = 'public'
+                       AND table_name = 'moderator_earnings_ledger'
+                       AND column_name = 'id'
+                     LIMIT 1`
                 );
+                const idCol = idColRes.rows[0];
+                if (idCol && !idCol.column_default && ['integer', 'bigint', 'smallint'].includes(idCol.data_type)) {
+                    await database.query('CREATE SEQUENCE IF NOT EXISTS moderator_earnings_ledger_id_seq');
+                    await database.query(`SELECT setval('moderator_earnings_ledger_id_seq', COALESCE((SELECT MAX(id) FROM moderator_earnings_ledger), 0) + 1, false)`);
+                    await database.query(`ALTER TABLE moderator_earnings_ledger ALTER COLUMN id SET DEFAULT nextval('moderator_earnings_ledger_id_seq')`);
+                }
             }
 
-            // Create index asynchronously without holding schemaEnsurePromise or blocking requests
+            if (!st.has_settings) {
+                await database.query(`
+                    CREATE TABLE IF NOT EXISTS staff_panel_settings (
+                        id INTEGER PRIMARY KEY DEFAULT 1,
+                        default_share_pct NUMERIC(5,2) NOT NULL DEFAULT 35.00,
+                        daily_target_share NUMERIC(12,2) NOT NULL DEFAULT 500.00,
+                        daily_target_messages INTEGER NOT NULL DEFAULT 80,
+                        announcement_title VARCHAR(160) NOT NULL DEFAULT 'Yönetim Duyurusu & Çalışma Kuralları',
+                        announcement_text TEXT NOT NULL DEFAULT '',
+                        coin_guide JSONB NOT NULL DEFAULT '[]'::jsonb,
+                        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                    )
+                `);
+                await database.query(
+                    `INSERT INTO staff_panel_settings (id, default_share_pct, daily_target_share, daily_target_messages, announcement_title, announcement_text, coin_guide)
+                     VALUES (1, 35.00, 500.00, 80, $1, $2, $3::jsonb)
+                     ON CONFLICT (id) DO NOTHING`,
+                    [DEFAULT_ANNOUNCEMENT_TITLE, DEFAULT_ANNOUNCEMENT_TEXT, JSON.stringify(DEFAULT_COIN_GUIDE)]
+                );
+            } else {
+                // Replace legacy "Kilitli Fotoğraf" coin guide entry with voice/video call rates when present
+                const guideRow = await database.query('SELECT coin_guide FROM staff_panel_settings WHERE id = 1 LIMIT 1');
+                const curGuide = guideRow.rows[0]?.coin_guide;
+                if (Array.isArray(curGuide) && curGuide.some((item) => String(item?.label || '').toLowerCase() === 'kilitli fotoğraf')) {
+                    const updatedGuide = [];
+                    for (const item of curGuide) {
+                        if (String(item?.label || '').toLowerCase() === 'kilitli fotoğraf') {
+                            updatedGuide.push(
+                                { label: 'Sesli Arama', coins: 200, desc: 'Sesli arama başlatma (Premium gerekir)' },
+                                { label: 'Görüntülü Arama', coins: 300, desc: 'Görüntülü arama başlatma (Premium gerekir)' }
+                            );
+                        } else {
+                            updatedGuide.push(item);
+                        }
+                    }
+                    await database.query(
+                        'UPDATE staff_panel_settings SET coin_guide = $1::jsonb, updated_at = NOW() WHERE id = 1',
+                        [JSON.stringify(updatedGuide)]
+                    );
+                }
+            }
+
+            // Create indexes asynchronously without holding schemaEnsurePromise or blocking requests
             setImmediate(() => {
                 database.query(
-                    'CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_messages_sent_by_staff_created ON messages (sent_by_staff_id, created_at DESC) WHERE sent_by_staff_id IS NOT NULL'
-                ).catch(() => {});
+                    `SELECT
+                        EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'messages' AND indexname = 'idx_messages_sent_by_staff_created') AS has_staff_msg_idx,
+                        EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'payments' AND indexname = 'idx_payments_user_id_created') AS has_pay_uid_idx`
+                ).then((idxRes) => {
+                    const row = idxRes.rows[0] || {};
+                    if (!row.has_staff_msg_idx) {
+                        database.query(
+                            'CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_messages_sent_by_staff_created ON messages (sent_by_staff_id, created_at DESC) WHERE sent_by_staff_id IS NOT NULL'
+                        ).catch(() => {});
+                    }
+                    if (!row.has_pay_uid_idx) {
+                        database.query(
+                            'CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_payments_user_id_created ON payments (user_id, created_at DESC)'
+                        ).catch(() => {});
+                    }
+                }).catch(() => {});
             });
         })().catch((err) => {
             schemaEnsurePromise = null;
@@ -315,7 +363,51 @@ function buildEarningsFromTotals(mr, ledger) {
     };
 }
 
-async function queryStaffAttributionTotals(database, { staffId, staffEmail, ledger }) {
+async function resolveStaffIds(database, staffId, staffEmail) {
+    const cleanId = String(staffId || '').trim();
+    const cleanEmail = String(staffEmail || '').trim().toLowerCase();
+    if (!cleanEmail) {
+        return cleanId ? [cleanId] : [];
+    }
+    const res = await database.query(
+        `SELECT id::text AS id
+         FROM users
+         WHERE id::text = $1::text
+            OR LOWER(COALESCE(email, '')) = $2::text`,
+        [cleanId, cleanEmail]
+    );
+    const ids = new Set();
+    if (cleanId) ids.add(cleanId);
+    for (const row of res.rows || []) {
+        if (row?.id) ids.add(String(row.id));
+    }
+    return Array.from(ids);
+}
+
+async function getUnansweredChatsCount(database) {
+    const now = Date.now();
+    if (cachedUnansweredCount !== null && cachedUnansweredExpiresAt > now) {
+        return cachedUnansweredCount;
+    }
+    const res = await database.query(
+        `SELECT COUNT(DISTINCT m.chat_id)::int AS unanswered_count
+         FROM messages m
+         JOIN chats c ON c.id = m.chat_id
+         WHERE m.is_read = false
+           AND m.sender_id = c.user_id`
+    ).catch(() => ({ rows: [{ unanswered_count: 0 }] }));
+    const count = Number(res.rows?.[0]?.unanswered_count || 0);
+    cachedUnansweredCount = count;
+    cachedUnansweredExpiresAt = Date.now() + UNANSWERED_CACHE_TTL_MS;
+    return count;
+}
+
+async function queryStaffAttributionTotals(database, { staffId, staffEmail, staffIds = null, ledger }) {
+    const ids = Array.isArray(staffIds) ? staffIds : await resolveStaffIds(database, staffId, staffEmail);
+    if (ids.length === 0) {
+        return buildEarningsFromTotals(null, ledger);
+    }
+
     const res = await database.query(
         `WITH bounds AS (
             SELECT
@@ -327,13 +419,20 @@ async function queryStaffAttributionTotals(database, { staffId, staffEmail, ledg
                 b.today_start,
                 b.yesterday_start,
                 CASE
-                    WHEN $4::numeric = 0
+                    WHEN $3::numeric = 0
                      AND $2::timestamptz > b.today_start
-                     AND ($5::timestamptz IS NULL OR ABS(EXTRACT(EPOCH FROM ($5::timestamptz - $2::timestamptz))) < 5)
+                     AND ($4::timestamptz IS NULL OR ABS(EXTRACT(EPOCH FROM ($4::timestamptz - $2::timestamptz))) < 5)
                     THEN b.today_start
                     ELSE $2::timestamptz
                 END AS accrual_from
             FROM bounds b
+        ),
+        staff_customers AS (
+            SELECT c.user_id, MIN(ms.created_at) AS first_msg_at
+            FROM messages ms
+            JOIN chats c ON c.id = ms.chat_id
+            WHERE ms.sent_by_staff_id = ANY($1::text[])
+            GROUP BY c.user_id
         )
         SELECT
             COALESCE(SUM(CASE WHEN p.created_at >= e.today_start THEN p.amount ELSE 0 END), 0)::numeric(12,2) AS mod_gross_today,
@@ -341,15 +440,14 @@ async function queryStaffAttributionTotals(database, { staffId, staffEmail, ledg
             COALESCE(SUM(CASE WHEN p.created_at >= e.yesterday_start AND p.created_at < e.today_start THEN p.amount ELSE 0 END), 0)::numeric(12,2) AS mod_gross_yesterday,
             COALESCE(SUM(CASE WHEN p.created_at >= e.accrual_from THEN p.amount ELSE 0 END), 0)::numeric(12,2) AS mod_gross_since
         FROM payments p
+        JOIN staff_customers sc ON sc.user_id = p.user_id
         CROSS JOIN eff e
         ${PAYMENT_ATTRIBUTION_LATERAL_SQL}
         WHERE COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')
           AND p.created_at >= LEAST(e.yesterday_start, e.accrual_from)
-          AND (
-              attr.attr_staff_id::text = $1::text
-              OR ($3::text <> '' AND LOWER(COALESCE(attr.attr_staff_email, '')) = $3::text)
-          )`,
-        [staffId, ledger.accrual_start_at, staffEmail, Number(ledger.paid_amount || 0), ledger.updated_at || null]
+          AND p.created_at >= sc.first_msg_at
+          AND attr.attr_staff_id = ANY($1::text[])`,
+        [ids, ledger.accrual_start_at, Number(ledger.paid_amount || 0), ledger.updated_at || null]
     );
     return buildEarningsFromTotals(res.rows[0], ledger);
 }
@@ -359,133 +457,126 @@ async function getStaffOverviewStats(database, reqUser) {
     const ledger = await ensureStaffLedger(database, reqUser, settings.defaultSharePct);
     const staffId = String(reqUser?.id || '');
     const staffEmail = String(reqUser?.email || '').trim().toLowerCase();
+    const staffIds = await resolveStaffIds(database, staffId, staffEmail);
     const shareRate = Number(ledger.share_pct ?? settings.defaultSharePct) / 100;
 
-    const [totals, sales7dRes, recentPaymentsRes, perfRes, unansweredRes] = await Promise.all([
-        queryStaffAttributionTotals(database, { staffId, staffEmail, ledger }),
-        database.query(
-            `WITH days AS (
-                SELECT generate_series(
-                    ((NOW() AT TIME ZONE 'Europe/Istanbul')::date - INTERVAL '6 days')::date,
-                    (NOW() AT TIME ZONE 'Europe/Istanbul')::date,
-                    INTERVAL '1 day'
-                )::date AS day
+    const [totals, sales7dRes, recentPaymentsRes, perfRes, unansweredChatsCount] = await Promise.all([
+        queryStaffAttributionTotals(database, { staffId, staffEmail, staffIds, ledger }),
+        staffIds.length === 0
+            ? Promise.resolve({ rows: [] })
+            : database.query(
+                `WITH days AS (
+                    SELECT generate_series(
+                        ((NOW() AT TIME ZONE 'Europe/Istanbul')::date - INTERVAL '6 days')::date,
+                        (NOW() AT TIME ZONE 'Europe/Istanbul')::date,
+                        INTERVAL '1 day'
+                    )::date AS day
+                ),
+                staff_customers AS (
+                    SELECT c.user_id, MIN(ms.created_at) AS first_msg_at
+                    FROM messages ms
+                    JOIN chats c ON c.id = ms.chat_id
+                    WHERE ms.sent_by_staff_id = ANY($1::text[])
+                    GROUP BY c.user_id
+                ),
+                p_day_agg AS (
+                    SELECT ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE 'Europe/Istanbul')::date AS day,
+                           COUNT(*)::int AS day_orders,
+                           COALESCE(SUM(p.amount), 0)::numeric(12,2) AS day_gross
+                    FROM payments p
+                    JOIN staff_customers sc ON sc.user_id = p.user_id
+                    ${PAYMENT_ATTRIBUTION_LATERAL_SQL}
+                    WHERE COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')
+                      AND p.created_at >= (((date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') - INTERVAL '7 days') AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'UTC')
+                      AND p.created_at >= sc.first_msg_at
+                      AND attr.attr_staff_id = ANY($1::text[])
+                    GROUP BY 1
+                )
+                SELECT
+                    TO_CHAR(d.day, 'YYYY-MM-DD') AS date,
+                    COALESCE(pa.day_orders, 0)::int AS orders,
+                    COALESCE(pa.day_gross, 0)::numeric(12,2) AS gross
+                FROM days d
+                LEFT JOIN p_day_agg pa ON pa.day = d.day
+                ORDER BY d.day ASC`,
+                [staffIds]
             ),
-            staff_customers AS (
-                SELECT DISTINCT c.user_id::text AS uid
-                FROM messages ms
-                JOIN chats c ON c.id = ms.chat_id
-                WHERE ms.sent_by_staff_id IS NOT NULL
-                  AND (
-                      ms.sent_by_staff_id = $1::text
-                      OR ($2::text <> '' AND ms.sent_by_staff_id IN (
-                          SELECT id::text FROM users WHERE LOWER(COALESCE(email, '')) = $2::text
-                      ))
-                  )
+        staffIds.length === 0
+            ? Promise.resolve({ rows: [] })
+            : database.query(
+                `WITH staff_customers AS (
+                    SELECT c.user_id, MIN(ms.created_at) AS first_msg_at
+                    FROM messages ms
+                    JOIN chats c ON c.id = ms.chat_id
+                    WHERE ms.sent_by_staff_id = ANY($1::text[])
+                    GROUP BY c.user_id
+                ),
+                candidate_payments AS (
+                    SELECT p.id, p.user_id, p.package_id, p.amount, p.coin_amount, p.created_at, p.status, p.package_name_snapshot
+                    FROM payments p
+                    JOIN staff_customers sc ON sc.user_id = p.user_id
+                    WHERE COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')
+                      AND p.created_at >= sc.first_msg_at
+                    ORDER BY p.created_at DESC
+                    LIMIT 400
+                )
+                SELECT
+                    p.id,
+                    p.amount,
+                    p.coin_amount,
+                    p.created_at,
+                    p.status,
+                    COALESCE(u.display_name, u.username, 'Müşteri') AS user_name,
+                    COALESCE(p.package_name_snapshot, cp.name, CONCAT(COALESCE(p.coin_amount, cp.coins, 0), ' Coin')) AS package_name,
+                    attr.attr_chat_id,
+                    attr.attr_operator_name,
+                    attr.attr_message_content,
+                    attr.attr_message_type
+                 FROM candidate_payments p
+                 LEFT JOIN users u ON u.id = p.user_id
+                 LEFT JOIN coin_packages cp ON p.package_id = cp.id
+                 ${PAYMENT_ATTRIBUTION_LATERAL_SQL}
+                 WHERE attr.attr_staff_id = ANY($1::text[])
+                 ORDER BY p.created_at DESC
+                 LIMIT 12`,
+                [staffIds]
             ),
-            p_day_agg AS (
-                SELECT ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE 'Europe/Istanbul')::date AS day,
-                       COUNT(*)::int AS day_orders,
-                       COALESCE(SUM(p.amount), 0)::numeric(12,2) AS day_gross
-                FROM payments p
-                JOIN staff_customers sc ON sc.uid = p.user_id::text
-                ${PAYMENT_ATTRIBUTION_LATERAL_SQL}
-                WHERE COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')
-                  AND p.created_at >= (((date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') - INTERVAL '7 days') AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'UTC')
-                  AND (
-                      attr.attr_staff_id = $1::text
-                      OR ($2::text <> '' AND LOWER(COALESCE(attr.attr_staff_email, '')) = $2::text)
-                  )
-                GROUP BY 1
-            )
-            SELECT
-                TO_CHAR(d.day, 'YYYY-MM-DD') AS date,
-                COALESCE(pa.day_orders, 0)::int AS orders,
-                COALESCE(pa.day_gross, 0)::numeric(12,2) AS gross
-            FROM days d
-            LEFT JOIN p_day_agg pa ON pa.day = d.day
-            ORDER BY d.day ASC`,
-            [staffId, staffEmail]
-        ),
-        database.query(
-            `WITH staff_customers AS (
-                SELECT DISTINCT c.user_id::text AS uid
-                FROM messages ms
-                JOIN chats c ON c.id = ms.chat_id
-                WHERE ms.sent_by_staff_id IS NOT NULL
-                  AND (
-                      ms.sent_by_staff_id = $1::text
-                      OR ($2::text <> '' AND ms.sent_by_staff_id IN (
-                          SELECT id::text FROM users WHERE LOWER(COALESCE(email, '')) = $2::text
-                      ))
-                  )
-            )
-            SELECT
-                p.id,
-                p.amount,
-                p.coin_amount,
-                p.created_at,
-                p.status,
-                COALESCE(u.display_name, u.username, 'Müşteri') AS user_name,
-                COALESCE(p.package_name_snapshot, cp.name, CONCAT(COALESCE(p.coin_amount, cp.coins, 0), ' Coin')) AS package_name,
-                attr.attr_chat_id,
-                attr.attr_operator_name,
-                attr.attr_message_content,
-                attr.attr_message_type
-             FROM payments p
-             JOIN staff_customers sc ON sc.uid = p.user_id::text
-             LEFT JOIN users u ON p.user_id::text = u.id::text
-             LEFT JOIN coin_packages cp ON p.package_id = cp.id
-             ${PAYMENT_ATTRIBUTION_LATERAL_SQL}
-             WHERE COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')
-               AND (
-                   attr.attr_staff_id = $1::text
-                   OR ($2::text <> '' AND LOWER(COALESCE(attr.attr_staff_email, '')) = $2::text)
-               )
-             ORDER BY p.created_at DESC
-             LIMIT 12`,
-            [staffId, staffEmail]
-        ),
-        database.query(
-            `WITH bounds AS (
-                SELECT (date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul') AS today_start
-            ),
-            my_msgs AS (
-                SELECT m.id, m.chat_id, m.created_at
-                FROM messages m
-                CROSS JOIN bounds b
-                WHERE m.sent_by_staff_id = $1::text
-                  AND m.created_at >= b.today_start
-            ),
-            reply_gaps AS (
-                SELECT EXTRACT(EPOCH FROM (mm.created_at - prev_u.created_at)) AS gap_sec
-                FROM my_msgs mm
-                JOIN chats c ON c.id = mm.chat_id
-                LEFT JOIN LATERAL (
-                    SELECT um.created_at
-                    FROM messages um
-                    WHERE um.chat_id = mm.chat_id
-                      AND um.sender_id::text = c.user_id::text
-                      AND um.created_at <= mm.created_at
-                    ORDER BY um.created_at DESC
-                    LIMIT 1
-                ) prev_u ON true
-                WHERE prev_u.created_at IS NOT NULL
-                  AND EXTRACT(EPOCH FROM (mm.created_at - prev_u.created_at)) BETWEEN 1 AND 3600
-            )
-            SELECT
-                (SELECT COUNT(*)::int FROM my_msgs) AS messages_today,
-                (SELECT COUNT(DISTINCT chat_id)::int FROM my_msgs) AS chats_replied_today,
-                COALESCE((SELECT ROUND(AVG(gap_sec))::int FROM reply_gaps), 0) AS avg_reply_sec`,
-            [staffId]
-        ).catch(() => ({ rows: [{ messages_today: 0, chats_replied_today: 0, avg_reply_sec: 0 }] })),
-        database.query(
-            `SELECT COUNT(DISTINCT m.chat_id)::int AS unanswered_count
-             FROM messages m
-             JOIN chats c ON c.id = m.chat_id
-             WHERE m.is_read = false
-               AND m.sender_id = c.user_id`
-        ).catch(() => ({ rows: [{ unanswered_count: 0 }] })),
+        staffIds.length === 0
+            ? Promise.resolve({ rows: [{ messages_today: 0, chats_replied_today: 0, avg_reply_sec: 0 }] })
+            : database.query(
+                `WITH bounds AS (
+                    SELECT (date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul') AS today_start
+                ),
+                my_msgs AS (
+                    SELECT m.id, m.chat_id, m.created_at
+                    FROM messages m
+                    CROSS JOIN bounds b
+                    WHERE m.sent_by_staff_id = ANY($1::text[])
+                      AND m.created_at >= b.today_start
+                ),
+                reply_gaps AS (
+                    SELECT EXTRACT(EPOCH FROM (mm.created_at - prev_u.created_at)) AS gap_sec
+                    FROM my_msgs mm
+                    JOIN chats c ON c.id = mm.chat_id
+                    LEFT JOIN LATERAL (
+                        SELECT um.created_at
+                        FROM messages um
+                        WHERE um.chat_id = mm.chat_id
+                          AND um.sender_id = c.user_id
+                          AND um.created_at <= mm.created_at
+                        ORDER BY um.created_at DESC
+                        LIMIT 1
+                    ) prev_u ON true
+                    WHERE prev_u.created_at IS NOT NULL
+                      AND EXTRACT(EPOCH FROM (mm.created_at - prev_u.created_at)) BETWEEN 1 AND 3600
+                )
+                SELECT
+                    (SELECT COUNT(*)::int FROM my_msgs) AS messages_today,
+                    (SELECT COUNT(DISTINCT chat_id)::int FROM my_msgs) AS chats_replied_today,
+                    COALESCE((SELECT ROUND(AVG(gap_sec))::int FROM reply_gaps), 0) AS avg_reply_sec`,
+                [staffIds]
+            ).catch(() => ({ rows: [{ messages_today: 0, chats_replied_today: 0, avg_reply_sec: 0 }] })),
+        getUnansweredChatsCount(database),
     ]);
 
     const mySales7d = (sales7dRes.rows || []).map((row) => {
@@ -515,7 +606,6 @@ async function getStaffOverviewStats(database, reqUser) {
     });
 
     const perf = perfRes.rows?.[0] || {};
-    const unansweredChatsCount = Number(unansweredRes.rows?.[0]?.unanswered_count || 0);
 
     return {
         ...totals,
@@ -526,7 +616,7 @@ async function getStaffOverviewStats(database, reqUser) {
             messagesToday: Number(perf.messages_today || 0),
             chatsRepliedToday: Number(perf.chats_replied_today || 0),
             avgReplySec: Number(perf.avg_reply_sec || 0),
-            unansweredChatsCount,
+            unansweredChatsCount: Number(unansweredChatsCount || 0),
         },
         settings,
     };

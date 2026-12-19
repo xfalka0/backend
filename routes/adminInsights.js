@@ -358,7 +358,7 @@ router.get('/staff/overview', authenticateToken, authorizeRole('admin', 'super_a
             return res.json(cached.data);
         }
 
-        if (!bypassCache && staffOverviewInFlight.has(staffId)) {
+        if (staffOverviewInFlight.has(staffId)) {
             const payload = await staffOverviewInFlight.get(staffId);
             return res.json(payload);
         }

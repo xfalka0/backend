@@ -144,7 +144,7 @@ export default function StaffDashboard() {
         try {
             const res = await axios.get(
                 `${API_URL}/api/admin/staff/overview${forceRefresh ? '?refresh=1' : ''}`,
-                { headers: { Authorization: `Bearer ${token}` }, timeout: 12000 }
+                { headers: { Authorization: `Bearer ${token}` }, timeout: 25000 }
             );
             if (res?.data) {
                 setOverviewError('');
@@ -155,9 +155,11 @@ export default function StaffDashboard() {
                 });
             }
         } catch (err) {
-            const status = err?.response?.status;
-            const msg = err?.response?.data?.error || err?.message || 'Sunucuya ulaşılamadı';
-            setOverviewError(`Personel özet verisi alınamadı${status ? ` (HTTP ${status})` : ''}: ${msg}`);
+            if (!silent || !cached) {
+                const status = err?.response?.status;
+                const msg = err?.response?.data?.error || err?.message || 'Sunucuya ulaşılamadı';
+                setOverviewError(`Personel özet verisi alınamadı${status ? ` (HTTP ${status})` : ''}: ${msg}`);
+            }
         } finally {
             setLoading(false);
         }
@@ -173,10 +175,11 @@ export default function StaffDashboard() {
 
         let msgTimer = null;
         const scheduleRefresh = () => {
-            clearTimeout(msgTimer);
+            if (msgTimer) return;
             msgTimer = setTimeout(() => {
-                fetchOverview(true, true);
-            }, 1500);
+                msgTimer = null;
+                fetchOverview(true, false);
+            }, 5000);
         };
 
         socket.on('new_payment', () => fetchOverview(true, true));

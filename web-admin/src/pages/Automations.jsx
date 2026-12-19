@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Clock, Coins, Lock, MessageCircleHeart, Sparkles, Zap } from 'lucide-react';
+import { Camera, Clock, Coins, Lock, MessageCircleHeart, Sparkles, Zap } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { normalizeRole } from '../utils/mobile';
 import LockedPhotos from './LockedPhotos';
 import FirstBuyerPromiseTab from '../components/FirstBuyerPromiseTab';
 import CoinIdleTab from '../components/CoinIdleTab';
+import CoinDepletedPhotoTab from '../components/CoinDepletedPhotoTab';
 import AutoEngagementTab from '../components/AutoEngagementTab';
 import FakeScheduler from './FakeScheduler';
 
@@ -35,6 +36,15 @@ const ALL_ITEMS = [
         icon: Coins,
         badgeClass: 'from-emerald-500 to-teal-600 shadow-emerald-500/20',
         activeClass: 'bg-emerald-500/12 border-emerald-500/35 text-white',
+        roles: ['admin', 'super_admin', 'moderator'],
+    },
+    {
+        id: 'coin-depleted-photo',
+        label: 'Coin Bitince Kilitli Foto',
+        subtitle: 'Yeni üye coin 0 → 2 dk sonra',
+        icon: Camera,
+        badgeClass: 'from-pink-500 to-amber-500 shadow-pink-500/20',
+        activeClass: 'bg-pink-500/12 border-pink-500/35 text-white',
         roles: ['admin', 'super_admin', 'moderator'],
     },
     {
@@ -142,6 +152,7 @@ export default function Automations({ initialTab = 'locked-photos' }) {
                 )}
                 {activeTab === 'first-buyer-promise' && <FirstBuyerPromiseTab />}
                 {activeTab === 'coin-idle' && <CoinIdleTab />}
+                {activeTab === 'coin-depleted-photo' && <CoinDepletedPhotoTab />}
                 {activeTab === 'auto-engagement' && <AutoEngagementTab />}
                 {activeTab === 'scheduler' && (
                     <div className="[&>div]:p-0 [&>div]:max-w-none">

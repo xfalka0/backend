@@ -426,6 +426,12 @@ async function onUserBalanceDepleted({ io = null, userId }) {
     if (!userId) return { scheduled: false, reason: 'missing_user_id' };
     const userIdStr = String(userId);
 
+    // Also notify the Coin-Depleted Locked Photo automation (independent of promise enable state)
+    try {
+        const { onUserCoinDepleted } = require('./coinDepletedPhotoService');
+        onUserCoinDepleted({ io, userId }).catch(() => {});
+    } catch (_) {}
+
     try {
         const settings = await getPromiseSettings();
         if (!settings.is_enabled) return { scheduled: false, reason: 'disabled' };

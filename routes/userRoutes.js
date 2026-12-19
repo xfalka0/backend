@@ -164,10 +164,16 @@ router.post('/deduct-coins', authenticateToken, async (req, res) => {
                 balance: outcome.currentBalance,
                 required: enforcedAmount
             }).catch(() => {});
+            if (Number(outcome.currentBalance || 0) <= 0) {
+                require('../services/coinDepletedPhotoService').onUserCoinDepleted({ io: req.app.get('io'), userId }).catch(() => {});
+            }
         }
 
         if (outcome.status === 200) {
             console.log(`[DEDUCT-COINS] User ${userId} deducted ${enforcedAmount} coins for "${reason || resolvedFeature}". New balance: ${outcome.body.balance}`);
+            if (Number(outcome.body.balance || 0) <= 0) {
+                require('../services/coinDepletedPhotoService').onUserCoinDepleted({ io: req.app.get('io'), userId }).catch(() => {});
+            }
         }
 
         return res.status(outcome.status).json(outcome.body);

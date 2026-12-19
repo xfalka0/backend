@@ -82,10 +82,12 @@ const { startFirstBuyerPromiseSweeper, onCoinPurchaseCompleted, onUserBalanceDep
 const { startPendingChatReminderSweeper } = require('./services/pendingChatReminderService');
 const { startRetentionNotificationSweeper } = require('./services/retentionNotificationService');
 const { startCoinIdleSweeper, onUserReconnectedOrLogin } = require('./services/coinIdleReengagementService');
+const { startCoinDepletedPhotoSweeper } = require('./services/coinDepletedPhotoService');
 const adminLockedPhotosRoutes = require('./routes/adminLockedPhotos');
 const adminFirstBuyerPromiseRoutes = require('./routes/adminFirstBuyerPromise');
 const adminCoinIdleRoutes = require('./routes/adminCoinIdle');
 const adminAutoEngagementRoutes = require('./routes/adminAutoEngagement');
+const adminCoinDepletedPhotoRoutes = require('./routes/adminCoinDepletedPhoto');
 const dailyStreakRoutes = require('./routes/dailyStreakRoutes');
 const destinyMatchRoutes = require('./routes/destinyMatchRoutes');
 const profileCompletionRoutes = require('./routes/profileCompletionRoutes');
@@ -2219,6 +2221,7 @@ app.use('/api/admin/locked-photos', adminLockedPhotosRoutes);
 app.use('/api/admin/first-buyer-promise', adminFirstBuyerPromiseRoutes);
 app.use('/api/admin/coin-idle', adminCoinIdleRoutes);
 app.use('/api/admin/auto-engagement', adminAutoEngagementRoutes);
+app.use('/api/admin/coin-depleted-photo', adminCoinDepletedPhotoRoutes);
 app.use('/api/daily-streak', dailyStreakRoutes);
 app.use('/api/destiny-match', destinyMatchRoutes);
 app.use('/api/profile-completion', profileCompletionRoutes);
@@ -6172,6 +6175,7 @@ if (require.main === module) {
         startLockedPhotoPromoSweeper(io);
         startFirstBuyerPromiseSweeper(io);
         startCoinIdleSweeper(io);
+        startCoinDepletedPhotoSweeper(io);
         startPendingChatReminderSweeper();
         startRetentionNotificationSweeper();
         startDailySummaryScheduler(db);

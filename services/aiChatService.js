@@ -1138,20 +1138,20 @@ async function ensureAiColumns() {
 
 const DEFAULT_NUMARA_HOOK_TEXT = 'Kullanıcı sizinle numarasını paylaşmak için NUMARA PAYLAŞIMI onayında bulunmuştur. Numarayı görüntüleyebilmek için ONAY yazınız. (05** *** ** ** )';
 const NUMARA_MEETING_FOLLOWUPS = [
-    'numaramı attım detayları konuşalım ararsın',
-    'numaram geldi mi buluşma işini ordan netleştiririz ararsın beni',
-    'numaramı gönderdim detayları telefonla konuşuruz ararsın',
-    'numaram düştü mü sana müsait olunca ararsın konuşuruz'
+    'numaramı attım ordan yazarsın ararsın beni',
+    'numaram geldi mi buluşmayı ordan ayarlarız yazarsın',
+    'numaramı gönderdim ordan konuşuruz ararsın',
+    'numaram düştü mü sana müsait olunca ordan yazarsın'
 ];
 const NUMARA_GENERAL_FOLLOWUPS = [
-    'numaramı attım ordan devam edelim konuşmaya',
+    'numaramı attım ordan yazarsın',
+    'numaramı gönderdim ordan devam edelim konuşmaya',
     'numaram geldi mi onaylayınca ordan yazarsın',
-    'numaramı gönderdim görebildin mi ordan görüşelim',
     'numaram düştü mü sana ordan konuşalım biraz daha'
 ];
 const MEETING_CONTEXT_REGEX = /(buluş|kahve iç|çay iç|yemek y|görüşelim|dışarı çık|yanına gel|evim boş|ne zaman müsait|ne zaman buluş)/i;
 const AFFECT_WORDS_REGEX = /(aşkım|bebeğim|hayatım|sevgilim)/i;
-const FORBIDDEN_PUSHY_CALL_REGEX = /(çabuk.*ara|hemen ara|dayanamıyorum|aşkım|bebeğim)/i;
+const FORBIDDEN_PUSHY_CALL_REGEX = /(çabuk.*ara|hemen ara|dayanamıyorum|aşkım|bebeğim|\bdetay)/i;
 
 function pickNumaraFollowupFallback(historyMessages = []) {
     const historyText = historyMessages.map(m => m?.content || '').join(' ');
@@ -1197,10 +1197,10 @@ SOHBET GEÇMİŞİ:
 ${transcript}
 
 KURALLAR:
-1. Sohbetin üslubuna ve konusuna uyumlu yaz.
-2. ${hasMeetingContext ? 'Sohbette buluşma/kahve/plan konusu geçiyor: "numaramı attım detayları konuşalım ararsın" veya "numaram geldi mi buluşmayı ordan ayarlarız ararsın" gibi doğal bir mesaj yaz.' : 'Sohbetin akışına göre "numaramı attım ordan konuşalım" veya "numaram geldi mi ordan devam edelim" tarzı doğal bir mesaj yaz.'}
+1. Sadece kısa ve doğal yaz: "numaramı attım ordan yazarsın" veya "numaramı gönderdim ordan konuşalım" gibi olsun.
+2. ASLA "detay / detayları konuşalım" kelimesini kullanma.${hasMeetingContext ? ' Buluşma konusu geçse bile sadece "numaramı attım ordan yazarsın" veya "numaram geldi mi buluşmayı ordan ayarlarız" gibi yaz.' : ''}
 3. ${userUsedAffection ? 'Sohbette samimi hitap varsa ölçülü koruyabilirsin.' : 'Sohbette "aşkım", "bebeğim", "hayatım" gibi kelimeler KULLANILMAMIŞ. Sen de ASLA "aşkım", "bebeğim" deme!'}
-4. ASLA "çabuk ara", "çabuk çabuk ara", "hemen ara", "dayanamıyorum" gibi yapay/aceleci ifadeler kullanma.
+4. ASLA "çabuk ara", "çabuk çabuk ara", "hemen ara", "dayanamıyorum", "detay" gibi ifadeler kullanma.
 5. Tamamen küçük harf kullan, noktalama işareti koyma, en fazla 8-12 kelimelik tek kısa cümle yaz; SADECE cümleyi yaz, kural uygunluğu veya kelime sayısı notu EKLEME!`;
 
     try {

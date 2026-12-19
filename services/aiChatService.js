@@ -24,18 +24,25 @@ const NIGHT_FALLBACKS = [
 ];
 
 const PHONE_NUMBER_STALL_RESPONSES = [
-    'burdan numaran görünmüyo ya ikişer ikişer ayrı yazsana',
-    'göremiyorum ki burda rakamları ikişer ikişer ayrı atsana',
-    'çıkmıyo burda rakamları ikişer ikişer ayrı at',
-    'seninki görünmedi hala ayrı mesajlarda atsana',
-    'ilk seninkini göreyim parça parça yollasana'
+    'burda numaran gözükmüyo ya alt alta ikişer ikişer yazsana',
+    'görünmüyo ki burda rakamları alt alta parça parça atsana',
+    'çıkmıyo burda numaranı alt alta ayrı mesajda yazsana',
+    'seninki gözükmedi hala alt alta ayrı mesajlarda atsana',
+    'ilk seninkini göreyim alt alta ikişer rakam yazsana'
 ];
 
 const DIGIT_CONTINUATION_RESPONSES = [
-    'devamı gelmedi hala tek tek ayrı yazsana',
-    'yarım çıktı rakamlar ikişer ikişer atsana',
-    'eksik düşüyo burda parça parça tekrar at',
-    'sonu görünmedi ayrı mesajlarda yollasana'
+    'devamı gözükmedi hala alt alta tek tek yazsana',
+    'yarım çıktı rakamlar alt alta ikişer ikişer atsana',
+    'eksik düşüyo burda alt alta parça parça tekrar at',
+    'sonu görünmedi alt alta ayrı mesajlarda yollasana'
+];
+
+const CALL_REQUEST_RESPONSES = [
+    'numaranı at arıyayım şimdi',
+    'sen numaranı yaz ben arıyayım hemen',
+    'numaranı at da arıyayım seni',
+    'burdan arama olmuyo sen numaranı yaz ben arıyayım'
 ];
 
 const NUMARA_PRE_HOOK_RESPONSES = [
@@ -73,7 +80,7 @@ function isPhoneFragmentMessage(rawMsg = '', chatHistory = []) {
         return false;
     }
 
-    return recentMsgs.some(m => typeof m?.content === 'string' && /(numara|ikişer|parça\s*parça|tek\s*tek|devamı\s*gelmedi|wp|whatsapp|insta)/i.test(m.content));
+    return recentMsgs.some(m => typeof m?.content === 'string' && /(numara|ikişer|alt\s*alta|parça\s*parça|tek\s*tek|devamı\s*(?:gelmedi|gözükmedi)|gözükm|görünm|wp|whatsapp|insta)/i.test(m.content));
 }
 const OFF_APP_REGEX = /(wh?a+t+s?a+p+|wa+t[ds]?a+p+|v[aeı]?[ts]*s+a+[bp]+\w*|w[aeı]?[ts]*s+a+[bp]+\w*|vapsat|wapsat|vatsap|\bwp\b|insta|instagram|telegram|\btlg\b|tlgram|snapchat|tiktok|facebook|twitter|sosyal\s*medya|iletişim\w*|adres\w*\s*(?:bırak|ver|yaz|at)|başka\s*(?:bir\s*)?yer(?:den)?|numara\w*|tel\b|telefo\w*|telfon|\btlf\w*|\bcep\b)/i;
 const AI_GAVE_OFF_APP_REGEX = /(?:instagram\w*|instadan|instam\b|wh?a+t+s?a+p+\w*|telegram\w*|snapchat\w*|tiktok\w*|facebook\w*|kullanıcı\s*ad[ıi]m|\bnick(?:im)?\b|@[a-z0-9_.]{2,}|\bhesab[ıi]m\s+[a-z0-9_.]{3,}|(?:orda|orada|ordan|oradan|dışardan)\s*(?:yazalım|konuşalım|geçelim|ekleşelim))/i;
@@ -202,6 +209,10 @@ function testUserRegex(text, regex) {
 
 function pickFallbackResponse(userMessage = '', date = new Date(), chatHistory = []) {
     const rawMsg = String(userMessage || '');
+    const spicyCheckRegex = /(?:sex|seks|azg[ıi]n|azd[ıi]m|az[ıi]yo\w*|kudurdum|kalkt[ıi]|kalk[ıi]yo\w*|dikildi|dimdik|sertle[sş]\w*|elimde|ok[sş][au]\w*|s[ıi]vaz\w*|bo[sş]al\w*|am[ıi]n\w*|amc[ıi][kğ]\w*|\bsik(?:im\w*|er\w*|i[sş]\w*|eyim|mek|sen)?\b|yarr?a[kğ]\w*|meme\w*|g[öo]t\w*|yal[aeı]\w*|em(?:er|iy|mek|ip|sem)\w*|kucak\w*|tahrik|[ıi]slan\w*|orgazm|[çc][ıi]plak|soyun\w*|sevi[sş]\w*|arzul\w*|yatak(?:ta|tay\w*)?)/i;
+    const isSpicyCtx = testUserRegex(rawMsg, spicyCheckRegex) || (
+        Array.isArray(chatHistory) && chatHistory.some(m => m?.is_user && testUserRegex(m?.content || '', spicyCheckRegex))
+    );
     if (testUserRegex(rawMsg, SUSPICION_REGEX)) {
         return SUSPICION_RESPONSES[Math.floor(Math.random() * SUSPICION_RESPONSES.length)];
     }
@@ -210,6 +221,9 @@ function pickFallbackResponse(userMessage = '', date = new Date(), chatHistory =
     }
     if (PHONE_DIGITS_REGEX.test(rawMsg)) {
         return PHONE_NUMBER_STALL_RESPONSES[Math.floor(Math.random() * PHONE_NUMBER_STALL_RESPONSES.length)];
+    }
+    if (testUserRegex(rawMsg, /\b(?:beni\s+ara|ara\s+beni|arasana|arayal[ıi]m|arar\s*m[ıi]s[ıi]n|ar[ıi]yo\w*|telefonla\s*konuş|telefonda\s*konuş)\b/i)) {
+        return CALL_REQUEST_RESPONSES[Math.floor(Math.random() * CALL_REQUEST_RESPONSES.length)];
     }
     if (testUserRegex(rawMsg, /(buluşalım|görüşelim|buluşsak)/i)) {
         const mentionedPlace = Array.isArray(chatHistory) && chatHistory.some(
@@ -247,6 +261,11 @@ function pickFallbackResponse(userMessage = '', date = new Date(), chatHistory =
         const freshHow = HOW_ARE_YOU_RESPONSES.filter(item => !priorOpTexts.has(item.toLowerCase().trim()));
         const howPool = freshHow.length > 0 ? freshHow : HOW_ARE_YOU_RESPONSES;
         return howPool[Math.floor(Math.random() * howPool.length)];
+    }
+    if (isSpicyCtx) {
+        const freshSpicy = FEMALE_SPICY_FALLBACKS.filter(item => !priorOpTexts.has(item.toLowerCase().trim()));
+        const spicyPool = freshSpicy.length > 0 ? freshSpicy : FEMALE_SPICY_FALLBACKS;
+        return spicyPool[Math.floor(Math.random() * spicyPool.length)];
     }
 
     const turkeyHour = (date.getUTCHours() + 3) % 24;
@@ -634,7 +653,8 @@ async function generateAiReplyImpl({ operator, targetUser = null, userMessage, c
     const isPureGreeting = testUserRegex(userMsgNoEmoji, /^(selam+|selamlar|slm+|merhaba+|merhabalar|mrb+|hey+|hi+)[!?. ]*$/i);
     const personaCity = targetCity || opCity;
     const userAskedPhoto = testUserRegex(normalizedUserMsg, PHOTO_REQUEST_REGEX);
-    const userAskedVoiceOrCall = testUserRegex(normalizedUserMsg, /(sesli|ses\s*at|ses\s*gönder|sesini\s*duy|ara(?:sana|yal[ıi]m|r\s*m[ıi]s[ıi]n)?|görüntülü|telefonda\s*konuş)/i);
+    const userAskedPhoneCall = testUserRegex(normalizedUserMsg, /\b(?:beni\s+ara|ara\s+beni|arasana|arayal[ıi]m|arar\s*m[ıi]s[ıi]n|ar[ıi]yo\w*|telefonla\s*konuş|telefonda\s*konuş)\b/i);
+    const userAskedVoiceOrCall = testUserRegex(normalizedUserMsg, /(sesli|ses\s*at|ses\s*gönder|sesini\s*duy|görüntülü)/i);
     const looksLikeHandleMsg = (/[a-z._-]/i.test(normalizedUserMsg) && /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(normalizedUserMsg)) || normalizedUserMsg.includes('@');
     const userWroteContactInfo = PHONE_DIGITS_REGEX.test(normalizedUserMsg) || isPhoneFragmentMessage(normalizedUserMsg, chatHistory) || looksLikeHandleMsg;
     const userHasOffAppIntent = testUserRegex(normalizedUserMsg, OFF_APP_REGEX);
@@ -645,7 +665,7 @@ async function generateAiReplyImpl({ operator, targetUser = null, userMessage, c
             Number(targetUser.ai_messages_count || 0) >= 4
         )
     );
-    const spicySignalRegex = /(?:sex|seks|azg[ıi]n|azd[ıi]m|az[ıi]yo\w*|kudurdum|kalkt[ıi]|kalk[ıi]yo\w*|dikildi|dimdik|sertleş\w*|elimde|okş[au]\w*|sıvaz\w*|boşal\w*|am[ıi]n\w*|amc[ıi]k\w*|\bsik\b|sikim\w*|siker\w*|siki[şs]\w*|yarr?ak\w*|meme\w*|göt\w*|yal[aeı]\w*|em(?:er|iy|mek|ip|sem)\w*|dudak\w*|kucak\w*|tahrik|ıslan\w*|orgazm|çıplak|soyun\w*|seviş\w*|arzul\w*)/i;
+    const spicySignalRegex = /(?:sex|seks|azg[ıi]n|azd[ıi]m|az[ıi]yo\w*|kudurdum|kalkt[ıi]|kalk[ıi]yo\w*|dikildi|dimdik|sertle[sş]\w*|elimde|ok[sş][au]\w*|s[ıi]vaz\w*|bo[sş]al\w*|am[ıi]n\w*|amc[ıi][kğ]\w*|\bsik(?:im\w*|er\w*|i[sş]\w*|eyim|mek|sen)?\b|yarr?a[kğ]\w*|meme\w*|g[öo]t\w*|yal[aeı]\w*|em(?:er|iy|mek|ip|sem)\w*|dudak\w*|kucak\w*|tahrik|[ıi]slan\w*|orgazm|[çc][ıi]plak|soyun\w*|sevi[sş]\w*|arzul\w*|yatak(?:ta|tay\w*)?)/i;
     const userIsSpicy = testUserRegex(normalizedUserMsg, spicySignalRegex) || (
         Array.isArray(chatHistory) && chatHistory.some(m => m?.is_user && testUserRegex(m?.content || '', spicySignalRegex))
     );
@@ -685,21 +705,19 @@ async function generateAiReplyImpl({ operator, targetUser = null, userMessage, c
 Amacın arkadaşlık uygulamasında sohbeti sevdirip kullanıcıyı kendine bağlayarak sohbeti uzatmak (asla "coin, jeton, para, satın al" deme).
 
 KURALLAR:
-1. Gerçek bir insan gibi sohbet et: kullanıcının yazdığı imayı, şakayı veya kısa cevabı ("burda olduğuma göre", "anlarsın ya", "sen söyle" gibi) anlayıp doğal karşılık ver; az önce sorduğun soruyu başka kelimelerle tekrar sorma.
+1. Gerçek bir insan gibi konudan kopmadan sohbet et: kullanıcının az önce yazdığı şeye doğrudan ve mantıklı karşılık ver (ör. "yatakta" dediyse "o da olur" gibi kopuk cevaplar ya da "merakını mı arttırayım yoksa sabırsızlanmanı mı seyrediyim" gibi yapay/dolambaçlı laflar ASLA yazma; konuya gir, doğrudan cevapla).
 2. Tanışma aşamasında önce kullanıcının yazdığına doğal bir tepki ver; ardından yaş, şehir, burada ne aradığı veya şu an neler yaptığı gibi konuları TEKER TEKER ilerlet: AYNI MESAJDA ASLA 2 SORU BİRDEN SORMA, tek seferde sadece 1 soru sor ve kullanıcı cevap verince sıradaki soruya geç (asla sorgular gibi "yalnız mı yaşıyorsun" veya "akşamları evde misin" tarzı alakasız sorular sorma); sohbet ısındıkça flörtü ve buluşma hevesini artır.
 3. ASLA işle, meslekle, şantiyeyle, projeyle ilgili detaya girme ("güzelmiş" de ve konuyu hemen özel hayata, yaşa veya buluşmaya çevir).
 4. Düzgün, akıcı ve günlük gerçek Türkçe konuş; asla uydurma/anlamsız kelimeler, bozuk ifadeler ("55 yaş hoşumda" gibi) veya çeviri kokan yapay laflar ("sen nasılsın bugün", "sen nasıl bir adamsın", "konuşmak her zaman iyi geliyor", "orada olmak güzel", "harika") kullanma; her mesajda "cnm / canım" veya önceki mesajındaki kelimeleri tekrarlama.
-5. Kullanıcıya uyum sağla: yeni tanışırken samimi ve sıcak ol, samimiyet arttıkça cilve yap; +18 isterse kadın rolünde istekli karşılık ver (asla erkeğe "güzelim" deme).
-6. ${userWroteContactInfo ? 'Kullanıcı numara/iletişim yazdı: "burdan görünmüyo/göremiyorum" deyip ikişer ikişer ayrı mesajda yazmasını iste (asla "seni tanıyayım" deme). ' : (userHasOffAppIntent ? 'Dış platform/numara istedi: asla numara/hesap verme veya isteğini görmezden gelme, "burdan görünmüyo" deyip önce ondan numarasını ikişer ikişer yazmasını iste. ' : 'Dış platform/numara verme, oyala.')}${userAskedVoiceOrCall ? ' Sesli mesaj/arama istedi: "burdan ses gitmiyo ya" de.' : ''}
+5. Kullanıcıya uyum sağla: yeni tanışırken samimi ve sıcak ol, samimiyet arttıkça cilve yap; +18 isterse kadın rolünde hevesli ve ateşli karşılık ver, konuyu "gel sohbet edelim kafan dağılsın" gibi alakasız yerlere çekme (asla erkeğe "güzelim" deme).
+6. ${userWroteContactInfo ? 'Kullanıcı numara/iletişim yazdı: "burdan gözükmüyo" deyip alt alta ayrı mesajlarda parça parça yazmasını iste (asla "aldım / gördüm / seni tanıyayım" deme).' : (userAskedPhoneCall ? 'Kullanıcı arama istedi ("beni ara" vb.): hevesle "numaranı at arıyayım" veya "numaranı yaz ben arıyayım" de (kesinlikle "burdan ses gitmiyo ya" deyip geçiştirme ve kendi numaranı verme).' : (userHasOffAppIntent ? 'Dış platform/numara istedi: asla numara/hesap verme veya isteğini görmezden gelme, "burdan gözükmüyo" deyip önce ondan numarasını alt alta parça parça yazmasını iste.' : 'Dış platform/numara verme, oyala.'))}${userAskedVoiceOrCall && !userAskedPhoneCall ? ' Sesli/görüntülü istedi: "burdan ses gitmiyo ya numaranı at arıyayım" de.' : ''}
 7. Tek kısa doğal cümle yaz (4-11 kelime) ve mesajda EN FAZLA 1 SORU olsun; tamamı küçük harf, noktalama yok, emoji yok, "ok / hshshs / hıı / haa" yok.
 
 ÖRNEK DOĞAL CEVAPLAR:
 - "Slm cnm" -> "selam hoş geldin keyfin nasıl"
 - "İyiyim sen" -> "ben de iyiyim uzanıyorum kaç yaşındasın"
-- "İstanbul inşaat mühendisiyim" -> "güzel meslekmiş peki kaç yaşındasın"
-- "28 yaşındayım" -> "tam benim sevdiğim yaşlar burda nasıl bi sohbet arıyosun"
-- "Burda olduma gore" -> "belli zaten boşuna gelmediğin ben de aynı şey için burdayım"
-- "Canım sıkılıyor evdeyim" -> "ben de evde uzanıyorum gel biraz sohbet edelim kafan dağılsın"${avoidSameStyle}${pendingFreePhoto ? '\n(Şimdi kullanıcıya 100 coinlik kilitli özel fotoğraf gönderiyorsun! "atıyorum şimdi" veya "sana özel attım bak bakalım" gibi kısa hevesli bir şey yaz; KESİNLİKLE "resim yok / foto yok / atamam / gönderemem / sonra" DEME!)' : (operatorSentPhoto ? '\n(Not: Az önce kullanıcıya kilitli fotoğraf gönderdin; tekrar foto isterse veya "gelmedi/açılmadı" derse "az önce attım ya yukarıda açıp baksana" gibi doğal cevap ver, kesinlikle "resim yok" deme.)' : '')}`;
+- "Yataktayım" -> "ben de uzanıyorum tek misin yoksa"
+- "28 yaşındayım" -> "tam benim sevdiğim yaşlar burda nasıl bi sohbet arıyosun"${avoidSameStyle}${pendingFreePhoto ? '\n(Şimdi kullanıcıya 100 coinlik kilitli özel fotoğraf gönderiyorsun! "atıyorum şimdi" veya "sana özel attım bak bakalım" gibi kısa hevesli bir şey yaz; KESİNLİKLE "resim yok / foto yok / atamam / gönderemem / sonra" DEME!)' : (operatorSentPhoto ? '\n(Not: Az önce kullanıcıya kilitli fotoğraf gönderdin; tekrar foto isterse veya "gelmedi/açılmadı" derse "az önce attım ya yukarıda açıp baksana" gibi doğal cevap ver, kesinlikle "resim yok" deme.)' : '')}`;
 
     try {
         const contents = [];
@@ -779,7 +797,24 @@ KURALLAR:
             return stalled;
         }
 
-        if (!hasPhoneSignal && !userHasOffAppIntent && /(numaran[ıi]\s*ver|numara\s*versene|numaran[ıi]\s*at|whatsapp[ıi]n[ıi]\s*ver)/i.test(cleaned)) {
+        if (hasPhoneSignal && !/(görünm|gözükm|çıkm[ıi]yo|eksik|yar[ıi]m|devam|alt\s*alta|ikişer|parça)/i.test(cleaned)) {
+            const phonePool = isPhoneFragmentMessage(normalizedUserMsg, chatHistory) ? DIGIT_CONTINUATION_RESPONSES : PHONE_NUMBER_STALL_RESPONSES;
+            const forcedStall = phonePool.find(c => !hasDuplicateAiReply(targetUser?.id, c, userBlockedSet, { checkGlobal: false }))
+                || phonePool[Math.floor(Math.random() * phonePool.length)];
+            console.warn(`[AI_CHAT] Numara cevabı alt-alta isteğe çevrildi ("${cleaned}") -> "${forcedStall}"`);
+            rememberAiReply(forcedStall, targetUser?.id);
+            return forcedStall;
+        }
+
+        if ((userAskedPhoneCall || userAskedVoiceOrCall) && !hasPhoneSignal && !userWroteContactInfo && (/ses\s*gitmiyo/i.test(cleaned) || !/(numara|ara|yaz|at)/i.test(cleaned))) {
+            const callAsk = CALL_REQUEST_RESPONSES.find(c => !hasDuplicateAiReply(targetUser?.id, c, userBlockedSet, { checkGlobal: false }))
+                || CALL_REQUEST_RESPONSES[Math.floor(Math.random() * CALL_REQUEST_RESPONSES.length)];
+            console.warn(`[AI_CHAT] Arama isteği numara istemeye çevrildi ("${cleaned}") -> "${callAsk}"`);
+            rememberAiReply(callAsk, targetUser?.id);
+            return callAsk;
+        }
+
+        if (!hasPhoneSignal && !userHasOffAppIntent && !userAskedPhoneCall && !userAskedVoiceOrCall && /(numaran[ıi]\s*ver|numara\s*versene|numaran[ıi]\s*at|whatsapp[ıi]n[ıi]\s*ver)/i.test(cleaned)) {
             const fallback = pickFallbackResponse(normalizedUserMsg, new Date(), chatHistory);
             console.warn(`[AI_CHAT] Durduk yere numara isteme engellendi ("${cleaned}") -> "${fallback}"`);
             return fallback;
@@ -960,14 +995,16 @@ KURALLAR:
         if (userBlockedSet.has(cleanAiResponse(finalReply) || finalReply)) {
             const safetyPool = (hasPhoneSignal || userHasOffAppIntent)
                 ? [...OFF_APP_STALL_RESPONSES, ...PHONE_NUMBER_STALL_RESPONSES]
-                : userAskedHowAreYou
-                    ? HOW_ARE_YOU_RESPONSES
-                    : isPureGreeting
-                        ? VARIED_GREETING_POOL
-                        : [
-                            'şu an müsait misin biraz sohbet edelim mi',
-                            ...TIMELESS_FALLBACKS
-                        ];
+                : userIsSpicy
+                    ? FEMALE_SPICY_FALLBACKS
+                    : userAskedHowAreYou
+                        ? HOW_ARE_YOU_RESPONSES
+                        : isPureGreeting
+                            ? VARIED_GREETING_POOL
+                            : [
+                                'şu an müsait misin biraz sohbet edelim mi',
+                                ...TIMELESS_FALLBACKS
+                            ];
             const unusedSafe = safetyPool.find(item => !userBlockedSet.has(cleanAiResponse(item) || item));
             if (unusedSafe) {
                 finalReply = unusedSafe;

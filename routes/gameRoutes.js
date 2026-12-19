@@ -580,11 +580,12 @@ router.get('/mines/admin', authenticateToken, authorizeRole('admin', 'super_admi
                    COALESCE(u.display_name, u.name, u.username, r.user_id) as player_name
             FROM mines_game_sessions r
             LEFT JOIN users u ON u.id::TEXT = r.user_id::TEXT
+            CROSS JOIN (SELECT logs_reset_at FROM mines_game_settings WHERE id = 1) cfg
             WHERE r.status IN ('cashed_out', 'busted')
-              AND ($1::timestamp IS NULL OR r.created_at >= $1::timestamp)
+              AND (cfg.logs_reset_at IS NULL OR r.created_at >= cfg.logs_reset_at)
             ORDER BY r.created_at DESC
             LIMIT 25
-        `, [settings.logs_reset_at || null]);
+        `);
 
         res.json({
             settings,

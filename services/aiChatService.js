@@ -352,11 +352,25 @@ function getOpenRouterApiKeys() {
 }
 
 const SPICY_OPENROUTER_MODELS = [
+    ...(process.env.OPENROUTER_SPICY_MODEL ? [String(process.env.OPENROUTER_SPICY_MODEL).trim()] : []),
+    'x-ai/grok-4.20',
+    'x-ai/grok-4.3',
     'deepseek/deepseek-chat-v3-0324',
     'mistralai/mistral-small-2603',
-    'x-ai/grok-4.20'
 ];
-const OPENAI_REFUSAL_REGEX = /(?:bunu yapamam|yardımcı olamam|yakışmıyor|saygı lütfen|konuşmayı.*tercih etmiyorum|uygunsuz|müstehcen|cinsel içerik|üzgünüm ama|bu konuda.*konuş)/i;
+const OPENAI_REFUSAL_REGEX = /(?:bunu yapamam|yardımcı olamam|yakışmıyor|saygı(?:lı\s+ol|\s+lütfen)|edeb\w*|sınırını|konuşmayı.*tercih etmiyorum|(?:bu\s+(?:tür|tarz)|böyle)\s*(?:konular\w*|şeyler\w*).*(?:konuşmayalım|girmeyelim|yazmayalım|istemiyorum|sevmiyorum|hoşlanmıyorum)|konuşmak\s+istemiyorum|(?:farklı|başka|normal)\s*(?:konular|şeyler)\s*konuşalım|uygunsuz|müstehcen|cinsel\s*içerik|üzgünüm\s*ama|bu\s+konuda.*konuş)/i;
+
+const spicyStickyChats = new Set();
+function markChatSpicySticky(chatId, userId) {
+    if (spicyStickyChats.size > 2000) spicyStickyChats.clear();
+    if (chatId) {
+        spicyStickyChats.add(String(chatId));
+        db.query('UPDATE chats SET ai_spicy_mode = TRUE WHERE id = $1 AND COALESCE(ai_spicy_mode, FALSE) = FALSE', [chatId]).catch(() => {});
+    }
+    if (userId) {
+        spicyStickyChats.add(`u:${String(userId)}`);
+    }
+}
 
 async function callOpenRouterWithFallback({ apiKeys, systemInstruction, contents, temperature = 0.8, maxOutputTokens = 100, timeoutMs = 8000, modelsOverride = null }) {
     const keysInput = Array.isArray(apiKeys) && apiKeys.length > 0 ? apiKeys : getOpenRouterApiKeys();
@@ -414,8 +428,9 @@ async function callOpenRouterWithFallback({ apiKeys, systemInstruction, contents
                         model,
                         messages: chatMessages,
                         temperature,
-                        max_tokens: maxOutputTokens,
-                        frequency_penalty: 0.1
+                        max_tokens: model.startsWith('x-ai/grok') ? Math.max(maxOutputTokens, 160) : maxOutputTokens,
+                        frequency_penalty: 0.1,
+                        ...(model.startsWith('x-ai/grok') ? { reasoning: { enabled: false, exclude: true } } : {})
                     })
                 });
                 clearTimeout(timeout);
@@ -603,7 +618,7 @@ async function generateAiReply(args) {
     }
 }
 
-async function generateAiReplyImpl({ operator, targetUser = null, userMessage, chatHistory = [], bannedReplies = [], pendingFreePhoto = false }) {
+async function generateAiReplyImpl({ operator, targetUser = null, userMessage, chatHistory = [], bannedReplies = [], pendingFreePhoto = false, chatId = null, initialSpicyMode = false }) {
     const openRouterKeys = getOpenRouterApiKeys();
     const apiKeys = isGeminiChatEnabled() ? getGeminiApiKeys() : [];
     if (openRouterKeys.length === 0 && apiKeys.length === 0) {
@@ -665,10 +680,16 @@ async function generateAiReplyImpl({ operator, targetUser = null, userMessage, c
             Number(targetUser.ai_messages_count || 0) >= 4
         )
     );
-    const spicySignalRegex = /(?:sex|seks|azg[ıi]n|azd[ıi]m|az[ıi]yo\w*|kudurdum|kalkt[ıi]|kalk[ıi]yo\w*|dikildi|dimdik|sertle[sş]\w*|elimde|ok[sş][au]\w*|s[ıi]vaz\w*|bo[sş]al\w*|am[ıi]n\w*|amc[ıi][kğ]\w*|\bsik(?:im\w*|er\w*|i[sş]\w*|eyim|mek|sen)?\b|yarr?a[kğ]\w*|meme\w*|g[öo]t\w*|yal[aeı]\w*|em(?:er|iy|mek|ip|sem)\w*|dudak\w*|kucak\w*|tahrik|[ıi]slan\w*|orgazm|[çc][ıi]plak|soyun\w*|sevi[sş]\w*|arzul\w*|yatak(?:ta|tay\w*)?)/i;
-    const userIsSpicy = testUserRegex(normalizedUserMsg, spicySignalRegex) || (
-        Array.isArray(chatHistory) && chatHistory.some(m => m?.is_user && testUserRegex(m?.content || '', spicySignalRegex))
-    );
+    const spicySignalRegex = /(?:sex\w*|seks\w*|sanal\w*|azg[ıi]n\w*|azd[ıi]r\w*|azd[ıi]m|az[ıi]yo\w*|kudurdum|kalkt[ıi]|kalk[ıi]yo\w*|dikildi|dimdik|sertle[sş]\w*|elimde|ok[sş][au]\w*|s[ıi]vaz\w*|bo[sş]al\w*|am[ıi]n\w*|amc[ıi][kğ]\w*|\bsik(?:im\w*|er\w*|i[sş]\w*|eyim|mek|sen)?\b|yarr?a[kğ]\w*|meme\w*|g[öo]t\w*|yal[aeı]\w*|em(?:er|iy|mek|ip|sem)\w*|dudak\w*|kucak\w*|tahrik|[ıi]slan\w*|orgazm|[çc][ıi]plak|soyun\w*|sevi[sş]\w*|arzul\w*|yatak(?:ta|tay\w*)?)/i;
+    const isAlreadyStickySpicy = Boolean(initialSpicyMode)
+        || Boolean(chatId && spicyStickyChats.has(String(chatId)))
+        || Boolean(targetUser?.id && spicyStickyChats.has(`u:${String(targetUser.id)}`));
+    const userIsSpicy = isAlreadyStickySpicy
+        || testUserRegex(normalizedUserMsg, spicySignalRegex)
+        || (Array.isArray(chatHistory) && chatHistory.some(m => m?.content && testUserRegex(m.content, spicySignalRegex)));
+    if (userIsSpicy && !isAlreadyStickySpicy) {
+        markChatSpicySticky(chatId, targetUser?.id);
+    }
 
     const userBlockedSet = new Set();
     for (const r of getUserRecentAiReplies(targetUser?.id)) {
@@ -879,13 +900,14 @@ KURALLAR:
 
         let retriedThisTurn = false;
         if (OPENAI_REFUSAL_REGEX.test(finalReply)) {
-            console.warn(`[AI_CHAT] Model sansür/reddetme yakalandı ("${finalReply}"), sansürsüz modele geçiliyor...`);
+            console.warn(`[AI_CHAT] Model sansür/reddetme yakalandı ("${finalReply}"), Grok moduna kalıcı geçiliyor...`);
+            markChatSpicySticky(chatId, targetUser?.id);
             retriedThisTurn = true;
             const uncensoredRes = await generateTextWithAi({
                 systemInstruction,
                 contents,
                 temperature: 0.75,
-                maxOutputTokens: 90,
+                maxOutputTokens: 160,
                 timeoutMs: 7000,
                 modelsOverride: SPICY_OPENROUTER_MODELS
             });
@@ -1066,6 +1088,7 @@ async function ensureAiColumns() {
             await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_hook_operator_id INTEGER');
             await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS last_locked_promo_at TIMESTAMPTZ');
             await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_hook_sent_at TIMESTAMPTZ');
+            await db.query('ALTER TABLE chats ADD COLUMN IF NOT EXISTS ai_spicy_mode BOOLEAN DEFAULT FALSE');
         })().catch((err) => {
             aiColumnsPromise = null;
             throw err;
@@ -1803,14 +1826,16 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
             `SELECT u.id, u.username, u.display_name, u.age, u.city, u.job, u.interests, u.role, u.gender, u.balance,
                     COALESCE(u.ai_messages_count, 0) as ai_messages_count,
                     COALESCE(u.ai_hook_sent, false) as ai_hook_sent,
+                    COALESCE(ch.ai_spicy_mode, false) as ai_spicy_mode,
                     EXISTS (
                         SELECT 1 FROM payments p
                         WHERE p.user_id::text = u.id::text
                           AND COALESCE(p.status, 'completed') = 'completed'
                     ) as has_real_payment
              FROM users u
+             LEFT JOIN chats ch ON ch.id = $2
              WHERE u.id = $1`,
-            [userId]
+            [userId, chatId]
         );
         if (userRes.rows.length === 0) {
             releaseAiChatLockAndRunNext(chatIdStr, userIdStr);
@@ -1977,7 +2002,9 @@ async function executeAiAutoReply({ io, chatId, userId, operatorId, userMessage 
                 userMessage: effectiveUserMessage,
                 chatHistory: chatHistory,
                 bannedReplies: bannedReplies,
-                pendingFreePhoto: Boolean(selectedFreePhoto)
+                pendingFreePhoto: Boolean(selectedFreePhoto),
+                chatId: chatIdStr,
+                initialSpicyMode: Boolean(user.ai_spicy_mode)
             });
         } catch (genErr) {
             if (io) {

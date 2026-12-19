@@ -2256,6 +2256,7 @@ const Chats = () => {
                                             <div className="flex items-center gap-1.5 mt-1">
                                                 {chat.operator_avatar && (
                                                     <img
+                                                        key={`reg-op-av-${chat.id}-${chat.operator_avatar}`}
                                                         src={chat.operator_avatar}
                                                         alt={chat.operator_name}
                                                         className="w-4 h-4 rounded-full object-cover border border-amber-400/40 shrink-0"
@@ -3140,19 +3141,21 @@ const Chats = () => {
                         {/* Compact Operator Strip */}
                         <div className="p-2.5 bg-[#090b16]/90 border border-rose-400/20 rounded-2xl flex items-center gap-3">
                             <div className="relative shrink-0">
-                                <div className="w-9 h-9 rounded-xl overflow-hidden border border-rose-400/40 bg-[#0d1020]">
+                                <div key={`op-wrap-${selectedChat.id}-${selectedChat.operator_avatar || 'none'}`} className="w-9 h-9 rounded-xl overflow-hidden border border-rose-400/40 bg-[#0d1020]">
                                     {selectedChat.operator_avatar ? (
                                         <img
+                                            key={`op-av-${selectedChat.id}-${selectedChat.operator_avatar}`}
                                             src={selectedChat.operator_avatar}
                                             alt={selectedChat.operator_name}
                                             className="w-full h-full object-cover"
                                             onError={(e) => {
                                                 e.target.style.display = 'none';
-                                                e.target.nextSibling.style.display = 'flex';
+                                                if (e.target.nextSibling) e.target.nextSibling.style.display = 'flex';
                                             }}
                                         />
                                     ) : null}
                                     <div
+                                        key={`op-fb-${selectedChat.id}-${selectedChat.operator_avatar || 'none'}`}
                                         className="w-full h-full bg-gradient-to-br from-fuchsia-600 to-pink-600 flex items-center justify-center"
                                         style={{ display: selectedChat.operator_avatar ? 'none' : 'flex' }}
                                     >

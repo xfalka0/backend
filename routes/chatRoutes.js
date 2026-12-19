@@ -139,7 +139,7 @@ const ADMIN_CHAT_SELECT = `
         u.bio as user_bio,
         u.city as user_city,
         COALESCE(op.display_name, op.username, 'Bilinmeyen Operatör') as operator_name,
-        op.avatar_url as operator_avatar,
+        COALESCE(NULLIF(TRIM(op.avatar_url), ''), NULLIF(TRIM(to_jsonb(oper.photos)->>0), '')) as operator_avatar,
         op.city as operator_city,
         op.age as operator_age,
         op.gender as operator_gender,
@@ -156,6 +156,7 @@ const ADMIN_CHAT_SELECT = `
     FROM chats c
     LEFT JOIN users u ON c.user_id = u.id
     LEFT JOIN users op ON c.operator_id = op.id
+    LEFT JOIN operators oper ON oper.user_id::text = op.id::text
     LEFT JOIN LATERAL (
         SELECT content, content_type, sender_id, created_at
         FROM messages
@@ -352,7 +353,7 @@ router.get('/admin/unanswered', authenticateToken, authorizeRole('admin', 'super
                 u.bio as user_bio,
                 u.city as user_city,
                 COALESCE(op.display_name, op.username, 'Bilinmeyen Operatör') as operator_name,
-                op.avatar_url as operator_avatar,
+                COALESCE(NULLIF(TRIM(op.avatar_url), ''), NULLIF(TRIM(to_jsonb(oper.photos)->>0), '')) as operator_avatar,
                 op.city as operator_city,
                 op.age as operator_age,
                 op.gender as operator_gender,
@@ -370,6 +371,7 @@ router.get('/admin/unanswered', authenticateToken, authorizeRole('admin', 'super
             JOIN chats c ON c.id = lm.id
             LEFT JOIN users u ON c.user_id = u.id
             LEFT JOIN users op ON c.operator_id = op.id
+            LEFT JOIN operators oper ON oper.user_id::text = op.id::text
             ORDER BY COALESCE(lm.last_message_time, c.last_message_at) DESC NULLS LAST`,
             [limit, offset]
         );

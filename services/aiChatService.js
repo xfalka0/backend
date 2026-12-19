@@ -8,12 +8,11 @@ const { resolveMessageForClient } = require('./r2StorageService');
 
 // Zamandan bağımsız flörtöz kısa mesaj havuzu (noktalamasız, tamamen küçük harf)
 const TIMELESS_FALLBACKS = [
-    'mesajını görünce bi heyecanlandım sen napıyorsun',
-    'evde uzanıyorum öyle canım fena sıkılıyor sen napıyorsun',
-    'yanımda olsan hiç fena olmazdı şu an',
-    'üzerimde rahat bi şeyle uzanıyorum mesajını bekliyordum',
-    'ayy çok tatlısın merak ettirdin kendini bana',
-    'biraz sohbet edelim mi çok iyi geldin şu an'
+    'selam naber nasıl gidiyo',
+    'iyiyim uzanıyorum öyle sen napıyosun',
+    'kahve içiyorum şimdi sen neler yapıyosun',
+    'canım sıkıldı biraz konuşalım mı',
+    'buralardayım öyle senin günün nasıl geçiyo'
 ];
 
 // Sadece geç gece saatlerinde (23:00 - 05:00 TR) havuza eklenen mesajlar
@@ -195,7 +194,7 @@ function trimToSingleQuestion(text) {
     return trimmed.length >= 6 ? trimmed : src;
 }
 
-const EMPTY_TALK_REGEX = /(?:serin\s*esiyo|esinti\w*|esiyor\s*baya|hava(?:lar)?\s*(?:çok\s*)?(?:sıcak|soğuk|serin|yağmur|güzel|kapalı|bozuk|açık)|(?:orası|burası)\s*(?:çok\s*)?(?:sıcak|serin|soğuk)|sıcaklık|rüzgar|yağış|oranın\s+nesi\s+meşhur|nerden\s+oraya\s+taşındın|bu\s+saatte\s+nasılsın|(?:sen\s+)?nas[ıi]ls[ıi]n\s+bugün|bugün\s+nas[ıi]ls[ıi]n|nas[ıi]l\s+bi?r?\s+adams[ıi]n|(?:nerelisin|memleket\s+nere).{0,25}(?:kaç\s+yaşındasın|yaş\s+kaç).{0,25}ne\s+iş|tanıştığıma\s+(?:çok\s+)?memnun\s+oldum|(?:^|\s)(?:harika|mükemmel|muhteşem|fevkalade|büyüleyici)(?:\s|$)|günümü\s*güzelleştir\w*|(?:her\s+zaman|hep)\s+iyi\s+gel\w*|her\s+an[ıi]\s+(?:özel|güzel)\s+k[ıi]l\w*|(?:konuşmak|sohbet\s*etmek)\s+(?:her\s+zaman|hep|çok)\s+(?:iyi|güzel|keyifli)|(?:sohbet\s+edecek|konuşacak)\s+(?:tatl[ıi]|kafa\s*dengi)\s+biri\s+ar[ıi]yorum|anlat[ıi]rs[ıi]n\s+m[ıi]|en\s+çok\s+ne\s+(?:güldürdü|mutlu\s+etti|sevindirdi|hoşuna\s+gitti|keyif\s+verdi|çekiyo)|bugün\s+seni\s+(?:ne|kim)\s+(?:güldürdü|mutlu\s+etti)|en\s+son\s+(?:neye|ne\s+zaman)\s+(?:güldün|sevindin|mutlu\s+oldun)|hayattaki\s+(?:en\s+büyük\s+)?hedefin|ağz[ıi]n\s+bal|merak\s+uyand[ıi]rd[ıi]n|\b(?:yine|tekrar|sonra|daha\s+sonra)\s+konuşal[ıi]m|\bgörüşürüz\b)/i;
+const EMPTY_TALK_REGEX = /(?:serin\s*esiyo|esinti\w*|esiyor\s*baya|hava(?:lar)?\s*(?:çok\s*)?(?:sıcak|soğuk|serin|yağmur|güzel|kapalı|bozuk|açık)|(?:orası|burası)\s*(?:çok\s*)?(?:sıcak|serin|soğuk)|sıcaklık|rüzgar|yağış|oranın\s+nesi\s+meşhur|nerden\s+oraya\s+taşındın|bu\s+saatte\s+nasılsın|(?:sen\s+)?nas[ıi]ls[ıi]n\s+bugün|bugün\s+nas[ıi]ls[ıi]n|nas[ıi]l\s+bi?r?\s+adams[ıi]n|(?:nerelisin|memleket\s+nere).{0,25}(?:kaç\s+yaşındasın|yaş\s+kaç).{0,25}ne\s+iş|tanıştığıma\s+(?:çok\s+)?memnun\s+oldum|(?:^|\s)(?:harika|mükemmel|muhteşem|fevkalade|büyüleyici)(?:\s|$)|günümü\s*güzelleştir\w*|(?:her\s+zaman|hep)\s+iyi\s+gel\w*|her\s+an[ıi]\s+(?:özel|güzel)\s+k[ıi]l\w*|(?:konuşmak|sohbet\s*etmek)\s+(?:her\s+zaman|hep|çok)\s+(?:iyi|güzel|keyifli)|(?:sohbet\s+edecek|konuşacak)\s+(?:tatl[ıi]|kafa\s*dengi)\s+biri\s+ar[ıi]yorum|anlat[ıi]rs[ıi]n\s+m[ıi]|en\s+çok\s+ne\s+(?:güldürdü|mutlu\s+etti|sevindirdi|hoşuna\s+gitti|keyif\s+verdi|çekiyo)|bugün\s+seni\s+(?:ne|kim)\s+(?:güldürdü|mutlu\s+etti)|en\s+son\s+(?:neye|ne\s+zaman)\s+(?:güldün|sevindin|mutlu\s+oldun)|hayattaki\s+(?:en\s+büyük\s+)?hedefin|ağz[ıi]n\s+bal|merak\s+uyand[ıi]rd[ıi]n|mesaj[ıi]n[ıi]\s+(?:görünce.*heyecanland|bekliyordum)|merak\s+ettirdin\s+kendini|çok\s+iyi\s+geldin\s+şu\s+an|üzerimde\s+rahat\s+bi|\b(?:yine|tekrar|sonra|daha\s+sonra)\s+konuşal[ıi]m|\bgörüşürüz\b)/i;
 const BAD_TURKISH_GRAMMAR_REGEX = /(?:^|\s)(?:(?:çıktım|gittim|geldim|oturdum|içtim|yattım|kaldım|baktım|yaptım|ettim)\s+m[ıiuü]|\p{L}{3,}(?:[ıiuü]rs[ıi]n|[ae]rs[ıi]n)\s+m[ıiuü])(?=\s|$)/iu;
 
 function toTrLower(text) {
@@ -259,6 +258,13 @@ function pickFallbackResponse(userMessage = '', date = new Date(), chatHistory =
             ? chatHistory.filter(m => !m?.is_user && m?.content).map(m => String(m.content).toLowerCase().trim())
             : []
     );
+    const greetClean = rawMsg.replace(/\p{Extended_Pictographic}/gu, '').trim();
+    if (testUserRegex(greetClean, /^(selam+|selamlar|slm+|merhaba+|merhabalar|mrb+|hey+|hi+)[!?. ]*$/i)) {
+        const simpleGreetings = ['selam naber', 'selam naber nasıl gidiyo', 'merhaba nasıl gidiyo', 'selam napıyosun'];
+        const freshGreet = simpleGreetings.filter(item => !priorOpTexts.has(item));
+        const gPool = freshGreet.length > 0 ? freshGreet : simpleGreetings;
+        return gPool[Math.floor(Math.random() * gPool.length)];
+    }
     if (testUserRegex(rawMsg, HOW_ARE_YOU_REGEX)) {
         const freshHow = HOW_ARE_YOU_RESPONSES.filter(item => !priorOpTexts.has(item.toLowerCase().trim()));
         const howPool = freshHow.length > 0 ? freshHow : HOW_ARE_YOU_RESPONSES;
@@ -746,7 +752,8 @@ async function generateAiReplyImpl({ operator, targetUser = null, userMessage, c
 - "Senin güzelliğin" -> "öyle mi dersin yakından görsen daha çok beğenirsin"
 - "Arayışın var galiba" -> "${cityCoffeeHint}"
 - "Yataktayım" -> "ben de uzanıyorum tek misin yoksa"`
-        : `- "Slm cnm" -> "selam hoş geldin keyfin nasıl"
+        : `- "Slm cnm" -> "selam naber nasıl gidiyo"
+- "Selam" -> "selam naber"
 - "İyiyim sen" -> "ben de iyiyim uzanıyorum${userKnownAge ? ' senin günün nasıl geçiyo' : ' kaç yaşındasın'}"
 - "Arayışın var galiba" -> "${cityCoffeeHint}"
 - "Yataktayım" -> "ben de uzanıyorum tek misin yoksa"
@@ -757,7 +764,7 @@ async function generateAiReplyImpl({ operator, targetUser = null, userMessage, c
 Amacın arkadaşlık uygulamasında sohbeti sevdirip kullanıcıyı kendine bağlayarak sohbeti uzatmak (asla "coin, jeton, para, satın al" deme).
 
 KURALLAR:
-1. Gerçek bir insan gibi konudan kopmadan sohbet et: kullanıcının az önce yazdığı şeye doğrudan ve mantıklı karşılık ver (ör. "yatakta" dediyse "o da olur" gibi kopuk cevaplar ya da "merakını mı arttırayım yoksa sabırsızlanmanı mı seyrediyim" gibi yapay/dolambaçlı laflar ASLA yazma; konuya gir, doğrudan cevapla). ${isOngoingChat ? 'Sohbet ZATEN devam ediyor: ASLA yeniden "hoş geldin" deme ve sohbeti bitirecek ("yine konuşalım mı / sonra konuşalım / görüşürüz") cümleler kurma.' : ''}
+1. Gerçek bir insan gibi konudan kopmadan sohbet et: kullanıcının az önce yazdığı şeye doğrudan ve mantıklı karşılık ver. Kullanıcı sadece "selam / merhaba" yazdıysa sade ve normal karşılık ver ("selam naber", "selam nasıl gidiyo" gibi); ASLA "mesajını görünce bi heyecanlandım", "mesajını bekliyordum", "çok iyi geldin" gibi sahte/abartılı laflar yazma. ${isOngoingChat ? 'Sohbet ZATEN devam ediyor: ASLA yeniden "hoş geldin" deme ve sohbeti bitirecek ("yine konuşalım mı / sonra konuşalım / görüşürüz") cümleler kurma.' : ''}
 2. Tanışma aşamasında önce kullanıcının yazdığına doğal bir tepki ver; kullanıcının profilinde zaten yazan veya sohbette az önce söylediği bilgileri (${userKnownAge ? 'yaşını ZATEN söyledi/biliyoruz, KESİNLİKLE tekrar "yaş kaç / kaç yaşındasın" diye sorma; ' : ''}${targetCity ? 'şehri ZATEN belli, ' : ''}önceki mesajları oku) ASLA tekrar sorma. Bilmediklerini TEKER TEKER ilerlet; AYNI MESAJDA ASLA 2 SORU BİRDEN SORMA. Kullanıcı "arayışın var galiba / erken değil mi" gibi takılırsa savunmaya geçip "ben de sohbet edecek tatlı biri arıyorum" gibi robotik kalıplar kurma; özgüvenli ve samimi ol ("${cityCoffeeHint}" veya "kafam uyuşan biriyle konuşmak hoşuma gidiyo" gibi doğal karşılık ver).
 3. ASLA işle, meslekle, şantiyeyle, projeyle ilgili detaya girme ("güzelmiş" de ve konuyu hemen özel hayata, yaşa veya buluşmaya çevir).
 4. Düzgün, akıcı ve günlük gerçek Türkçe konuş; bozuk ekler ("anlatırsın mı", "55 yaş hoşumda", "sende en çok ne çekiyo" gibi), anket/terapi soruları ("bugün seni en çok ne güldürdü", "seni ne mutlu etti", "en son neye sevindin") veya çeviri kokan/kitabi laflar ("ağzın bal toplamış", "bende merak uyandırdın", "ben de sohbet edecek tatlı biri arıyorum", "sen nasılsın bugün", "sen nasıl bir adamsın", "konuşmak her zaman iyi geliyor", "orada olmak güzel", "harika") ASLA kullanma; her mesajda "cnm / canım" veya önceki mesajındaki kelimeleri tekrarlama.
@@ -1613,14 +1620,11 @@ const HOW_ARE_YOU_RESPONSES = [
 ];
 
 const VARIED_GREETING_POOL = [
-    'selamm naber nasıl gidiyo',
-    'ooo kimler yazmış keyfin nasıl',
-    'hoşgeldinn napıyon bakalım',
-    'merhaba nasıl geçiyo vaktin',
-    'hey buralarda mıydın sen de',
-    'nbr tatlım nerelerdesin ya',
-    'slm canım yeni mi geldin',
-    'ayy tam da sıkılıyodum iyi geldin'
+    'selam naber',
+    'selam naber nasıl gidiyo',
+    'merhaba nasıl gidiyo',
+    'selam napıyosun',
+    'slm keyfin nasıl'
 ];
 
 const OPENING_STYLE_HINTS = [

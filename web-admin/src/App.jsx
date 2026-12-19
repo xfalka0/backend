@@ -1,5 +1,6 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import Sidebar from './components/Sidebar';
 import Navbar from './components/Navbar';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -113,6 +114,7 @@ const Layout = () => {
         });
     }, []);
     const isChatsPage = location.pathname === '/chats' || location.pathname === '/formatted-chats';
+    const isAdminOverview = location.pathname === '/' && ['admin', 'super_admin'].includes(normalizeRole(user?.role));
     const canViewChats = canAccessChatsRole(user?.role);
 
     if (isPhone && !isChatsPage && canViewChats) {
@@ -120,11 +122,21 @@ const Layout = () => {
     }
 
     return (
-        <div className="bg-[#05060f] min-h-screen text-white flex relative overflow-hidden">
-            {/* Global Background Aurora Effect */}
+        <div className={`${isAdminOverview ? 'bg-[#070b1a]' : 'bg-[#05060f]'} transition-colors duration-500 min-h-screen text-white flex relative overflow-hidden`}>
+            {/* Global Background Aurora Effect (Fiora default, Starloom indigo/teal/violet ONLY on Genel Bakış) */}
             <div className="fixed inset-0 pointer-events-none">
-                <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-rose-600/[0.07] blur-[150px] rounded-full animate-aurora" />
-                <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-fuchsia-700/[0.06] blur-[150px] rounded-full animate-aurora" style={{ animationDelay: '-5s' }} />
+                {isAdminOverview ? (
+                    <>
+                        <div className="absolute -top-[14%] left-[6%] w-[46%] h-[54%] bg-indigo-600/[0.20] blur-[140px] rounded-full animate-aurora" />
+                        <div className="absolute -top-[10%] right-[-8%] w-[44%] h-[52%] bg-teal-400/[0.15] blur-[145px] rounded-full animate-aurora" style={{ animationDelay: '-4s' }} />
+                        <div className="absolute bottom-[-16%] left-[22%] w-[48%] h-[46%] bg-fuchsia-600/[0.14] blur-[155px] rounded-full animate-aurora" style={{ animationDelay: '-8s' }} />
+                    </>
+                ) : (
+                    <>
+                        <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-rose-600/[0.07] blur-[150px] rounded-full animate-aurora" />
+                        <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-fuchsia-700/[0.06] blur-[150px] rounded-full animate-aurora" style={{ animationDelay: '-5s' }} />
+                    </>
+                )}
             </div>
 
             <Sidebar collapsed={sidebarCollapsed} onToggleCollapse={toggleSidebarCollapsed} />
@@ -132,9 +144,21 @@ const Layout = () => {
             <PaymentSoundListener />
             <main className={`flex-1 ${isPhone ? 'ml-0' : sidebarCollapsed ? 'ml-0 md:ml-[74px]' : 'ml-0 md:ml-64'} transition-[margin] duration-200 min-h-screen flex flex-col relative z-10 w-full min-w-0`}>
                 {!isChatsPage && !isPhone && <Navbar />}
-                <div key={location.pathname} className="flex-1 overflow-x-hidden flex flex-col page-enter">
-                    <Outlet />
-                </div>
+                {isChatsPage ? (
+                    <div key={location.pathname} className="flex-1 overflow-x-hidden flex flex-col">
+                        <Outlet />
+                    </div>
+                ) : (
+                    <motion.div
+                        key={location.pathname}
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                        className="flex-1 overflow-x-hidden flex flex-col"
+                    >
+                        <Outlet />
+                    </motion.div>
+                )}
                 {!isChatsPage && !isPhone && (
                     <footer className="hidden md:block p-10 text-center text-[11px] font-black uppercase tracking-[0.3em] text-slate-800 border-t border-white/5">
                         &copy; 2024 Falka Software Admin Dashboard • Premium Management Console

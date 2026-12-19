@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { useIsPhone, normalizeRole } from '../utils/mobile';
 import {
@@ -254,18 +255,29 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
                                                 to={item.path}
                                                 title={collapsed ? item.label : undefined}
                                                 className={`fiora-nav-item relative flex items-center ${collapsed ? 'justify-center px-0 py-2.5' : 'gap-2.5 px-3 py-2'} rounded-xl group ${active
-                                                        ? 'bg-gradient-to-r from-rose-500/[0.16] via-fuchsia-500/[0.08] to-transparent border border-rose-400/25 text-white shadow-[0_8px_22px_-8px_rgba(225,29,72,0.45)]'
+                                                        ? 'text-white'
                                                         : 'border border-transparent text-slate-400 hover:text-slate-100 hover:bg-white/[0.04]'
                                                     }`}
                                             >
                                                 {active && (
-                                                    <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-gradient-to-b from-rose-400 to-pink-500 shadow-[0_0_10px_rgba(244,63,94,0.9)] animate-dot-pulse" />
+                                                    <motion.span
+                                                        layoutId="fiora-sidebar-active-pill"
+                                                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                                                        className="absolute inset-0 rounded-xl bg-gradient-to-r from-rose-500/[0.18] via-fuchsia-500/[0.10] to-transparent border border-rose-400/30 shadow-[0_8px_22px_-8px_rgba(225,29,72,0.5)] pointer-events-none"
+                                                    />
                                                 )}
-                                                <div className={`${active ? 'text-rose-300' : 'text-slate-500 group-hover:text-slate-200 group-hover:scale-110'} transition-all duration-200 shrink-0`}>
+                                                {active && (
+                                                    <motion.span
+                                                        layoutId="fiora-sidebar-active-bar"
+                                                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                                                        className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-gradient-to-b from-rose-400 to-pink-500 shadow-[0_0_10px_rgba(244,63,94,0.9)] pointer-events-none"
+                                                    />
+                                                )}
+                                                <div className={`relative z-10 ${active ? 'text-rose-300' : 'text-slate-500 group-hover:text-slate-200 group-hover:scale-110'} transition-all duration-200 shrink-0`}>
                                                     {item.icon}
                                                 </div>
                                                 {!collapsed && (
-                                                    <span className={`text-[12.5px] font-semibold tracking-tight truncate ${active ? 'text-white font-bold' : ''}`}>
+                                                    <span className={`relative z-10 text-[12.5px] font-semibold tracking-tight truncate ${active ? 'text-white font-bold' : ''}`}>
                                                         {item.label}
                                                     </span>
                                                 )}

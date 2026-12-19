@@ -31,6 +31,12 @@ async function ensureMessageAttributionColumns() {
                 if (idxCheck.rows.length === 0) {
                     await db.query('CREATE INDEX IF NOT EXISTS idx_messages_chat_created ON messages (chat_id, created_at DESC)');
                 }
+                const chatIdxCheck = await db.query(
+                    `SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'chats' AND indexname = 'idx_chats_user_id_text' LIMIT 1`
+                );
+                if (chatIdxCheck.rows.length === 0) {
+                    await db.query('CREATE INDEX IF NOT EXISTS idx_chats_user_id_text ON chats ((user_id::text))').catch(() => {});
+                }
             } catch (err) {
                 columnsEnsuredPromise = null;
                 console.warn('[PAYMENT_ATTR] Column ensure warning:', err.message);
@@ -114,7 +120,7 @@ function buildAttributionLateralSubquery(userIdExpr, paymentTimeExpr) {
                             m.sent_by_staff_id
                         FROM messages m
                         WHERE m.chat_id = c.id
-                          AND m.sender_id <> ${userIdExpr}
+                          AND m.sender_id::text <> (${userIdExpr})::text
                           AND m.created_at <= ${paymentTimeExpr}
                           AND (
                               (
@@ -125,7 +131,7 @@ function buildAttributionLateralSubquery(userIdExpr, paymentTimeExpr) {
                                   SELECT 1
                                   FROM messages um
                                   WHERE um.chat_id = m.chat_id
-                                    AND um.sender_id = ${userIdExpr}
+                                    AND um.sender_id::text = (${userIdExpr})::text
                                     AND um.created_at >= m.created_at
                                     AND um.created_at <= ${paymentTimeExpr}
                               )
@@ -133,7 +139,7 @@ function buildAttributionLateralSubquery(userIdExpr, paymentTimeExpr) {
                         ORDER BY m.created_at DESC
                         LIMIT 1
                     ) m
-                    WHERE c.user_id = ${userIdExpr}
+                    WHERE c.user_id::text = (${userIdExpr})::text
                     ORDER BY m.created_at DESC
                     LIMIT 1
                 )
@@ -161,12 +167,12 @@ function buildAttributionLateralSubquery(userIdExpr, paymentTimeExpr) {
                             m.sent_by_staff_id
                         FROM messages m
                         WHERE m.chat_id = c.id
-                          AND m.sender_id <> ${userIdExpr}
+                          AND m.sender_id::text <> (${userIdExpr})::text
                           AND m.created_at <= ${paymentTimeExpr}
                         ORDER BY m.created_at DESC
                         LIMIT 1
                     ) m
-                    WHERE c.user_id = ${userIdExpr}
+                    WHERE c.user_id::text = (${userIdExpr})::text
                     ORDER BY m.created_at DESC
                     LIMIT 1
                 )
@@ -174,9 +180,9 @@ function buildAttributionLateralSubquery(userIdExpr, paymentTimeExpr) {
             ORDER BY sub.prio ASC, sub.attr_message_at DESC
             LIMIT 1
         ) picked
-        LEFT JOIN users op ON picked.chat_operator_id = op.id
-        LEFT JOIN users st ON picked.attr_staff_id IS NOT NULL AND picked.attr_staff_id = st.id::text
-        LEFT JOIN users mgr ON op.managed_by IS NOT NULL AND op.managed_by = mgr.id
+        LEFT JOIN users op ON picked.chat_operator_id::text = op.id::text
+        LEFT JOIN users st ON picked.attr_staff_id IS NOT NULL AND picked.attr_staff_id::text = st.id::text
+        LEFT JOIN users mgr ON op.managed_by IS NOT NULL AND op.managed_by::text = mgr.id::text
     `;
 }
 

@@ -2261,26 +2261,44 @@ app.get('/api/admin/fix-genders', authenticateToken, authorizeRole('admin', 'sup
 
 app.get('/api/admin/payments', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     try {
-        await ensureMessageAttributionColumns();
+        await ensureMessageAttributionColumns().catch((e) => console.warn('[ADMIN_PAYMENTS] ensureMessageAttributionColumns warn:', e.message));
         const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 200));
-        const query = `
+        const baseSelect = `
             SELECT 
                 p.*, 
                 COALESCE(u.display_name, u.username, 'Bilinmeyen') as user_name, 
                 u.email,
                 COALESCE(p.coin_amount, cp.coins, 0) as coin_amount,
-                COALESCE(p.package_name_snapshot, cp.name, (SELECT name FROM coin_packages WHERE price::numeric = p.amount::numeric LIMIT 1), CONCAT(COALESCE(p.coin_amount, cp.coins, 0), ' Coin')) as package_name,
-                ${PAYMENT_ATTRIBUTION_SELECT}
-            FROM payments p
-            LEFT JOIN users u ON p.user_id::text = u.id::text
-            LEFT JOIN coin_packages cp ON p.package_id = cp.id
-            ${PAYMENT_ATTRIBUTION_LATERAL_SQL}
-            ORDER BY p.created_at DESC
-            LIMIT $1
+                COALESCE(p.package_name_snapshot, cp.name, (SELECT name FROM coin_packages WHERE price::numeric = p.amount::numeric LIMIT 1), CONCAT(COALESCE(p.coin_amount, cp.coins, 0), ' Coin')) as package_name
         `;
-        const result = await db.query(query, [limit]);
-        res.json(result.rows);
+        try {
+            const query = `
+                ${baseSelect},
+                ${PAYMENT_ATTRIBUTION_SELECT}
+                FROM payments p
+                LEFT JOIN users u ON p.user_id::text = u.id::text
+                LEFT JOIN coin_packages cp ON p.package_id::text = cp.id::text
+                ${PAYMENT_ATTRIBUTION_LATERAL_SQL}
+                ORDER BY p.created_at DESC
+                LIMIT $1
+            `;
+            const result = await db.query(query, [limit]);
+            return res.json(result.rows);
+        } catch (attrErr) {
+            console.error('[ADMIN_PAYMENTS] Attribution query failed, using fallback:', attrErr.message);
+            const fallbackQuery = `
+                ${baseSelect}
+                FROM payments p
+                LEFT JOIN users u ON p.user_id::text = u.id::text
+                LEFT JOIN coin_packages cp ON p.package_id::text = cp.id::text
+                ORDER BY p.created_at DESC
+                LIMIT $1
+            `;
+            const fallbackRes = await db.query(fallbackQuery, [limit]);
+            return res.json(fallbackRes.rows);
+        }
     } catch (err) {
+        console.error('[ADMIN_PAYMENTS] Fatal error:', err.message);
         res.status(500).json({ error: err.message });
     }
 });

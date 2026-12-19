@@ -40,6 +40,7 @@ export default function PaymentsPage() {
     const canManagePackages = role === 'admin' || role === 'super_admin';
     const [activeTab, setActiveTab] = useState('transactions'); // 'transactions' or 'packages'
     const [payments, setPayments] = useState([]);
+    const [paymentsError, setPaymentsError] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [packages, setPackages] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -95,9 +96,12 @@ export default function PaymentsPage() {
             const res = await axios.get(`${API_URL}/api/admin/payments`, {
                 headers: { Authorization: `Bearer ${token}` }
             });
-            setPayments(res.data);
+            setPayments(Array.isArray(res.data) ? res.data : []);
+            setPaymentsError(null);
         } catch (err) {
-            console.error("Fetch Payments Error:", err);
+            const msg = err.response?.data?.error || err.message || 'İşlemler yüklenemedi.';
+            console.error("Fetch Payments Error:", msg, err);
+            setPaymentsError(msg);
         } finally {
             if (!isSilent) setLoading(false);
         }
@@ -252,6 +256,16 @@ export default function PaymentsPage() {
                                                     .some((val) => String(val || '').toLowerCase().includes(q))
                                             )
                                             : payments;
+
+                                        if (paymentsError && payments.length === 0) {
+                                            return (
+                                                <tr>
+                                                    <td colSpan="7" className="p-8 text-center text-rose-400 font-bold text-xs">
+                                                        İşlemler yüklenemedi: {paymentsError}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        }
 
                                         if (filtered.length === 0) {
                                             return (

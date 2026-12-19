@@ -196,6 +196,7 @@ function trimToSingleQuestion(text) {
 }
 
 const EMPTY_TALK_REGEX = /(?:serin\s*esiyo|esinti\w*|esiyor\s*baya|hava(?:lar)?\s*(?:çok\s*)?(?:sıcak|soğuk|serin|yağmur|güzel|kapalı|bozuk|açık)|(?:orası|burası)\s*(?:çok\s*)?(?:sıcak|serin|soğuk)|sıcaklık|rüzgar|yağış|oranın\s+nesi\s+meşhur|nerden\s+oraya\s+taşındın|bu\s+saatte\s+nasılsın|(?:sen\s+)?nas[ıi]ls[ıi]n\s+bugün|bugün\s+nas[ıi]ls[ıi]n|nas[ıi]l\s+bi?r?\s+adams[ıi]n|(?:nerelisin|memleket\s+nere).{0,25}(?:kaç\s+yaşındasın|yaş\s+kaç).{0,25}ne\s+iş|tanıştığıma\s+(?:çok\s+)?memnun\s+oldum|(?:^|\s)(?:harika|mükemmel|muhteşem|fevkalade|büyüleyici)(?:\s|$)|günümü\s*güzelleştir\w*|(?:her\s+zaman|hep)\s+iyi\s+gel\w*|her\s+an[ıi]\s+(?:özel|güzel)\s+k[ıi]l\w*|(?:konuşmak|sohbet\s*etmek)\s+(?:her\s+zaman|hep|çok)\s+(?:iyi|güzel|keyifli)|(?:sohbet\s+edecek|konuşacak)\s+(?:tatl[ıi]|kafa\s*dengi)\s+biri\s+ar[ıi]yorum|anlat[ıi]rs[ıi]n\s+m[ıi]|en\s+çok\s+ne\s+(?:güldürdü|mutlu\s+etti|sevindirdi|hoşuna\s+gitti|keyif\s+verdi|çekiyo)|bugün\s+seni\s+(?:ne|kim)\s+(?:güldürdü|mutlu\s+etti)|en\s+son\s+(?:neye|ne\s+zaman)\s+(?:güldün|sevindin|mutlu\s+oldun)|hayattaki\s+(?:en\s+büyük\s+)?hedefin|ağz[ıi]n\s+bal|merak\s+uyand[ıi]rd[ıi]n|\b(?:yine|tekrar|sonra|daha\s+sonra)\s+konuşal[ıi]m|\bgörüşürüz\b)/i;
+const BAD_TURKISH_GRAMMAR_REGEX = /(?:^|\s)(?:(?:çıktım|gittim|geldim|oturdum|içtim|yattım|kaldım|baktım|yaptım|ettim)\s+m[ıiuü]|\p{L}{3,}(?:[ıiuü]rs[ıi]n|[ae]rs[ıi]n)\s+m[ıiuü])(?=\s|$)/iu;
 
 function toTrLower(text) {
     return String(text || '').toLocaleLowerCase('tr-TR').replace(/\u0307/g, '');
@@ -382,7 +383,7 @@ async function callOpenRouterWithFallback({ apiKeys, systemInstruction, contents
     const defaultModels = [
         'openai/gpt-5.4-mini',
         'openai/gpt-4.1-mini',
-        'deepseek/deepseek-chat-v3-0324'
+        'openai/gpt-4o-mini'
     ];
     const models = Array.isArray(modelsOverride) && modelsOverride.length > 0
         ? modelsOverride
@@ -670,7 +671,18 @@ async function generateAiReplyImpl({ operator, targetUser = null, userMessage, c
     const userAskedVoiceOrCall = testUserRegex(normalizedUserMsg, /(sesli|ses\s*at|ses\s*gönder|sesini\s*duy|görüntülü)/i);
     const looksLikeHandleMsg = (/[a-z._-]/i.test(normalizedUserMsg) && /^[a-z0-9._-]*\d[a-z0-9._-]*$/i.test(normalizedUserMsg)) || normalizedUserMsg.includes('@');
     const userWroteContactInfo = PHONE_DIGITS_REGEX.test(normalizedUserMsg) || isPhoneFragmentMessage(normalizedUserMsg, chatHistory) || looksLikeHandleMsg;
-    const userHasOffAppIntent = testUserRegex(normalizedUserMsg, OFF_APP_REGEX);
+    const recentHistorySlice = Array.isArray(chatHistory) ? chatHistory.slice(-3) : [];
+    const recentOffAppContext = recentHistorySlice.some(
+        m => m?.content && (
+            testUserRegex(m.content, OFF_APP_REGEX)
+            || (!m.is_user && /(?:numaran|alt\s*alta|ikişer\s*ikişer|parça\s*parça|gözükmüyo|görünmüyo|benimki\s+burdan\s+gitmiyor)/i.test(m.content))
+        )
+    );
+    const isOffAppFollowup = recentOffAppContext && testUserRegex(
+        normalizedUserMsg,
+        /^(?:ver(?:sene|ir\s*misin)?|at(?:sana|ar\s*m[ıi]s[ıi]n)?|yaz(?:sana|ar\s*m[ıi]s[ıi]n)?|gönder(?:sene)?|sen\s+(?:ver|at|yaz|gönder)|ilk\s+sen(?:\s+(?:ver|at|yaz))?|önce\s+sen|niye|neden|olmaz|yok\s+sen)[!?. ]*$/i
+    );
+    const userHasOffAppIntent = testUserRegex(normalizedUserMsg, OFF_APP_REGEX) || isOffAppFollowup;
     const userSharedOrAskedPhone = userWroteContactInfo || userHasOffAppIntent;
     const willTriggerNumaraHook = Boolean(
         targetUser && !targetUser.ai_hook_sent && (
@@ -792,8 +804,8 @@ ${examplesBlock}${avoidSameStyle}${pendingFreePhoto ? '\n(Şimdi kullanıcıya 1
         const { ok, provider, model, rawText, candidate, data } = await generateTextWithAi({
             systemInstruction,
             contents,
-            temperature: 0.65,
-            maxOutputTokens: 80,
+            temperature: 0.55,
+            maxOutputTokens: 110,
             timeoutMs: 7000,
             modelsOverride: preferredModels
         });
@@ -961,20 +973,21 @@ ${examplesBlock}${avoidSameStyle}${pendingFreePhoto ? '\n(Şimdi kullanıcıya 1
         }
         const askedKnownAgeAgain = userKnownAge && /\b(?:kaç\s+yaş\p{L}*|yaş(?:ın)?\s+kaç)\b/i.test(finalReply);
         const badMidChatGreeting = isOngoingChat && /\bhoş\s*geldin\b/i.test(finalReply);
-        if (EMPTY_TALK_REGEX.test(finalReply) || askedKnownAgeAgain || badMidChatGreeting) {
-            console.warn(`[AI_CHAT] Boş/robotik veya yersiz ifade yakalandı ("${finalReply}"), yeniden üretiliyor...`);
+        const badTurkishGrammar = BAD_TURKISH_GRAMMAR_REGEX.test(finalReply);
+        if (EMPTY_TALK_REGEX.test(finalReply) || askedKnownAgeAgain || badMidChatGreeting || badTurkishGrammar) {
+            console.warn(`[AI_CHAT] Boş/robotik veya bozuk Türkçe yakalandı ("${finalReply}"), yeniden üretiliyor...`);
             if (!retriedThisTurn) {
                 retriedThisTurn = true;
                 const emptyRetryRes = await generateTextWithAi({
-                    systemInstruction: `${systemInstruction}\nKRİTİK YASAK: "hoş geldin" (sohbet zaten sürüyor), "yine konuşalım mı", "ağzın bal toplamış", "sohbet edecek tatlı biri arıyorum", anket sorusu veya kullanıcının ZATEN söylediği yaş/şehir bilgisini tekrar sorma KESİNLİKLE yasak. Gerçek kız gibi kısa, doğal ve sohbeti sürdüren bir cevap ver.`,
+                    systemInstruction: `${systemInstruction}\nKRİTİK YASAK: Bozuk Türkçe ("çıktım mı / anlatırsın mı / yaparsın mı"), "hoş geldin" (sohbet zaten sürüyor), "yine konuşalım mı", "ağzın bal toplamış", "sohbet edecek tatlı biri arıyorum", anket sorusu veya kullanıcının ZATEN söylediği yaş/şehir bilgisini tekrar sorma KESİNLİKLE yasak. Akıcı gerçek Türkçe ile tek kısa cümle yaz.`,
                     contents,
-                    temperature: 0.65,
-                    maxOutputTokens: 90,
+                    temperature: 0.45,
+                    maxOutputTokens: 110,
                     timeoutMs: 6000,
                     modelsOverride: preferredModels
                 });
                 const emptyCleaned = cleanAiResponse(emptyRetryRes?.rawText || '');
-                if (emptyCleaned && emptyCleaned.length >= 6 && !EMPTY_TALK_REGEX.test(emptyCleaned) && !(userKnownAge && /\b(?:kaç\s+yaş\p{L}*|yaş(?:ın)?\s+kaç)\b/i.test(emptyCleaned)) && !(isOngoingChat && /\bhoş\s*geldin\b/i.test(emptyCleaned)) && (!isFemalePersona || !FEMALE_ROLE_SWAP_REGEX.test(emptyCleaned))) {
+                if (emptyCleaned && emptyCleaned.length >= 6 && !EMPTY_TALK_REGEX.test(emptyCleaned) && !BAD_TURKISH_GRAMMAR_REGEX.test(emptyCleaned) && !(userKnownAge && /\b(?:kaç\s+yaş\p{L}*|yaş(?:ın)?\s+kaç)\b/i.test(emptyCleaned)) && !(isOngoingChat && /\bhoş\s*geldin\b/i.test(emptyCleaned)) && (!isFemalePersona || !FEMALE_ROLE_SWAP_REGEX.test(emptyCleaned))) {
                     finalReply = emptyCleaned;
                 } else {
                     finalReply = pickFallbackResponse(normalizedUserMsg, new Date(), chatHistory);

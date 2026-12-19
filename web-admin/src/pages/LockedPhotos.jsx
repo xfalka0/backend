@@ -284,11 +284,17 @@ export default function LockedPhotos() {
             const res = await axios.post(`${API_URL}/api/admin/locked-photos/run-sweep`, {}, { headers: authHeaders });
             const r = res.data?.result || {};
             if (r.skipped) {
-                setFeedback({ type: 'info', text: `Tarama atlandı (${r.skipped}).` });
+                setFeedback({ type: 'info', text: `Tarama atlandı (${r.skipped === 'disabled' ? 'otomasyon kapalı' : 'aktif foto havuzu boş'}).` });
             } else {
+                const activeNote = r.activeWindowOpen === false
+                    ? 'pencere kapalı'
+                    : `${r.activeChecked || 0} uygun çevrimiçi kontrol edildi`;
+                const offlineNote = r.offlineWindowOpen === false
+                    ? `push penceresi kapalı (${formatMinuteToHHMM(settings?.offline_start_minute)}–${formatMinuteToHHMM(settings?.offline_end_minute)})`
+                    : `${r.offlineChecked || 0} uygun pasif kontrol edildi`;
                 setFeedback({
                     type: 'success',
-                    text: `Tarama tamamlandı: ${r.activeSent || 0} aktif, ${r.offlineSent || 0} pasif kullanıcıya gönderildi.`,
+                    text: `Tarama tamamlandı (${r.istanbulTime || 'TR'}): ${r.activeSent || 0} aktif (${activeNote}), ${r.offlineSent || 0} pasif (${offlineNote}).`,
                 });
             }
             fetchData();

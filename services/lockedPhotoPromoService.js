@@ -339,8 +339,8 @@ async function deliverLockedPhotoToUser({
                 SET last_locked_promo_at = NOW()
                 WHERE id = $1
                   AND role IN ('user', 'customer')
-                  AND account_status = 'active'
-                  AND onboarding_completed = TRUE
+                  AND COALESCE(account_status, 'active') = 'active'
+                  AND COALESCE(onboarding_completed, TRUE) = TRUE
                   AND ${NON_FEMALE_USER_SQL('')}
                   ${pushGuardClause}
                   AND NOT EXISTS (
@@ -629,14 +629,34 @@ async function runLockedPhotoPromoSweep(io) {
         }
 
         const clock = getIstanbulClock();
+        const activeWindowOpen = isInEveningActiveWindow(settings, clock);
+        const offlineWindowOpen = isInOfflinePushWindow(settings, clock);
         let activeSent = 0;
+        let activeChecked = 0;
         let offlineSent = 0;
+        let offlineChecked = 0;
 
         // 1. Akşam Aktif Coin Almayanlar (19:00–01:00)
-        if (isInEveningActiveWindow(settings, clock)) {
-            const activeIds = getActiveCustomerIds();
+        if (activeWindowOpen) {
+            const socketActiveIds = getActiveCustomerIds().map(String);
+            let recentHttpActiveIds = [];
+            try {
+                const recentRes = await db.query(`
+                    SELECT id FROM users
+                    WHERE role IN ('user', 'customer')
+                      AND ${NON_FEMALE_USER_SQL('')}
+                      AND COALESCE(account_status, 'active') = 'active'
+                      AND COALESCE(onboarding_completed, TRUE) = TRUE
+                      AND last_login_at >= NOW() - INTERVAL '5 minutes'
+                    LIMIT 100
+                `);
+                recentHttpActiveIds = recentRes.rows.map((r) => String(r.id));
+            } catch (_) {}
+
+            const activeIds = Array.from(new Set([...socketActiveIds, ...recentHttpActiveIds]));
             for (const uid of activeIds) {
                 if (scheduledConnectUsers.has(String(uid))) continue;
+                activeChecked++;
                 const res = await deliverLockedPhotoToUser({
                     io,
                     userId: uid,
@@ -647,7 +667,7 @@ async function runLockedPhotoPromoSweep(io) {
         }
 
         // 2. Akşam Pasif / Gündüz Gelip Girmeyenler (19:30–22:00)
-        if (isInOfflinePushWindow(settings, clock)) {
+        if (offlineWindowOpen) {
             const minHours = Math.max(1, Number(settings.min_inactive_hours || 2));
             const maxDays = Math.max(1, Number(settings.max_inactive_days || 7));
             const dailyCap = Math.max(1, Number(settings.daily_cap || 1));
@@ -658,8 +678,8 @@ async function runLockedPhotoPromoSweep(io) {
                 FROM users u
                 WHERE u.role IN ('user', 'customer')
                   AND ${NON_FEMALE_USER_SQL('u')}
-                  AND u.account_status = 'active'
-                  AND u.onboarding_completed = TRUE
+                  AND COALESCE(u.account_status, 'active') = 'active'
+                  AND COALESCE(u.onboarding_completed, TRUE) = TRUE
                   AND ${PUSH_TOKEN_VALID_SQL('u')}
                   AND COALESCE(u.last_login_at, u.created_at) < NOW() - ($1 || ' hours')::interval
                   AND COALESCE(u.last_login_at, u.created_at) > NOW() - ($2 || ' days')::interval
@@ -696,12 +716,13 @@ async function runLockedPhotoPromoSweep(io) {
                         )
                   )
                 ORDER BY COALESCE(u.last_login_at, u.created_at) DESC
-                LIMIT 50
+                LIMIT 100
             `, [String(minHours), String(maxDays), dailyCap, String(cooldownHours)]);
 
             const onlineSet = new Set(getActiveCustomerIds().map(String));
             for (const row of offlineRes.rows) {
                 if (onlineSet.has(String(row.id))) continue;
+                offlineChecked++;
                 const res = await deliverLockedPhotoToUser({
                     io,
                     userId: row.id,
@@ -711,7 +732,15 @@ async function runLockedPhotoPromoSweep(io) {
             }
         }
 
-        return { activeSent, offlineSent };
+        return {
+            activeSent,
+            offlineSent,
+            activeChecked,
+            offlineChecked,
+            activeWindowOpen,
+            offlineWindowOpen,
+            istanbulTime: `${String(clock.hour).padStart(2, '0')}:${String(clock.minute).padStart(2, '0')}`,
+        };
     } catch (err) {
         console.error('[LOCKED_PROMO] Sweeper error:', err.message);
         return { activeSent: 0, offlineSent: 0, error: err.message };

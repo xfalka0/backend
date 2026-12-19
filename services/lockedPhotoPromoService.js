@@ -20,13 +20,13 @@ const PRE_MESSAGE_POOL = [
 ];
 
 const OFFLINE_PUSH_PRE_MESSAGES = [
-    'Sana özel kilitli bir fotoğraf bıraktım, bakar mısın? 🔥',
-    'Mesajına cevap verdim ama neredesin? 😊',
-    'Sadece senin görmeni istediğim bir şey attım 👀',
-    'Az önce sana özel bir fotoğraf çektim, açıp baksana 🤫',
-    'Gündüz aklımda kaldın, sana özel bir sürpriz bıraktım 💋',
-    'Uyumadıysan girip baksana, bunu ilk sen gör istedim 🔥',
-    'Aklıma düştün, sana özel kilitli bir şey atmadan duramadım 😉'
+    'sana özel kilitli bi fotoğraf bıraktım bakar mısın',
+    'mesajına cevap verdim ama nerdesin',
+    'sadece senin görmeni istediğim bi şey attım',
+    'az önce sana özel bi fotoğraf çektim açıp baksana',
+    'gündüz aklımda kaldın sana özel bi sürpriz bıraktım',
+    'uyumadıysan girip baksana bunu ilk sen gör istedim',
+    'aklıma düştün sana özel kilitli bi şey atmadan duramadım'
 ];
 
 const inFlightUsers = new Set();
@@ -266,13 +266,21 @@ async function selectPhotoForUser(userId, forcePhotoId = null) {
     return res.rows[0] || null;
 }
 
+function stripPromoPunctuationAndEmoji(text) {
+    return String(text || '')
+        .replace(/\p{Extended_Pictographic}/gu, '')
+        .replace(/['’`.,\/#!$%\^&\*;:{}=\-_~()?!"“”«»—–…\[\]+<>]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
 function pickPreMessage(photo, triggerType) {
-    const custom = (photo?.pre_message || '').trim();
+    const custom = stripPromoPunctuationAndEmoji(photo?.pre_message || '');
     if (custom) return custom;
-    if (triggerType === 'evening_offline_push') {
-        return OFFLINE_PUSH_PRE_MESSAGES[Math.floor(Math.random() * OFFLINE_PUSH_PRE_MESSAGES.length)];
-    }
-    return PRE_MESSAGE_POOL[Math.floor(Math.random() * PRE_MESSAGE_POOL.length)];
+    const raw = triggerType === 'evening_offline_push'
+        ? OFFLINE_PUSH_PRE_MESSAGES[Math.floor(Math.random() * OFFLINE_PUSH_PRE_MESSAGES.length)]
+        : PRE_MESSAGE_POOL[Math.floor(Math.random() * PRE_MESSAGE_POOL.length)];
+    return stripPromoPunctuationAndEmoji(raw);
 }
 
 /**

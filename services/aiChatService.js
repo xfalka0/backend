@@ -357,8 +357,6 @@ const SPICY_OPENROUTER_MODELS = [
     ...(process.env.OPENROUTER_SPICY_MODEL ? [String(process.env.OPENROUTER_SPICY_MODEL).trim()] : []),
     'x-ai/grok-4.20',
     'x-ai/grok-4.3',
-    'deepseek/deepseek-chat-v3-0324',
-    'mistralai/mistral-small-2603',
 ];
 const OPENAI_REFUSAL_REGEX = /(?:bunu yapamam|yardımcı olamam|yakışmıyor|saygı(?:lı\s+ol|\s+lütfen)|edeb\w*|sınırını|konuşmayı.*tercih etmiyorum|(?:bu\s+(?:tür|tarz)|böyle)\s*(?:konular\w*|şeyler\w*).*(?:konuşmayalım|girmeyelim|yazmayalım|istemiyorum|sevmiyorum|hoşlanmıyorum)|konuşmak\s+istemiyorum|(?:farklı|başka|normal)\s*(?:konular|şeyler)\s*konuşalım|uygunsuz|müstehcen|cinsel\s*içerik|üzgünüm\s*ama|bu\s+konuda.*konuş)/i;
 

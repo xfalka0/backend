@@ -73,6 +73,7 @@ export default function LockedPhotos() {
     const [loading, setLoading] = useState(true);
     const [photos, setPhotos] = useState([]);
     const [summary, setSummary] = useState({});
+    const [dailyBreakdown, setDailyBreakdown] = useState([]);
     const [settings, setSettings] = useState(null);
     const [status, setStatus] = useState(null);
     const [recentDeliveries, setRecentDeliveries] = useState([]);
@@ -107,6 +108,7 @@ export default function LockedPhotos() {
             const res = await axios.get(`${API_URL}/api/admin/locked-photos`, { headers: authHeaders });
             setPhotos(res.data.photos || []);
             setSummary(res.data.summary || {});
+            setDailyBreakdown(Array.isArray(res.data.dailyBreakdown) ? res.data.dailyBreakdown : []);
             setSettings(res.data.settings || null);
             setSettingsForm(res.data.settings || null);
             setStatus(res.data.status || null);
@@ -542,24 +544,32 @@ export default function LockedPhotos() {
                     <p className="text-2xl font-black text-white mt-2">
                         {summary.active_photos || 0} <span className="text-sm text-slate-500 font-semibold">/ {summary.total_photos || 0}</span>
                     </p>
-                    <p className="text-xs text-slate-500 mt-1">Bugün gönderilen: {summary.today_sent || 0}</p>
+                    <p className="text-xs text-slate-400 mt-1">
+                        Bugün: <span className="text-white font-bold">{summary.today_sent || 0}</span> • Dün: <span className="text-slate-200 font-bold">{summary.yesterday_sent || 0}</span>
+                    </p>
                 </div>
                 <div className="bg-slate-900/60 border border-white/5 rounded-2xl p-5">
                     <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Toplam Gönderim</p>
                     <p className="text-2xl font-black text-blue-400 mt-2">{totalSent}</p>
-                    <p className="text-xs text-slate-500 mt-1">Ön-mesaj + kilitli foto</p>
+                    <p className="text-xs text-slate-500 mt-1">
+                        Son 7 gün: {summary.last7d_sent || 0} • Ay: {summary.month_sent || 0}
+                    </p>
                 </div>
                 <div className="bg-slate-900/60 border border-white/5 rounded-2xl p-5">
                     <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Bakiye Yetersiz Tık</p>
                     <p className="text-2xl font-black text-amber-400 mt-2">{summary.total_insufficient_hits || 0}</p>
-                    <p className="text-xs text-slate-500 mt-1">Açmaya çalışıp mağazaya düşen</p>
+                    <p className="text-xs text-slate-500 mt-1">
+                        Bugün: {summary.today_insufficient || 0} • Dün: {summary.yesterday_insufficient || 0}
+                    </p>
                 </div>
                 <div className="bg-slate-900/60 border border-white/5 rounded-2xl p-5">
                     <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Açılan Foto</p>
                     <p className="text-2xl font-black text-emerald-400 mt-2">
                         {totalUnlocks} <span className="text-xs text-emerald-500/80 font-bold">(%{unlockPct})</span>
                     </p>
-                    <p className="text-xs text-slate-500 mt-1">Kilidi coinle açılan</p>
+                    <p className="text-xs text-slate-500 mt-1">
+                        Bugün: {summary.today_unlocks || 0} • Dün: {summary.yesterday_unlocks || 0}
+                    </p>
                 </div>
                 <div className="bg-slate-900/60 border border-emerald-500/20 rounded-2xl p-5">
                     <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">Satışa Dönüş</p>
@@ -570,6 +580,106 @@ export default function LockedPhotos() {
                         {Number(summary.total_revenue || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2 })} ₺
                     </p>
                 </div>
+            </div>
+
+            {/* Period & Daily Breakdown Report */}
+            <div className="bg-slate-900/60 border border-white/5 rounded-3xl p-6 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                        <TrendingUp size={18} className="text-rose-400" />
+                        Günlük Gönderim & Dönüşüm Raporu
+                    </h2>
+                    <span className="text-xs text-slate-400">İstanbul saatine göre (canlı test gönderimleri hariç)</span>
+                </div>
+
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    {[
+                        {
+                            label: 'Bugün',
+                            sent: summary.today_sent || 0,
+                            unlocks: summary.today_unlocks || 0,
+                            conv: summary.today_conversions || 0,
+                            rev: summary.today_revenue || 0,
+                            accent: 'border-rose-500/25 bg-rose-500/[0.04]',
+                        },
+                        {
+                            label: 'Dün',
+                            sent: summary.yesterday_sent || 0,
+                            unlocks: summary.yesterday_unlocks || 0,
+                            conv: summary.yesterday_conversions || 0,
+                            rev: summary.yesterday_revenue || 0,
+                            accent: 'border-white/10 bg-white/[0.02]',
+                        },
+                        {
+                            label: 'Son 7 Gün',
+                            sent: summary.last7d_sent || 0,
+                            unlocks: summary.last7d_unlocks || 0,
+                            conv: summary.last7d_conversions || 0,
+                            rev: summary.last7d_revenue || 0,
+                            accent: 'border-white/10 bg-white/[0.02]',
+                        },
+                        {
+                            label: 'Bu Ay',
+                            sent: summary.month_sent || 0,
+                            unlocks: summary.month_unlocks || 0,
+                            conv: summary.month_conversions || 0,
+                            rev: summary.month_revenue || 0,
+                            accent: 'border-emerald-500/20 bg-emerald-500/[0.03]',
+                        },
+                    ].map((p) => (
+                        <div key={p.label} className={`rounded-2xl border p-4 ${p.accent}`}>
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{p.label}</p>
+                            <div className="mt-2 flex items-baseline justify-between">
+                                <span className="text-2xl font-black text-white">{p.sent}</span>
+                                <span className="text-[11px] text-slate-400 font-semibold">gönderim</span>
+                            </div>
+                            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
+                                <span>Açılan: <strong className="text-emerald-400">{p.unlocks}</strong></span>
+                                <span>Satış: <strong className="text-amber-300">{p.conv}</strong></span>
+                                <span>Ciro: <strong className="text-emerald-300">{Number(p.rev || 0).toLocaleString('tr-TR', { minimumFractionDigits: 0 })} ₺</strong></span>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+
+                {dailyBreakdown.length > 0 && (
+                    <div className="overflow-x-auto border border-white/5 rounded-2xl">
+                        <table className="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr className="border-b border-white/5 bg-white/[0.02] text-[10px] uppercase tracking-wider text-slate-400">
+                                    <th className="py-2.5 px-3">Tarih</th>
+                                    <th className="py-2.5 px-3 text-right">Toplam Gönderim</th>
+                                    <th className="py-2.5 px-3 text-right">Akşam Aktif</th>
+                                    <th className="py-2.5 px-3 text-right">Pasif Push</th>
+                                    <th className="py-2.5 px-3 text-right">Bakiye Yetersiz</th>
+                                    <th className="py-2.5 px-3 text-right">Açılan</th>
+                                    <th className="py-2.5 px-3 text-right">Satış</th>
+                                    <th className="py-2.5 px-3 text-right">Ciro</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-white/5">
+                                {dailyBreakdown.map((row, idx) => (
+                                    <tr key={row.day_iso} className="hover:bg-white/[0.02]">
+                                        <td className="py-2.5 px-3 font-bold text-slate-200">
+                                            {row.day_label}
+                                            {idx === 0 && <span className="ml-2 px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px]">Bugün</span>}
+                                            {idx === 1 && <span className="ml-2 px-1.5 py-0.5 rounded bg-white/10 text-slate-300 text-[10px]">Dün</span>}
+                                        </td>
+                                        <td className="py-2.5 px-3 text-right font-black text-white">{row.sent}</td>
+                                        <td className="py-2.5 px-3 text-right text-blue-300">{row.active_sent}</td>
+                                        <td className="py-2.5 px-3 text-right text-amber-300">{row.push_sent}</td>
+                                        <td className="py-2.5 px-3 text-right text-amber-400">{row.insufficient_hits}</td>
+                                        <td className="py-2.5 px-3 text-right font-bold text-emerald-400">{row.unlocks}</td>
+                                        <td className="py-2.5 px-3 text-right font-bold text-white">{row.conversions}</td>
+                                        <td className="py-2.5 px-3 text-right font-bold text-emerald-300">
+                                            {Number(row.revenue || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2 })} ₺
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
             </div>
 
             {/* Add Photos + Manual Test Row */}

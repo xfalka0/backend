@@ -78,7 +78,7 @@ router.get('/pool-for-user/:userId', ...staffAllowed, async (req, res) => {
 router.get('/', ...adminOnly, async (req, res) => {
     try {
         await ensureLockedPhotoPromoSchema();
-        const [photosRes, summaryRes, settings, deliveriesRes] = await Promise.all([
+        const [photosRes, summaryRes, periodRes, dailyRes, settings, deliveriesRes] = await Promise.all([
             db.query(`
                 SELECT id, title, image_url, unlock_cost, pre_message, is_active,
                        sent_count, insufficient_hits, unlock_count,
@@ -95,14 +95,67 @@ router.get('/', ...adminOnly, async (req, res) => {
                     COALESCE(SUM(insufficient_hits), 0)::int AS total_insufficient_hits,
                     COALESCE(SUM(unlock_count), 0)::int AS total_unlocks,
                     COALESCE(SUM(purchase_conversion_count), 0)::int AS total_conversions,
-                    COALESCE(SUM(conversion_revenue), 0)::numeric(12, 2) AS total_revenue,
-                    (
-                        SELECT COUNT(*)::int
-                        FROM locked_photo_deliveries d
-                        WHERE d.trigger_type != 'manual_test'
-                          AND (d.created_at AT TIME ZONE '${TR_TZ}')::date = (NOW() AT TIME ZONE '${TR_TZ}')::date
-                    ) AS today_sent
+                    COALESCE(SUM(conversion_revenue), 0)::numeric(12, 2) AS total_revenue
                 FROM locked_photo_pool
+            `),
+            db.query(`
+                WITH bounds AS (
+                    SELECT
+                        (NOW() AT TIME ZONE '${TR_TZ}')::date AS today_d,
+                        ((NOW() AT TIME ZONE '${TR_TZ}')::date - 1) AS yest_d,
+                        ((NOW() AT TIME ZONE '${TR_TZ}')::date - 6) AS w7_d,
+                        date_trunc('month', NOW() AT TIME ZONE '${TR_TZ}')::date AS month_d
+                )
+                SELECT
+                    COUNT(*) FILTER (WHERE (d.created_at AT TIME ZONE '${TR_TZ}')::date = b.today_d)::int AS today_sent,
+                    COUNT(*) FILTER (WHERE (d.created_at AT TIME ZONE '${TR_TZ}')::date = b.today_d AND d.is_unlocked = TRUE)::int AS today_unlocks,
+                    COUNT(*) FILTER (WHERE (d.created_at AT TIME ZONE '${TR_TZ}')::date = b.today_d AND d.insufficient_funds_hit_at IS NOT NULL)::int AS today_insufficient,
+                    COUNT(*) FILTER (WHERE (d.created_at AT TIME ZONE '${TR_TZ}')::date = b.today_d AND d.converted_to_purchase = TRUE)::int AS today_conversions,
+                    COALESCE(SUM(COALESCE(d.converted_amount, 0)) FILTER (WHERE (d.created_at AT TIME ZONE '${TR_TZ}')::date = b.today_d AND d.converted_to_purchase = TRUE), 0)::numeric(12, 2) AS today_revenue,
+
+                    COUNT(*) FILTER (WHERE (d.created_at AT TIME ZONE '${TR_TZ}')::date = b.yest_d)::int AS yesterday_sent,
+                    COUNT(*) FILTER (WHERE (d.created_at AT TIME ZONE '${TR_TZ}')::date = b.yest_d AND d.is_unlocked = TRUE)::int AS yesterday_unlocks,
+                    COUNT(*) FILTER (WHERE (d.created_at AT TIME ZONE '${TR_TZ}')::date = b.yest_d AND d.insufficient_funds_hit_at IS NOT NULL)::int AS yesterday_insufficient,
+                    COUNT(*) FILTER (WHERE (d.created_at AT TIME ZONE '${TR_TZ}')::date = b.yest_d AND d.converted_to_purchase = TRUE)::int AS yesterday_conversions,
+                    COALESCE(SUM(COALESCE(d.converted_amount, 0)) FILTER (WHERE (d.created_at AT TIME ZONE '${TR_TZ}')::date = b.yest_d AND d.converted_to_purchase = TRUE), 0)::numeric(12, 2) AS yesterday_revenue,
+
+                    COUNT(*) FILTER (WHERE (d.created_at AT TIME ZONE '${TR_TZ}')::date >= b.w7_d)::int AS last7d_sent,
+                    COUNT(*) FILTER (WHERE (d.created_at AT TIME ZONE '${TR_TZ}')::date >= b.w7_d AND d.is_unlocked = TRUE)::int AS last7d_unlocks,
+                    COUNT(*) FILTER (WHERE (d.created_at AT TIME ZONE '${TR_TZ}')::date >= b.w7_d AND d.converted_to_purchase = TRUE)::int AS last7d_conversions,
+                    COALESCE(SUM(COALESCE(d.converted_amount, 0)) FILTER (WHERE (d.created_at AT TIME ZONE '${TR_TZ}')::date >= b.w7_d AND d.converted_to_purchase = TRUE), 0)::numeric(12, 2) AS last7d_revenue,
+
+                    COUNT(*) FILTER (WHERE (d.created_at AT TIME ZONE '${TR_TZ}')::date >= b.month_d)::int AS month_sent,
+                    COUNT(*) FILTER (WHERE (d.created_at AT TIME ZONE '${TR_TZ}')::date >= b.month_d AND d.is_unlocked = TRUE)::int AS month_unlocks,
+                    COUNT(*) FILTER (WHERE (d.created_at AT TIME ZONE '${TR_TZ}')::date >= b.month_d AND d.converted_to_purchase = TRUE)::int AS month_conversions,
+                    COALESCE(SUM(COALESCE(d.converted_amount, 0)) FILTER (WHERE (d.created_at AT TIME ZONE '${TR_TZ}')::date >= b.month_d AND d.converted_to_purchase = TRUE), 0)::numeric(12, 2) AS month_revenue
+                FROM locked_photo_deliveries d
+                CROSS JOIN bounds b
+                WHERE COALESCE(d.trigger_type, '') != 'manual_test'
+            `),
+            db.query(`
+                WITH days AS (
+                    SELECT generate_series(
+                        (NOW() AT TIME ZONE '${TR_TZ}')::date - 6,
+                        (NOW() AT TIME ZONE '${TR_TZ}')::date,
+                        INTERVAL '1 day'
+                    )::date AS day_date
+                )
+                SELECT
+                    to_char(days.day_date, 'YYYY-MM-DD') AS day_iso,
+                    to_char(days.day_date, 'DD.MM.YYYY') AS day_label,
+                    COUNT(d.id)::int AS sent,
+                    COUNT(d.id) FILTER (WHERE d.trigger_type = 'evening_offline_push')::int AS push_sent,
+                    COUNT(d.id) FILTER (WHERE d.trigger_type != 'evening_offline_push')::int AS active_sent,
+                    COUNT(d.id) FILTER (WHERE d.insufficient_funds_hit_at IS NOT NULL)::int AS insufficient_hits,
+                    COUNT(d.id) FILTER (WHERE d.is_unlocked = TRUE)::int AS unlocks,
+                    COUNT(d.id) FILTER (WHERE d.converted_to_purchase = TRUE)::int AS conversions,
+                    COALESCE(SUM(COALESCE(d.converted_amount, 0)) FILTER (WHERE d.converted_to_purchase = TRUE), 0)::numeric(12, 2) AS revenue
+                FROM days
+                LEFT JOIN locked_photo_deliveries d
+                  ON (d.created_at AT TIME ZONE '${TR_TZ}')::date = days.day_date
+                 AND COALESCE(d.trigger_type, '') != 'manual_test'
+                GROUP BY days.day_date
+                ORDER BY days.day_date DESC
             `),
             getLockedPromoSettings(),
             db.query(`
@@ -134,9 +187,14 @@ router.get('/', ...adminOnly, async (req, res) => {
                 photo_url: d.photo_url ? ((await resolveMediaUrlForClient(d.photo_url)) || d.photo_url) : d.photo_url,
             }))),
         ]);
+        const periodStats = periodRes.rows[0] || {};
         res.json({
             photos: resolvedPhotos,
-            summary: summaryRes.rows[0] || {},
+            summary: {
+                ...(summaryRes.rows[0] || {}),
+                ...periodStats,
+            },
+            dailyBreakdown: dailyRes.rows || [],
             settings,
             recentDeliveries: resolvedDeliveries,
             status: {

@@ -46,7 +46,7 @@ const DEFAULT_OPEN_GROUPS = {
     'SİSTEM & YÖNETİM': true,
 };
 
-export default function Sidebar({ collapsed = false, onToggleCollapse = null, starloomGlass = false }) {
+export default function Sidebar({ collapsed = false, onToggleCollapse = null, starloomGlass = true }) {
     const location = useLocation();
     const { user, token, logout } = useAuth();
     const navigate = useNavigate();

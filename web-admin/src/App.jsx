@@ -115,6 +115,7 @@ const Layout = () => {
     }, []);
     const isChatsPage = location.pathname === '/chats' || location.pathname === '/formatted-chats';
     const isAdminOverview = location.pathname === '/' && ['admin', 'super_admin'].includes(normalizeRole(user?.role));
+    const hasStarloomAurora = isAdminOverview || isChatsPage;
     const canViewChats = canAccessChatsRole(user?.role);
 
     if (isPhone && !isChatsPage && canViewChats) {
@@ -122,10 +123,10 @@ const Layout = () => {
     }
 
     return (
-        <div className={`${isAdminOverview ? 'bg-[#080b1c]' : 'bg-[#05060f]'} transition-colors duration-500 min-h-screen text-white flex relative overflow-hidden`}>
-            {/* Global Background Aurora Effect (Fiora default, rich Starloom violet/teal/magenta mesh ONLY on Genel Bakış) */}
+        <div className={`${hasStarloomAurora ? 'bg-[#080b1c]' : 'bg-[#05060f]'} transition-colors duration-500 min-h-screen text-white flex relative overflow-hidden`}>
+            {/* Global Background Aurora Effect (Rich Starloom violet/teal/magenta mesh on Genel Bakış & Sohbetler) */}
             <div className="fixed inset-0 pointer-events-none overflow-hidden">
-                {isAdminOverview ? (
+                {hasStarloomAurora ? (
                     <>
                         {/* Base radial depth */}
                         <div
@@ -146,16 +147,25 @@ const Layout = () => {
                     </>
                 ) : (
                     <>
+                        {/* Subtle left-edge indigo/violet glow so the floating glass sidebar matches Genel Bakış on every page */}
+                        <div
+                            className="absolute inset-0"
+                            style={{
+                                background:
+                                    'radial-gradient(38% 55% at 6% 12%, rgba(79, 70, 229, 0.36) 0%, rgba(67, 56, 202, 0.14) 45%, transparent 72%), ' +
+                                    'radial-gradient(32% 46% at 6% 76%, rgba(99, 102, 241, 0.24) 0%, transparent 70%)',
+                            }}
+                        />
                         <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-rose-600/[0.07] blur-[150px] rounded-full animate-aurora" />
                         <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-fuchsia-700/[0.06] blur-[150px] rounded-full animate-aurora" style={{ animationDelay: '-5s' }} />
                     </>
                 )}
             </div>
 
-            <Sidebar collapsed={sidebarCollapsed} onToggleCollapse={toggleSidebarCollapsed} starloomGlass={isAdminOverview} />
+            <Sidebar collapsed={sidebarCollapsed} onToggleCollapse={toggleSidebarCollapsed} starloomGlass />
             <PanelPresenceListener />
             <PaymentSoundListener />
-            <main className={`flex-1 ${isPhone ? 'ml-0' : sidebarCollapsed ? (isAdminOverview ? 'ml-0 md:ml-[90px]' : 'ml-0 md:ml-[74px]') : (isAdminOverview ? 'ml-0 md:ml-[272px]' : 'ml-0 md:ml-64')} transition-[margin] duration-200 min-h-screen flex flex-col relative z-10 w-full min-w-0`}>
+            <main className={`flex-1 ${isPhone ? 'ml-0' : sidebarCollapsed ? 'ml-0 md:ml-[90px]' : 'ml-0 md:ml-[272px]'} transition-[margin] duration-200 min-h-screen flex flex-col relative z-10 w-full min-w-0`}>
                 {!isChatsPage && !isPhone && !isAdminOverview && <Navbar />}
                 {isChatsPage ? (
                     <div key={location.pathname} className="flex-1 overflow-x-hidden flex flex-col">

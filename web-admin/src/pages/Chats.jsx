@@ -429,10 +429,15 @@ const Chats = () => {
                     if (prev.some(m => m.id === msg.id)) return prev;
 
                     if (msg.tempId) {
-                        const optimisticIndex = prev.findIndex(m => m.id === msg.tempId);
+                        const optimisticIndex = prev.findIndex(m => m.id === msg.tempId || m._clientKey === msg.tempId);
                         if (optimisticIndex !== -1) {
+                            const prevMsg = prev[optimisticIndex];
                             const newMessages = [...prev];
-                            newMessages[optimisticIndex] = msg;
+                            newMessages[optimisticIndex] = {
+                                ...msg,
+                                _clientKey: prevMsg._clientKey || prevMsg.tempId || prevMsg.id,
+                                _justSent: true
+                            };
                             return newMessages;
                         }
                     }
@@ -442,8 +447,13 @@ const Chats = () => {
                     );
 
                     if (optimisticMatchIndex !== -1) {
+                        const prevMsg = prev[optimisticMatchIndex];
                         const newMessages = [...prev];
-                        newMessages[optimisticMatchIndex] = msg;
+                        newMessages[optimisticMatchIndex] = {
+                            ...msg,
+                            _clientKey: prevMsg._clientKey || prevMsg.tempId || prevMsg.id,
+                            _justSent: true
+                        };
                         return newMessages;
                     }
                     return [...prev, { ...msg, _justReceived: true }];
@@ -577,15 +587,28 @@ const Chats = () => {
             skipNextAutoScrollRef.current = false;
             return;
         }
-        scrollToBottom();
+        const lastMsg = messages[messages.length - 1];
+        const isLiveMessage = Boolean(lastMsg && (lastMsg.is_optimistic || lastMsg._justSent || lastMsg._justReceived));
+        scrollToBottom(isLiveMessage);
     }, [messages, isTyping]);
 
-    const scrollToBottom = () => {
+    const scrollToBottom = (smooth = false) => {
         const container = messagesContainerRef.current;
         if (container) {
-            container.scrollTop = container.scrollHeight;
+            if (smooth) {
+                requestAnimationFrame(() => {
+                    if (messagesContainerRef.current) {
+                        messagesContainerRef.current.scrollTo({
+                            top: messagesContainerRef.current.scrollHeight,
+                            behavior: 'smooth'
+                        });
+                    }
+                });
+            } else {
+                container.scrollTop = container.scrollHeight;
+            }
         } else {
-            messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+            messagesEndRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto' });
         }
     };
 
@@ -1544,7 +1567,7 @@ const Chats = () => {
                 ? (msg.staff_email || msg.staff_username || msg.staff_name || 'Personel')
                 : null;
 
-            const msgAnimClass = msg.is_optimistic
+            const msgAnimClass = (msg.is_optimistic || msg._justSent)
                 ? 'msg-spring-out'
                 : msg._justReceived
                     ? (isOutgoing ? 'msg-spring-out' : 'msg-spring-in')
@@ -1552,7 +1575,7 @@ const Chats = () => {
 
             return (
             <div
-                key={msg.id || idx}
+                key={msg._clientKey || msg.id || idx}
                 className={`group/msg flex items-end gap-1.5 ${isOutgoing ? 'flex-row-reverse' : 'flex-row'} ${msgAnimClass}`}
             >
                 <div className={`max-w-[88%] md:max-w-[82%] space-y-1`}>
@@ -2518,7 +2541,7 @@ const Chats = () => {
 
                         <div
                             ref={messagesContainerRef}
-                            className="flex-1 overflow-y-auto p-3.5 md:p-6 space-y-4 md:space-y-5 relative scrollbar-thin scrollbar-thumb-white/15 scrollbar-track-transparent"
+                            className="flex-1 overflow-y-auto overflow-x-hidden p-3.5 md:p-6 space-y-4 md:space-y-5 relative scrollbar-thin scrollbar-thumb-white/15 scrollbar-track-transparent"
                             style={{ overflowAnchor: 'none' }}
                         >
                             {/* Load More Button */}

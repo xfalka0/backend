@@ -284,7 +284,29 @@ export default function StaffDashboard() {
                     </p>
                 </div>
 
-                <div className="flex items-center gap-2.5 self-start sm:self-auto">
+                <div className="flex items-center gap-2.5 self-start sm:self-auto flex-wrap">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            window.dispatchEvent(
+                                new CustomEvent('fiora:test-staff-sale', {
+                                    detail: {
+                                        amount: 349.99,
+                                        sharePct,
+                                        user_name: 'Mert K.',
+                                        attr_operator_name: 'Selin',
+                                        package_name: '1.250 Coin Paketi',
+                                        isTest: true,
+                                    },
+                                })
+                            );
+                        }}
+                        className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500/25 via-teal-500/20 to-amber-400/20 hover:from-emerald-500/35 hover:to-amber-400/30 border border-emerald-300/40 text-xs font-black text-emerald-100 shadow-lg shadow-emerald-950/30 flex items-center gap-1.5 transition cursor-pointer"
+                        title="Geçici test: Personel alım kutlama bildirimini dene"
+                    >
+                        <Sparkles size={14} className="text-amber-300" />
+                        <span>Alım Test (Geçici)</span>
+                    </button>
                     <button
                         type="button"
                         onClick={() => navigate('/chats')}

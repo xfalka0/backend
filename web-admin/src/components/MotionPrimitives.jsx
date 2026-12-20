@@ -158,11 +158,11 @@ export function MiniSparkline({
  */
 export function CircularGoalGauge({
     percent = 0,
-    size = 112,
-    strokeWidth = 9,
-    label = 'hedef',
-    colorFrom = '#6366f1',
-    colorMid = '#22d3ee',
+    size = 128,
+    strokeWidth = 10,
+    label = 'günlük hedef',
+    colorFrom = '#818cf8',
+    colorMid = '#38bdf8',
     colorTo = '#34d399',
 }) {
     const uid = useId().replace(/:/g, '');
@@ -171,9 +171,14 @@ export function CircularGoalGauge({
     const circumference = 2 * Math.PI * radius;
     const targetOffset = circumference - (clamped / 100) * circumference;
 
+    // Position of glowing tip dot (starting at 12 o'clock)
+    const angleRad = ((clamped / 100) * 360 - 90) * (Math.PI / 180);
+    const tipX = size / 2 + radius * Math.cos(angleRad);
+    const tipY = size / 2 + radius * Math.sin(angleRad);
+
     return (
         <div className="relative flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
-            <svg width={size} height={size} className="-rotate-90 overflow-visible">
+            <svg width={size} height={size} className="overflow-visible">
                 <defs>
                     <linearGradient id={`gauge-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
                         <stop offset="0%" stopColor={colorFrom} />
@@ -186,7 +191,7 @@ export function CircularGoalGauge({
                     cy={size / 2}
                     r={radius}
                     fill="none"
-                    stroke="rgba(148, 163, 184, 0.14)"
+                    stroke="rgba(255, 255, 255, 0.08)"
                     strokeWidth={strokeWidth}
                 />
                 <motion.circle
@@ -198,17 +203,25 @@ export function CircularGoalGauge({
                     strokeWidth={strokeWidth}
                     strokeLinecap="round"
                     strokeDasharray={circumference}
+                    transform={`rotate(-90 ${size / 2} ${size / 2})`}
                     initial={{ strokeDashoffset: circumference }}
                     animate={{ strokeDashoffset: targetOffset }}
                     transition={{ duration: 1.05, ease: [0.22, 1, 0.36, 1] }}
-                    style={{ filter: 'drop-shadow(0 0 8px rgba(34, 211, 238, 0.45))' }}
+                    style={{ filter: 'drop-shadow(0 0 10px rgba(129, 140, 248, 0.55))' }}
+                />
+                <circle
+                    cx={tipX}
+                    cy={tipY}
+                    r={strokeWidth * 0.48}
+                    fill="#c4b5fd"
+                    style={{ filter: 'drop-shadow(0 0 8px rgba(196, 181, 253, 0.95))' }}
                 />
             </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
-                <span className="text-xl font-black text-white tracking-tight leading-none">
-                    <CountUpNumber value={clamped} prefix="%" duration={900} />
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-2">
+                <span className="text-2xl font-bold text-white tracking-tight leading-none">
+                    <CountUpNumber value={clamped} suffix="%" duration={900} />
                 </span>
-                <span className="text-[9.5px] font-bold text-slate-400 mt-1 uppercase tracking-wider">{label}</span>
+                <span className="text-[10px] font-medium text-slate-300/75 mt-1.5 leading-tight">{label}</span>
             </div>
         </div>
     );
@@ -262,7 +275,7 @@ export function SpotlightGlassCard({
                 }}
             />
             {/* Top specular sheen line */}
-            <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-cyan-200/25 to-transparent" />
+            <div className="pointer-events-none absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent" />
             <div className="relative z-10 h-full w-full">{children}</div>
         </MotionTag>
     );
@@ -276,11 +289,11 @@ export function SlidingTabGroup({
     activeId,
     onChange,
     layoutId = 'sliding-tab',
-    pillClassName = 'bg-gradient-to-r from-indigo-500/80 to-cyan-500/75 shadow-[0_6px_18px_-4px_rgba(56,189,248,0.45)]',
+    pillClassName = 'bg-white/[0.16] border border-white/[0.18] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]',
     className = '',
 }) {
     return (
-        <div className={`inline-flex items-center gap-1 bg-[#0b1022]/85 p-1 rounded-xl border border-indigo-300/[0.12] backdrop-blur-xl flex-wrap ${className}`}>
+        <div className={`inline-flex items-center gap-1 bg-white/[0.05] p-1 rounded-xl border border-white/[0.1] backdrop-blur-xl flex-wrap ${className}`}>
             {items.map((item) => {
                 const isActive = item.id === activeId;
                 return (

@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
     DollarSign, Users, MessageCircle, Award, Loader2, Activity, UserPlus, LogIn,
     ShoppingCart, ShieldCheck, Mail, Target, Flame, Crown, Clock, Copy, Check,
-    Sparkles, ArrowUpRight, Filter, Zap, Calendar
+    Sparkles, ArrowUpRight, Filter, Zap, Calendar, RefreshCw, Volume2, VolumeX,
+    ChevronDown, Plus, LogOut, User
 } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { motion } from 'framer-motion';
@@ -12,10 +13,10 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import KpiDetailDrawer, { DeltaBadge } from '../components/dashboard/KpiDetailDrawer';
 import { formatAttributionMessage, getAttributionSenderMeta } from '../utils/paymentAttribution';
+import { isPaymentSoundEnabled, setPaymentSoundEnabled, playTrinkkSound } from '../utils/paymentSound';
 import HeartLoader from '../components/HeartLoader';
 import {
     CountUpNumber,
-    MiniSparkline,
     CircularGoalGauge,
     SpotlightGlassCard,
     SlidingTabGroup,
@@ -27,9 +28,32 @@ const SOCKET_URL = (window.location.hostname === 'localhost' || window.location.
     : window.location.origin;
 
 export default function Dashboard() {
-    const { user } = useAuth();
+    const { user, logout } = useAuth();
     const navigate = useNavigate();
     const isOperator = user?.role === 'operator';
+    const [soundEnabled, setSoundEnabled] = useState(() => isPaymentSoundEnabled());
+    const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+    const [refreshing, setRefreshing] = useState(false);
+    const [chartMetric, setChartMetric] = useState('revenue'); // 'revenue' | 'users' | 'orders'
+    const [breakdownTab, setBreakdownTab] = useState('packages'); // 'packages' | 'cities' | 'funnel'
+    const profileMenuRef = useRef(null);
+
+    const togglePaymentSound = () => {
+        const next = !soundEnabled;
+        setSoundEnabled(next);
+        setPaymentSoundEnabled(next);
+        if (next) playTrinkkSound();
+    };
+
+    useEffect(() => {
+        const handleOutside = (e) => {
+            if (profileMenuRef.current && !profileMenuRef.current.contains(e.target)) {
+                setProfileMenuOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleOutside);
+        return () => document.removeEventListener('mousedown', handleOutside);
+    }, []);
 
     const [showIntro, setShowIntro] = useState(() => !isOperator);
     const [introFading, setIntroFading] = useState(false);
@@ -428,11 +452,15 @@ export default function Dashboard() {
     const maxPeakVal = Math.max(1, ...peakSeries.map((h) => (peakTab === 'revenue' ? h.revenue : h.registrations)));
     const topPeakHour = peakSeries.reduce((best, cur) => ((peakTab === 'revenue' ? cur.revenue : cur.registrations) > (peakTab === 'revenue' ? best.revenue : best.registrations) ? cur : best), peakSeries[0] || { label: '00:00', registrations: 0, revenue: 0 });
 
-    const dailyAsc = Array.isArray(stats?.dailyReport) ? [...stats.dailyReport].slice(0, 10).reverse() : [];
-    const revSpark = dailyAsc.map((d) => Number(d.totalRevenue || 0));
-    const userSpark = dailyAsc.map((d) => Number(d.registered || 0));
-    const ordersSpark = dailyAsc.map((d) => Number(d.totalOrders || 0));
-    const pulseSpark = peakSeries.length >= 2 ? peakSeries.slice(-12).map((h) => Number(h.registrations || 0)) : [1, 2, 2, 3, 4, 3, 5];
+    const dailyAsc = Array.isArray(stats?.dailyReport) ? [...stats.dailyReport].slice(0, 14).reverse() : [];
+    const mainChartData = dailyAsc.map((d) => ({
+        date: d.date,
+        label: new Date(`${d.date}T12:00:00`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }),
+        revenue: Number(d.totalRevenue || 0),
+        users: Number(d.registered || 0),
+        orders: Number(d.totalOrders || 0),
+    }));
+
     const hasRevenueTarget = Number(targetsInfo?.target?.revenueTarget || 0) > 0;
     const goalGaugePct = hasRevenueTarget
         ? Math.min(100, Math.round(Number(targetsInfo?.target?.revenueProgressPct || 0)))
@@ -440,71 +468,158 @@ export default function Dashboard() {
             ? Math.min(100, Math.round((Number(revB.today || 0) / Number(revB.yesterday)) * 100))
             : (Number(revB.today || 0) > 0 ? 100 : 0));
 
+    const todayDateLabel = new Date().toLocaleDateString('tr-TR', {
+        timeZone: 'Europe/Istanbul',
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+    });
+
+    const handleManualRefresh = async () => {
+        setRefreshing(true);
+        await fetchDashboard();
+        setTimeout(() => setRefreshing(false), 450);
+    };
+
+    const topCities = Array.isArray(usrG.topCities) ? usrG.topCities.slice(0, 5) : [];
+    const totalCityCount = Math.max(1, topCities.reduce((sum, c) => sum + Number(c.count || 0), 0));
+
+    const chartColorConfig = chartMetric === 'users'
+        ? { stroke: '#38bdf8', fillTop: '#38bdf8', title: 'Kayıt Trendi', unit: ' üye' }
+        : chartMetric === 'orders'
+            ? { stroke: '#34d399', fillTop: '#34d399', title: 'Sipariş Trendi', unit: ' sip.' }
+            : { stroke: '#a78bfa', fillTop: '#8b5cf6', title: 'Net Gelir', unit: '₺' };
+
+    const formatRelativeTime = (isoDate) => {
+        if (!isoDate) return '';
+        const diffMin = Math.max(0, Math.floor((Date.now() - new Date(isoDate).getTime()) / 60000));
+        if (diffMin < 1) return 'şimdi';
+        if (diffMin < 60) return `${diffMin} dk`;
+        const diffHr = Math.floor(diffMin / 60);
+        if (diffHr < 24) return `${diffHr} sa`;
+        return `${Math.floor(diffHr / 24)} gün`;
+    };
+
     return (
-        <div className="starloom-dashboard relative p-6 md:p-10 space-y-8">
+        <div className="starloom-dashboard relative px-5 py-5 md:px-7 md:py-6 space-y-5">
             {welcomeOverlay}
 
             {loading ? (
                 !showIntro && <div className="p-20 flex justify-center"><HeartLoader size={60} label="Panel Hazırlanıyor..." /></div>
             ) : (
                 <>
-            {/* Header */}
+            {/* Starloom Glass Header Bar */}
             <motion.div
-                initial={{ opacity: 0, y: -10 }}
+                initial={{ opacity: 0, y: -8 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+                transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
                 className="flex flex-col lg:flex-row lg:items-center justify-between gap-4"
             >
-                <div className="space-y-1">
-                    <div className="flex items-center gap-2.5">
-                        <span className="text-[11px] font-black uppercase tracking-[0.3em] text-cyan-400">Yönetim Özeti</span>
-                        <span className="text-slate-600">•</span>
-                        <span className="text-xs font-bold text-slate-400">Hoş geldiniz, {adminTitleName}</span>
-                    </div>
-                    <h2 className="text-3xl md:text-4xl font-black text-white tracking-tight">Genel Bakış</h2>
+                <div>
+                    <h2 className="text-[26px] md:text-[28px] font-bold text-white tracking-tight leading-tight">Genel Bakış</h2>
+                    <p className="text-xs font-medium text-slate-300/70 mt-0.5">
+                        Hoş geldiniz, {adminTitleName} • Canlı gelir, kullanıcı ve operasyon özeti
+                    </p>
                 </div>
 
-                <div className="flex items-center gap-3 flex-wrap">
-                    <button
-                        type="button"
-                        onClick={() => handleCopyWhatsappSummary('today')}
-                        className="px-4 py-2.5 rounded-2xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/30 text-indigo-200 text-xs font-black flex items-center gap-2 transition active:scale-95 backdrop-blur-xl"
-                    >
-                        {copiedSummary ? <Check size={15} className="text-emerald-400" /> : <Copy size={15} />}
-                        <span>{copiedSummary ? 'Özet Kopyalandı!' : 'Gün Sonu Özeti Kopyala'}</span>
-                    </button>
-
+                <div className="flex items-center gap-2.5 flex-wrap">
+                    {/* Date range / Yesterday summary pill (mirrors "Last 30 days" glass pill) */}
                     <button
                         type="button"
                         onClick={() => handleCopyWhatsappSummary('yesterday')}
-                        className="px-4 py-2.5 rounded-2xl bg-cyan-500/12 hover:bg-cyan-500/22 border border-cyan-400/25 text-cyan-200 text-xs font-black flex items-center gap-2 transition active:scale-95 backdrop-blur-xl"
+                        title="Dünün özetini panoya kopyala"
+                        className="starloom-pill h-9 px-3.5 rounded-xl text-xs font-semibold text-slate-100 flex items-center gap-2 transition cursor-pointer"
                     >
-                        {copiedYesterdaySummary ? <Check size={15} className="text-emerald-400" /> : <Copy size={15} />}
-                        <span>{copiedYesterdaySummary ? 'Dünün Özeti Kopyalandı!' : 'Dünün Özeti Kopyala'}</span>
+                        {copiedYesterdaySummary ? <Check size={14} className="text-emerald-400" /> : <Calendar size={14} className="text-slate-300" />}
+                        <span>{copiedYesterdaySummary ? 'Dün Kopyalandı' : 'Son 14 gün'}</span>
+                        <ChevronDown size={13} className="text-slate-400" />
                     </button>
 
+                    {/* Refresh circular glass button */}
+                    <button
+                        type="button"
+                        onClick={handleManualRefresh}
+                        title="Verileri Yenile"
+                        className="starloom-pill w-9 h-9 rounded-xl text-slate-200 hover:text-white flex items-center justify-center transition cursor-pointer"
+                    >
+                        <RefreshCw size={14} className={refreshing ? 'animate-spin text-violet-300' : ''} />
+                    </button>
+
+                    {/* Payment sound toggle */}
+                    <button
+                        type="button"
+                        onClick={togglePaymentSound}
+                        title={soundEnabled ? 'Ödeme sesi açık' : 'Ödeme sesi kapalı'}
+                        className={`starloom-pill w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer ${soundEnabled ? 'text-emerald-300' : 'text-slate-400'}`}
+                    >
+                        {soundEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
+                    </button>
+
+                    {/* Replay intro sparkles */}
                     <button
                         type="button"
                         onClick={replayIntro}
-                        className="px-3.5 py-2.5 rounded-2xl bg-white/[0.05] hover:bg-white/[0.1] border border-indigo-300/15 text-slate-300 text-xs font-bold flex items-center gap-1.5 transition backdrop-blur-xl"
                         title="Karşılamayı Tekrar Oynat"
+                        className="starloom-pill w-9 h-9 rounded-xl text-violet-300 hover:text-white flex items-center justify-center transition cursor-pointer"
                     >
-                        <Sparkles size={14} className="text-cyan-400" />
+                        <Sparkles size={14} />
                     </button>
 
-                    <div className="px-4 py-2.5 bg-emerald-500/[0.09] rounded-2xl border border-emerald-400/25 flex items-center gap-2 backdrop-blur-xl">
-                        <span className="relative flex h-2 w-2">
-                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
-                        </span>
-                        <span className="text-[11px] font-black text-emerald-300 uppercase tracking-[0.2em]">Sistem Yayında</span>
+                    {/* Glowing Violet CTA (mirrors "Export" button) */}
+                    <button
+                        type="button"
+                        onClick={() => handleCopyWhatsappSummary('today')}
+                        className="starloom-cta h-9 px-4 rounded-xl text-white text-xs font-bold flex items-center gap-2 transition cursor-pointer"
+                    >
+                        {copiedSummary ? <Check size={14} className="text-emerald-200" /> : <Copy size={14} />}
+                        <span>{copiedSummary ? 'Kopyalandı!' : 'Özet Al'}</span>
+                    </button>
+
+                    {/* User Avatar with Dropdown */}
+                    <div className="relative" ref={profileMenuRef}>
+                        <button
+                            type="button"
+                            onClick={() => setProfileMenuOpen((v) => !v)}
+                            className="w-9 h-9 rounded-full p-[1.5px] bg-gradient-to-br from-violet-400/80 via-fuchsia-400/60 to-cyan-400/70 shadow-[0_0_18px_-4px_rgba(139,92,246,0.75)] cursor-pointer"
+                            title={user?.username || 'Admin'}
+                        >
+                            <div className="w-full h-full rounded-full bg-[#0d1025] overflow-hidden">
+                                <img
+                                    src={user?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=Admin'}
+                                    alt="Admin"
+                                    className="w-full h-full object-cover"
+                                />
+                            </div>
+                        </button>
+                        {profileMenuOpen && (
+                            <div className="absolute right-0 top-full mt-2.5 w-48 starloom-card p-1.5 z-50">
+                                <div className="px-3 py-2 border-b border-white/[0.08] mb-1">
+                                    <p className="text-xs font-bold text-white capitalize truncate">{user?.username || 'Admin'}</p>
+                                    <p className="text-[10px] text-slate-400 uppercase tracking-wider">{user?.role || 'admin'}</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => { setProfileMenuOpen(false); navigate('/settings'); }}
+                                    className="w-full text-left px-3 py-2 text-xs font-semibold text-slate-200 hover:text-white hover:bg-white/[0.08] flex items-center gap-2.5 rounded-xl transition cursor-pointer"
+                                >
+                                    <User size={14} className="text-violet-300" /> Ayarlar
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => { logout(); navigate('/login'); }}
+                                    className="w-full text-left px-3 py-2 text-xs font-semibold text-rose-300 hover:text-rose-200 hover:bg-rose-500/15 flex items-center gap-2.5 rounded-xl transition cursor-pointer"
+                                >
+                                    <LogOut size={14} /> Çıkış Yap
+                                </button>
+                            </div>
+                        )}
                     </div>
                 </div>
             </motion.div>
 
             {/* Scheduler Missed Day Warning */}
             {alertHealth?.hasLogsTable && alertHealth?.yesterdayMissed && (
-                <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-4 flex-wrap">
+                <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-400/25 backdrop-blur-xl flex items-center justify-between gap-4 flex-wrap">
                     <div className="text-xs text-amber-200">
                         <strong className="text-amber-300 uppercase tracking-wider">Gün Sonu Özeti Uyarısı:</strong>{' '}
                         Dün otomatik 22:00 e-posta özeti tetiklenmemiş görünüyor (Bugün: {alertHealth.todayRunCount} kez çalıştı).
@@ -512,472 +627,577 @@ export default function Dashboard() {
                     <button
                         type="button"
                         onClick={() => navigate('/settings')}
-                        className="px-3.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-xs font-black"
+                        className="px-3.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-xs font-bold cursor-pointer"
                     >
                         Özet & Alarm Ayarlarına Git
                     </button>
                 </div>
             )}
 
-            {/* Row 1: 4 Starloom Bento Glass KPI Cards with Count-Up & Sparklines */}
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
-                {/* 1. Toplam Gelir */}
+            {/* Row 1: 4 Starloom Glass KPI Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                {/* 1. Net Gelir */}
                 <SpotlightGlassCard
                     as="button"
                     delay={0.04}
-                    spotlightColor="rgba(52, 211, 153, 0.16)"
+                    spotlightColor="rgba(139, 92, 246, 0.18)"
                     onClick={() => openDrawer('revenue')}
-                    className="p-6 text-left group cursor-pointer"
+                    className="p-5 text-left group cursor-pointer"
                 >
-                    <div className="flex items-start justify-between gap-3">
-                        <div className="p-3 rounded-2xl bg-indigo-500/15 text-indigo-300 border border-indigo-400/25 shadow-[0_0_20px_-6px_rgba(99,102,241,0.55)]">
-                            <DollarSign size={20} />
-                        </div>
-                        <DeltaBadge pct={revB.todayDeltaPct} suffix="düne göre" />
-                    </div>
-                    <div className="mt-4 flex items-end justify-between gap-2">
-                        <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">Toplam Net Gelir</p>
-                                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[9px] font-black uppercase">-%35</span>
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-8 h-8 rounded-xl bg-violet-500/20 border border-violet-400/30 text-violet-200 flex items-center justify-center shrink-0">
+                                <DollarSign size={15} />
                             </div>
-                            <p className="text-2xl xl:text-[28px] font-black text-white tracking-tight mt-1 leading-none">
-                                <CountUpNumber value={revB.total || 0} prefix="₺" />
-                            </p>
+                            <span className="text-xs font-medium text-slate-200/85 truncate">Toplam Net Gelir</span>
                         </div>
-                        <MiniSparkline data={revSpark} colorFrom="#6366f1" colorTo="#34d399" width={92} height={32} />
+                        <DeltaBadge pct={revB.todayDeltaPct} />
                     </div>
-                    <div className="mt-4 pt-3 border-t border-indigo-300/10 flex items-center justify-between text-xs">
-                        <span className="text-slate-400 font-semibold truncate">
-                            Bugün: <strong className="text-emerald-300 tabular-nums">₺{(revB.today || 0).toLocaleString('tr-TR')}</strong>{' '}
-                            <span className="text-[10px] text-slate-500">(Brüt ₺{(revB.grossTotal || 0).toLocaleString('tr-TR')})</span>
+                    <p className="text-[28px] font-bold text-white tracking-tight mt-3.5 leading-none">
+                        <CountUpNumber value={revB.total || 0} prefix="₺" />
+                    </p>
+                    <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-slate-300/65">
+                        <span className="truncate">
+                            Bugün <strong className="text-emerald-300 font-semibold tabular-nums">₺{(revB.today || 0).toLocaleString('tr-TR')}</strong> • Brüt ₺{(revB.grossTotal || 0).toLocaleString('tr-TR')}
                         </span>
-                        <span className="text-[11px] font-black text-cyan-300 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform shrink-0">
-                            Detay <ArrowUpRight size={13} />
-                        </span>
+                        <ArrowUpRight size={13} className="text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition shrink-0" />
                     </div>
                 </SpotlightGlassCard>
 
-                {/* 2. Kullanıcı Sayısı */}
+                {/* 2. Aktif Kullanıcılar */}
                 <SpotlightGlassCard
                     as="button"
-                    delay={0.10}
-                    spotlightColor="rgba(34, 211, 238, 0.16)"
+                    delay={0.09}
+                    spotlightColor="rgba(56, 189, 248, 0.18)"
                     onClick={() => openDrawer('users')}
-                    className="p-6 text-left group cursor-pointer"
+                    className="p-5 text-left group cursor-pointer"
                 >
-                    <div className="flex items-start justify-between gap-3">
-                        <div className="p-3 rounded-2xl bg-cyan-500/15 text-cyan-300 border border-cyan-400/25 shadow-[0_0_20px_-6px_rgba(34,211,238,0.55)]">
-                            <Users size={20} />
-                        </div>
-                        <DeltaBadge pct={usrG.todayDeltaPct} suffix="düne göre" />
-                    </div>
-                    <div className="mt-4 flex items-end justify-between gap-2">
-                        <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">Kullanıcı Sayısı</p>
-                                {(usrG.total || 0) < 30 && (
-                                    <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 text-[9px] font-black">az veri</span>
-                                )}
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-8 h-8 rounded-xl bg-cyan-500/20 border border-cyan-400/30 text-cyan-200 flex items-center justify-center shrink-0">
+                                <Users size={15} />
                             </div>
-                            <p className="text-2xl xl:text-[28px] font-black text-white tracking-tight mt-1 leading-none">
-                                <CountUpNumber value={usrG.total || 0} />
-                            </p>
+                            <span className="text-xs font-medium text-slate-200/85 truncate">Kullanıcılar</span>
                         </div>
-                        <MiniSparkline data={userSpark} colorFrom="#3b82f6" colorTo="#22d3ee" width={92} height={32} />
+                        <DeltaBadge pct={usrG.todayDeltaPct} />
                     </div>
-                    <div className="mt-4 pt-3 border-t border-indigo-300/10 flex items-center justify-between text-xs">
-                        <span className="text-slate-400 font-semibold">
-                            Bugün: <strong className="text-cyan-300 tabular-nums">+{usrG.today || 0} üye</strong>
+                    <p className="text-[28px] font-bold text-white tracking-tight mt-3.5 leading-none">
+                        <CountUpNumber value={usrG.total || 0} />
+                    </p>
+                    <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-slate-300/65">
+                        <span className="truncate">
+                            Bugün <strong className="text-cyan-300 font-semibold tabular-nums">+{usrG.today || 0}</strong> yeni üye
                         </span>
-                        <span className="text-[11px] font-black text-cyan-300 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform shrink-0">
-                            Detay <ArrowUpRight size={13} />
-                        </span>
+                        <ArrowUpRight size={13} className="text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition shrink-0" />
                     </div>
                 </SpotlightGlassCard>
 
-                {/* 3. Ödeme Dönüşümü & ARPPU */}
+                {/* 3. Siparişler & Dönüşüm */}
                 <SpotlightGlassCard
                     as="button"
-                    delay={0.16}
-                    spotlightColor="rgba(168, 85, 247, 0.18)"
+                    delay={0.14}
+                    spotlightColor="rgba(232, 121, 249, 0.18)"
                     onClick={() => openDrawer('conversion')}
-                    className="p-6 text-left group cursor-pointer"
+                    className="p-5 text-left group cursor-pointer"
                 >
-                    <div className="flex items-start justify-between gap-3">
-                        <div className="p-3 rounded-2xl bg-violet-500/15 text-violet-300 border border-violet-400/25 shadow-[0_0_20px_-6px_rgba(168,85,247,0.55)]">
-                            <Award size={20} />
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-8 h-8 rounded-xl bg-fuchsia-500/20 border border-fuchsia-400/30 text-fuchsia-200 flex items-center justify-center shrink-0">
+                                <ShoppingCart size={15} />
+                            </div>
+                            <span className="text-xs font-medium text-slate-200/85 truncate">Siparişler</span>
                         </div>
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-violet-500/15 text-violet-200 border border-violet-400/30 tabular-nums">
-                            {revB.totalOrders || 0} Sipariş
+                        <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/25 tabular-nums">
+                            %{mon.conversionRatePct || 0}
                         </span>
                     </div>
-                    <div className="mt-4 flex items-end justify-between gap-2">
-                        <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">Dönüşüm & ARPPU</p>
-                                {(usrG.total || 0) < 30 && (
-                                    <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 text-[9px] font-black">az veri</span>
-                                )}
-                            </div>
-                            <div className="flex items-baseline gap-2 mt-1">
-                                <p className="text-2xl xl:text-[28px] font-black text-white tracking-tight leading-none">
-                                    <CountUpNumber value={mon.conversionRatePct || 0} prefix="%" decimals={1} />
-                                </p>
-                                <span className="text-[11px] font-bold text-violet-300">({mon.payingUsers || 0})</span>
-                            </div>
-                        </div>
-                        <MiniSparkline data={ordersSpark} colorFrom="#a855f7" colorTo="#ec4899" width={88} height={32} />
-                    </div>
-                    <div className="mt-4 pt-3 border-t border-indigo-300/10 flex items-center justify-between text-xs">
-                        <span className="text-slate-400 font-semibold">
-                            ARPPU: <strong className="text-white tabular-nums">₺{(mon.arppu || 0).toLocaleString('tr-TR')}</strong>
+                    <p className="text-[28px] font-bold text-white tracking-tight mt-3.5 leading-none">
+                        <CountUpNumber value={revB.totalOrders || 0} />
+                    </p>
+                    <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-slate-300/65">
+                        <span className="truncate">
+                            ARPPU <strong className="text-white font-semibold tabular-nums">₺{(mon.arppu || 0).toLocaleString('tr-TR')}</strong> • {mon.payingUsers || 0} ödeyen
                         </span>
-                        <span className="text-[11px] font-black text-violet-300 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform shrink-0">
-                            Paketler <ArrowUpRight size={13} />
-                        </span>
+                        <ArrowUpRight size={13} className="text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition shrink-0" />
                     </div>
                 </SpotlightGlassCard>
 
-                {/* 4. Canlı Nabız & Fırsat Radarı */}
+                {/* 4. Canlı Aktiflik */}
                 <SpotlightGlassCard
                     as="button"
-                    delay={0.22}
-                    spotlightColor="rgba(45, 212, 191, 0.16)"
+                    delay={0.19}
+                    spotlightColor="rgba(45, 212, 191, 0.18)"
                     onClick={() => openDrawer('pulse')}
-                    className="p-6 text-left group cursor-pointer"
+                    className="p-5 text-left group cursor-pointer"
                 >
-                    <div className="flex items-start justify-between gap-3">
-                        <div className="p-3 rounded-2xl bg-teal-500/15 text-teal-300 border border-teal-400/25 shadow-[0_0_20px_-6px_rgba(45,212,191,0.55)]">
-                            <Flame size={20} />
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 flex items-center justify-center shrink-0">
+                                <Flame size={15} />
+                            </div>
+                            <span className="text-xs font-medium text-slate-200/85 truncate">Canlı Aktiflik</span>
                         </div>
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 flex items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/25 flex items-center gap-1.5">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" /> Canlı
                         </span>
                     </div>
-                    <div className="mt-4 flex items-end justify-between gap-2">
-                        <div className="min-w-0">
-                            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">Canlı Aktiflik</p>
-                            <div className="flex items-baseline gap-2 mt-1">
-                                <p className="text-2xl xl:text-[28px] font-black text-white tracking-tight leading-none">
-                                    <CountUpNumber value={pulse.liveOnlineCount || 0} />
-                                </p>
-                                <span className="text-xs font-bold text-slate-400">aktif üye</span>
-                            </div>
-                        </div>
-                        <MiniSparkline data={pulseSpark} colorFrom="#14b8a6" colorTo="#34d399" width={88} height={32} />
-                    </div>
-                    <div className="mt-4 pt-3 border-t border-indigo-300/10 flex items-center justify-between text-xs">
-                        <span className="text-slate-400 font-semibold truncate">
-                            0 Coin: <strong className="text-amber-300 tabular-nums">{pulse.exhausted24h || 0}</strong> • Silen: <strong className="text-rose-400 tabular-nums">{pulse.pushUnregistered24h || 0}</strong>
+                    <p className="text-[28px] font-bold text-white tracking-tight mt-3.5 leading-none">
+                        <CountUpNumber value={pulse.liveOnlineCount || 0} />
+                    </p>
+                    <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-slate-300/65">
+                        <span className="truncate">
+                            0 Coin: <strong className="text-amber-300 font-semibold tabular-nums">{pulse.exhausted24h || 0}</strong> • Silen: <strong className="text-rose-300 font-semibold tabular-nums">{pulse.pushUnregistered24h || 0}</strong>
                         </span>
-                        <span className="text-[11px] font-black text-teal-300 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform shrink-0">
-                            Radar <ArrowUpRight size={13} />
-                        </span>
+                        <ArrowUpRight size={13} className="text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition shrink-0" />
                     </div>
                 </SpotlightGlassCard>
             </div>
 
-            {/* Period Comparison & Starloom Circular Goal Strip */}
-            {targetsInfo && (
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-                    <SpotlightGlassCard delay={0.18} spotlightColor="rgba(99, 102, 241, 0.16)" className="p-5 flex flex-col justify-between space-y-3">
-                        <div className="flex items-center justify-between">
-                            <span className="text-[10px] font-black uppercase tracking-widest text-indigo-300">Bu Hafta vs Geçen Hafta</span>
-                            <DeltaBadge pct={targetsInfo.comparisons?.weekVsPrevWeek?.revenue?.deltaPct} />
+            {/* Row 2: Starloom 8+4 Asymmetric Bento (Main Revenue Area Chart + Today Live Radial Card) */}
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+                {/* Left 8 cols: Main Area Chart (mirrors "Revenue" chart card) */}
+                <SpotlightGlassCard delay={0.22} spotlightColor="rgba(139, 92, 246, 0.14)" className="xl:col-span-8 p-5 md:p-6">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+                        <div>
+                            <h3 className="text-base font-semibold text-white tracking-tight">{chartColorConfig.title}</h3>
+                            <p className="text-[11px] text-slate-300/60 mt-0.5">Son 14 gün • günlük dağılım</p>
                         </div>
-                        <div className="flex items-baseline justify-between gap-2 text-xs">
-                            <span className="text-2xl font-black text-white">
-                                <CountUpNumber value={targetsInfo.comparisons?.weekVsPrevWeek?.revenue?.current || 0} prefix="₺" />
-                            </span>
-                            <span className="text-slate-400 tabular-nums">
-                                {targetsInfo.comparisons?.weekVsPrevWeek?.registrations?.current || 0} kayıt • %{targetsInfo.comparisons?.weekVsPrevWeek?.conversionPct?.current || 0} dönüşüm
-                            </span>
-                        </div>
-                    </SpotlightGlassCard>
-
-                    <SpotlightGlassCard delay={0.22} spotlightColor="rgba(56, 189, 248, 0.16)" className="p-5 flex flex-col justify-between space-y-3">
-                        <div className="flex items-center justify-between">
-                            <span className="text-[10px] font-black uppercase tracking-widest text-cyan-300">Bu Ay vs Geçen Ay</span>
-                            <DeltaBadge pct={targetsInfo.comparisons?.monthVsPrevMonth?.revenue?.deltaPct} />
-                        </div>
-                        <div className="flex items-baseline justify-between gap-2 text-xs">
-                            <span className="text-2xl font-black text-white">
-                                <CountUpNumber value={targetsInfo.comparisons?.monthVsPrevMonth?.revenue?.current || 0} prefix="₺" />
-                            </span>
-                            <span className="text-slate-400 tabular-nums">
-                                {targetsInfo.comparisons?.monthVsPrevMonth?.registrations?.current || 0} kayıt • %{targetsInfo.comparisons?.monthVsPrevMonth?.conversionPct?.current || 0} dönüşüm
-                            </span>
-                        </div>
-                    </SpotlightGlassCard>
-
-                    <SpotlightGlassCard
-                        as="button"
-                        delay={0.26}
-                        spotlightColor="rgba(52, 211, 153, 0.16)"
-                        onClick={() => navigate('/analytics')}
-                        className="p-5 text-left cursor-pointer"
-                    >
-                        <div className="flex items-center gap-4">
-                            <CircularGoalGauge
-                                percent={goalGaugePct}
-                                size={78}
-                                strokeWidth={7}
-                                label={hasRevenueTarget ? 'aylık' : 'düne'}
-                            />
-                            <div className="flex-1 min-w-0 space-y-2">
-                                <div className="flex items-center justify-between gap-2">
-                                    <span className="text-[10px] font-black uppercase tracking-widest text-emerald-300 truncate">
-                                        Hedef ({targetsInfo.monthKey})
-                                    </span>
-                                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[9.5px] font-black text-emerald-300 shrink-0">
-                                        ● Canlı
-                                    </span>
-                                </div>
-                                <p className="text-xs font-bold text-slate-300 tabular-nums truncate">
-                                    Tahmin: <strong className="text-white">₺{(targetsInfo.target?.forecastRevenue || 0).toLocaleString('tr-TR')}</strong>
-                                </p>
-                                <div className="h-1.5 bg-slate-800/90 rounded-full overflow-hidden">
-                                    <motion.div
-                                        initial={{ width: 0 }}
-                                        animate={{ width: `${Math.min(100, goalGaugePct)}%` }}
-                                        transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-                                        className="h-full bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400 rounded-full"
-                                    />
-                                </div>
-                                <p className="text-[10.5px] text-slate-400 flex justify-between tabular-nums">
-                                    <span>₺{(targetsInfo.target?.actualRevenue || 0).toLocaleString('tr-TR')} / {hasRevenueTarget ? `₺${targetsInfo.target.revenueTarget.toLocaleString('tr-TR')}` : 'Hedef ekle →'}</span>
-                                    <span>{targetsInfo.target?.actualRegistrations || 0} üye</span>
-                                </p>
-                            </div>
-                        </div>
-                    </SpotlightGlassCard>
-                </div>
-            )}
-
-            {/* Row 2: Actionable Decision Modules with Spring Sliding Tabs & Animated Bars */}
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-                {/* Left Module: Dönüşüm Hunisi & İlk 30dk Reklam Kalitesi + Paket Payı */}
-                <SpotlightGlassCard delay={0.2} spotlightColor="rgba(99, 102, 241, 0.14)" className="p-6 md:p-7">
-                    <div className="flex flex-col justify-between h-full space-y-6">
-                    <div className="flex items-center justify-between gap-3 flex-wrap">
                         <SlidingTabGroup
-                            layoutId="dashboard-left-tab"
-                            activeId={leftTab}
-                            onChange={setLeftTab}
+                            layoutId="starloom-main-chart-tab"
+                            activeId={chartMetric}
+                            onChange={setChartMetric}
                             items={[
-                                { id: 'funnel', label: 'Dönüşüm Hunisi', icon: <Filter size={13} /> },
-                                { id: 'packages', label: 'Paket Payı' },
+                                { id: 'revenue', label: 'Gelir' },
+                                { id: 'users', label: 'Kayıtlar' },
+                                { id: 'orders', label: 'Sipariş' },
                             ]}
                         />
-
-                        {leftTab === 'funnel' && (
-                            <SlidingTabGroup
-                                layoutId="dashboard-funnel-scope"
-                                activeId={funnelScope}
-                                onChange={setFunnelScope}
-                                pillClassName="bg-white/15 border border-white/15"
-                                items={[
-                                    { id: 'all', label: 'Tümü' },
-                                    { id: 'week7d', label: 'Son 7 Gün' },
-                                ]}
-                            />
-                        )}
                     </div>
 
-                    {leftTab === 'funnel' ? (
-                        <div className="space-y-3">
-                            {funnelSteps.map((step, i) => {
-                                const prevVal = i > 0 ? (funnelSteps[i - 1].value || 0) : step.value;
-                                const stepPct = prevVal > 0 ? Math.round((step.value / prevVal) * 100) : 0;
-                                const barWidth = Math.max(4, Math.round((step.value / funnelMax) * 100));
+                    <div className="h-[240px] w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <AreaChart data={mainChartData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                                <defs>
+                                    <linearGradient id="starloomMainArea" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stopColor={chartColorConfig.fillTop} stopOpacity={0.34} />
+                                        <stop offset="100%" stopColor={chartColorConfig.fillTop} stopOpacity={0.0} />
+                                    </linearGradient>
+                                </defs>
+                                <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="rgba(255,255,255,0.07)" />
+                                <XAxis
+                                    dataKey="label"
+                                    stroke="rgba(203,213,225,0.45)"
+                                    fontSize={10.5}
+                                    tickLine={false}
+                                    axisLine={false}
+                                    dy={6}
+                                />
+                                <YAxis
+                                    stroke="rgba(203,213,225,0.45)"
+                                    fontSize={10.5}
+                                    tickLine={false}
+                                    axisLine={false}
+                                    tickFormatter={(val) =>
+                                        chartMetric === 'revenue'
+                                            ? (val >= 1000 ? `₺${(val / 1000).toFixed(1)}k` : `₺${val}`)
+                                            : String(val)
+                                    }
+                                />
+                                <Tooltip
+                                    contentStyle={{
+                                        background: 'rgba(13, 17, 38, 0.88)',
+                                        backdropFilter: 'blur(16px)',
+                                        border: '1px solid rgba(255,255,255,0.16)',
+                                        borderRadius: '14px',
+                                        boxShadow: '0 16px 36px rgba(0,0,0,0.55)',
+                                        fontSize: '12px',
+                                        color: '#fff',
+                                    }}
+                                    formatter={(val) => [
+                                        chartMetric === 'revenue'
+                                            ? `₺${Number(val || 0).toLocaleString('tr-TR')}`
+                                            : `${Number(val || 0).toLocaleString('tr-TR')}${chartColorConfig.unit}`,
+                                        chartColorConfig.title,
+                                    ]}
+                                />
+                                <Area
+                                    type="monotone"
+                                    dataKey={chartMetric}
+                                    stroke={chartColorConfig.stroke}
+                                    strokeWidth={2.5}
+                                    fill="url(#starloomMainArea)"
+                                    activeDot={{ r: 5, fill: '#fff', stroke: chartColorConfig.stroke, strokeWidth: 2 }}
+                                />
+                            </AreaChart>
+                        </ResponsiveContainer>
+                    </div>
+                </SpotlightGlassCard>
+
+                {/* Right 4 cols: "Bugün" (Today) Live Radial Card */}
+                <SpotlightGlassCard
+                    delay={0.26}
+                    spotlightColor="rgba(45, 212, 191, 0.16)"
+                    className="xl:col-span-4 p-5 md:p-6 flex flex-col justify-between"
+                >
+                    <div className="flex items-start justify-between gap-2">
+                        <div>
+                            <h3 className="text-base font-semibold text-white tracking-tight">Bugün</h3>
+                            <p className="text-[11px] text-slate-300/65 capitalize mt-0.5">{todayDateLabel}</p>
+                        </div>
+                        <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[10.5px] font-bold text-emerald-300 flex items-center gap-1.5">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Canlı
+                        </span>
+                    </div>
+
+                    <div className="my-5 flex items-center justify-between gap-4">
+                        <CircularGoalGauge
+                            percent={goalGaugePct}
+                            size={132}
+                            strokeWidth={11}
+                            label={hasRevenueTarget ? 'aylık hedef' : 'günlük hedef'}
+                        />
+
+                        <div className="flex-1 min-w-0 space-y-2.5">
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                                <span className="flex items-center gap-2 text-slate-300/80 truncate">
+                                    <span className="w-2 h-2 rounded-full bg-violet-400 shadow-[0_0_8px_rgba(167,139,250,0.8)] shrink-0" />
+                                    Net Gelir
+                                </span>
+                                <span className="font-bold text-white tabular-nums">₺{(revB.today || 0).toLocaleString('tr-TR')}</span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                                <span className="flex items-center gap-2 text-slate-300/80 truncate">
+                                    <span className="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.8)] shrink-0" />
+                                    Sipariş
+                                </span>
+                                <span className="font-bold text-white tabular-nums">{revB.todayOrders || 0}</span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                                <span className="flex items-center gap-2 text-slate-300/80 truncate">
+                                    <span className="w-2 h-2 rounded-full bg-fuchsia-400 shadow-[0_0_8px_rgba(232,121,249,0.8)] shrink-0" />
+                                    Yeni Kayıt
+                                </span>
+                                <span className="font-bold text-white tabular-nums">{usrG.today || 0}</span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                                <span className="flex items-center gap-2 text-slate-300/80 truncate">
+                                    <span className="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.8)] shrink-0" />
+                                    Aktif Üye
+                                </span>
+                                <span className="font-bold text-white tabular-nums">{pulse.liveOnlineCount || 0}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="pt-3 border-t border-white/[0.08] flex items-center justify-between text-[11px] text-slate-300/65">
+                        <button
+                            type="button"
+                            onClick={() => navigate('/analytics')}
+                            className="hover:text-white transition truncate cursor-pointer"
+                        >
+                            {targetsInfo?.target?.forecastRevenue
+                                ? `Aylık tahmin: ₺${Number(targetsInfo.target.forecastRevenue).toLocaleString('tr-TR')}`
+                                : 'Gelir analizine git →'}
+                        </button>
+                        <span className="tabular-nums shrink-0">00:00 – şimdi</span>
+                    </div>
+                </SpotlightGlassCard>
+            </div>
+
+            {/* Row 3: Starloom 5 + 3 + 4 Asymmetric Bento (Recent Orders + Breakdown by Package/City/Funnel + Performance Pulse) */}
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+                {/* Left 5 cols: Son Ödemeler / 0 Coin / Sadık & VIP (mirrors "Recent orders") */}
+                <SpotlightGlassCard delay={0.28} spotlightColor="rgba(168, 85, 247, 0.14)" className="xl:col-span-5 p-5 flex flex-col justify-between">
+                    <div className="flex flex-col h-full">
+                        <div className="flex items-start justify-between gap-2 mb-3.5">
+                            <div>
+                                <h3 className="text-sm font-semibold text-white tracking-tight">Son Ödemeler</h3>
+                                <p className="text-[11px] text-slate-300/60 mt-0.5">
+                                    Toplam {(revB.totalOrders || 0).toLocaleString('tr-TR')} sipariş • canlı akış
+                                </p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <div className="inline-flex bg-white/[0.05] p-0.5 rounded-lg border border-white/[0.09] text-[10px] font-bold">
+                                    {[
+                                        { id: 'payments', label: 'Ödeme' },
+                                        { id: 'hot', label: `0 Coin (${pulse.hotZeroCoinUsers?.length || 0})` },
+                                        { id: 'loyal', label: 'VIP' },
+                                    ].map((t) => (
+                                        <button
+                                            key={t.id}
+                                            type="button"
+                                            onClick={() => setRightTab(t.id)}
+                                            className={`px-2 py-1 rounded-md transition cursor-pointer ${
+                                                rightTab === t.id ? 'bg-white/[0.16] text-white' : 'text-slate-400 hover:text-white'
+                                            }`}
+                                        >
+                                            {t.label}
+                                        </button>
+                                    ))}
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => navigate('/payments')}
+                                    className="text-[11px] font-semibold text-violet-300 hover:text-violet-200 transition shrink-0 cursor-pointer"
+                                >
+                                    Tümü
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="space-y-2 max-h-[268px] overflow-y-auto pr-1 custom-scrollbar flex-1">
+                            {rightTab === 'payments' && (stats?.recentPayments || []).slice(0, 8).map((p) => {
+                                const senderMeta = getAttributionSenderMeta(p);
                                 return (
-                                    <div key={step.key} className="space-y-1">
-                                        <div className="flex items-center justify-between text-xs">
-                                            <span className="font-bold text-slate-200">{step.label}</span>
-                                            <div className="flex items-center gap-2">
-                                                {i > 0 && <span className="text-[10px] font-black text-cyan-200/80 bg-indigo-500/15 border border-indigo-400/20 px-2 py-0.5 rounded-full tabular-nums">%{stepPct} geçiş</span>}
-                                                <span className="font-black text-white w-10 text-right tabular-nums">{step.value}</span>
+                                    <div
+                                        key={p.id}
+                                        onClick={() => navigate(p.attr_chat_id ? `/chats?chatId=${p.attr_chat_id}` : '/payments')}
+                                        className="px-3 py-2.5 rounded-xl bg-white/[0.035] hover:bg-white/[0.075] border border-white/[0.06] hover:border-white/[0.14] flex items-center justify-between gap-2.5 transition cursor-pointer"
+                                        title={p.attr_chat_id ? 'Sohbete Git' : 'Ödemelere Git'}
+                                    >
+                                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                            <img
+                                                src={p.user_avatar || 'https://via.placeholder.com/80'}
+                                                alt=""
+                                                className="w-8 h-8 rounded-lg object-cover border border-white/15 shrink-0"
+                                            />
+                                            <div className="min-w-0">
+                                                <p className="text-xs font-semibold text-white truncate">{p.package_name || 'Coin Paketi'}</p>
+                                                <p className="text-[10.5px] text-slate-300/65 truncate">
+                                                    {p.user_name}
+                                                    {p.attr_operator_name ? ` • ${p.attr_operator_name}` : ''}
+                                                    {senderMeta ? ` ${senderMeta.icon}` : ''}
+                                                </p>
                                             </div>
                                         </div>
-                                        <div className="h-2.5 rounded-full bg-[#090e20] overflow-hidden border border-indigo-300/10">
-                                            <motion.div
-                                                key={`${funnelScope}-${step.key}`}
-                                                initial={{ width: 0 }}
-                                                animate={{ width: `${barWidth}%` }}
-                                                transition={{ duration: 0.7, delay: i * 0.06, ease: [0.22, 1, 0.36, 1] }}
-                                                className={`h-full rounded-full bg-gradient-to-r ${step.color}`}
-                                            />
+                                        <div className="flex items-center gap-2 shrink-0">
+                                            <span className="text-xs font-bold text-white tabular-nums">
+                                                ₺{Number(p.amount || 0).toLocaleString('tr-TR')}
+                                            </span>
+                                            <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-400/25 text-[10px] font-bold text-emerald-300">
+                                                Ödendi
+                                            </span>
+                                            <span className="text-[10px] text-slate-400 tabular-nums w-9 text-right hidden sm:inline">
+                                                {formatRelativeTime(p.created_at)}
+                                            </span>
                                         </div>
                                     </div>
                                 );
                             })}
-                        </div>
-                    ) : (
-                        <div className="space-y-3 max-h-[260px] overflow-y-auto pr-1 custom-scrollbar">
-                            {(revB.byPackage || []).map((pk, idx) => (
-                                <div key={idx} className="space-y-1">
-                                    <div className="flex justify-between text-xs font-bold">
-                                        <span className="text-white">{pk.name} <span className="text-slate-400">({pk.orders} adet)</span></span>
-                                        <span className="text-cyan-300 tabular-nums">₺{pk.revenue.toLocaleString('tr-TR')} • %{pk.sharePct}</span>
+
+                            {rightTab === 'hot' && (pulse.hotZeroCoinUsers || []).map((hu) => (
+                                <div
+                                    key={hu.id}
+                                    onClick={() => navigate(hu.last_chat_id ? `/chats?chatId=${hu.last_chat_id}` : '/users')}
+                                    className="px-3 py-2.5 rounded-xl bg-white/[0.035] hover:bg-white/[0.075] border border-white/[0.06] hover:border-amber-400/25 flex items-center justify-between gap-2.5 transition cursor-pointer"
+                                >
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                        <div className="relative shrink-0">
+                                            <img src={hu.avatar_url || 'https://via.placeholder.com/80'} alt="" className="w-8 h-8 rounded-lg object-cover border border-amber-400/30" />
+                                            {hu.is_online && <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-[#0d1025]" />}
+                                        </div>
+                                        <div className="min-w-0">
+                                            <p className="text-xs font-semibold text-white truncate">{hu.display_name || hu.username}</p>
+                                            <p className="text-[10.5px] text-slate-300/65 truncate">{hu.city || 'Şehir yok'} • 🪙 {hu.balance} • {hu.pay_count > 0 ? `${hu.pay_count} alım` : 'Yeni'}</p>
+                                        </div>
                                     </div>
-                                    <div className="h-2.5 rounded-full bg-[#090e20] overflow-hidden border border-indigo-300/10">
-                                        <motion.div
-                                            initial={{ width: 0 }}
-                                            animate={{ width: `${Math.max(3, pk.sharePct)}%` }}
-                                            transition={{ duration: 0.65, delay: idx * 0.05, ease: [0.22, 1, 0.36, 1] }}
-                                            className="h-full bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400 rounded-full"
-                                        />
-                                    </div>
+                                    <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/25 text-[10px] font-bold text-amber-300 shrink-0">
+                                        Sohbet →
+                                    </span>
                                 </div>
                             ))}
-                        </div>
-                    )}
 
-                    {/* Ek Öneri 1: İlk 30 Dk Reklam Kalitesi & Hız Barı */}
-                    <div className="p-4 rounded-2xl bg-gradient-to-r from-indigo-500/15 via-cyan-500/10 to-violet-500/15 border border-indigo-300/15 grid grid-cols-3 gap-3 text-center">
-                        <div>
-                            <p className="text-[10px] font-black uppercase text-slate-400">İlk 30 Dk Ödeyen (7G)</p>
-                            <p className="text-lg font-black text-cyan-300 mt-0.5 tabular-nums">%{adQ.within30mPct7d || 0} <span className="text-xs text-slate-400">({adQ.paidWithin30m7d || 0})</span></p>
+                            {rightTab === 'loyal' && (
+                                <>
+                                    {(stats?.expiringPremiums || []).length > 0 && (
+                                        <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-400/20 space-y-1 mb-1">
+                                            <p className="text-[10px] font-bold uppercase text-rose-300">Bitecek Premiumlar (7G)</p>
+                                            {stats.expiringPremiums.map((ep) => (
+                                                <div key={ep.id} className="flex justify-between text-[11px] text-white">
+                                                    <span className="truncate">{ep.display_name || ep.username}</span>
+                                                    <span className="text-rose-300">{new Date(ep.expires_at).toLocaleDateString('tr-TR')}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                    {(stats?.loyalBuyers || []).slice(0, 8).map((lb, idx) => (
+                                        <div
+                                            key={lb.id}
+                                            className="px-3 py-2.5 rounded-xl bg-white/[0.035] border border-white/[0.06] flex items-center justify-between gap-2.5"
+                                        >
+                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                <span className="w-6 h-6 rounded-lg bg-violet-500/20 border border-violet-400/25 text-violet-200 text-[10px] font-bold flex items-center justify-center shrink-0">#{idx + 1}</span>
+                                                <div className="min-w-0">
+                                                    <p className="text-xs font-semibold text-white truncate">{lb.display_name || lb.username} {lb.is_active_premium ? '👑' : ''}</p>
+                                                    <p className="text-[10.5px] text-slate-300/65">{lb.orders} sip. • VIP Lv.{lb.vip_level || 0}</p>
+                                                </div>
+                                            </div>
+                                            <span className="text-xs font-bold text-emerald-300 tabular-nums shrink-0">₺{lb.total_tl.toLocaleString('tr-TR')}</span>
+                                        </div>
+                                    ))}
+                                </>
+                            )}
                         </div>
-                        <div>
-                            <p className="text-[10px] font-black uppercase text-slate-400">Bugün İlk 30 Dk</p>
-                            <p className="text-lg font-black text-emerald-300 mt-0.5 tabular-nums">%{adQ.within30mPctToday || 0} <span className="text-xs text-slate-400">({adQ.paidWithin30mToday || 0})</span></p>
-                        </div>
-                        <div>
-                            <p className="text-[10px] font-black uppercase text-slate-400">Ort. İlk Ödeme Hızı</p>
-                            <p className="text-lg font-black text-white mt-0.5 tabular-nums">{adQ.avgMinutesToPay || 0} dk</p>
-                        </div>
-                    </div>
                     </div>
                 </SpotlightGlassCard>
 
-                {/* Right Module: Canlı Ödemeler / 0 Coin Sıcak Liste / Sadık Müşteriler & Biten Premiumlar */}
-                <SpotlightGlassCard delay={0.26} spotlightColor="rgba(45, 212, 191, 0.14)" className="p-6 md:p-7">
-                    <div className="flex flex-col h-full space-y-5">
-                    <SlidingTabGroup
-                        layoutId="dashboard-right-tab"
-                        activeId={rightTab}
-                        onChange={setRightTab}
-                        items={[
-                            {
-                                id: 'payments',
-                                label: 'Canlı Ödemeler',
-                                activeClass: 'bg-gradient-to-r from-emerald-500/85 to-teal-500/80 shadow-[0_6px_18px_-4px_rgba(16,185,129,0.45)]',
-                            },
-                            {
-                                id: 'hot',
-                                label: `0 Coin Sıcak (${pulse.hotZeroCoinUsers?.length || 0})`,
-                                activeClass: 'bg-gradient-to-r from-amber-500/85 to-orange-500/80 shadow-[0_6px_18px_-4px_rgba(245,158,11,0.45)]',
-                            },
-                            {
-                                id: 'loyal',
-                                label: 'Sadık & VIP',
-                                icon: <Crown size={12} />,
-                                activeClass: 'bg-gradient-to-r from-violet-500/85 to-fuchsia-500/80 shadow-[0_6px_18px_-4px_rgba(168,85,247,0.45)]',
-                            },
-                        ]}
-                    />
-
-                    <div className="flex-1 space-y-2.5 max-h-[340px] overflow-y-auto pr-1 custom-scrollbar">
-                        {rightTab === 'payments' && (stats?.recentPayments || []).map((p, idx) => {
-                            const senderMeta = getAttributionSenderMeta(p);
-                            return (
-                            <motion.div
-                                key={p.id}
-                                initial={{ opacity: 0, x: -8 }}
-                                animate={{ opacity: 1, x: 0 }}
-                                transition={{ duration: 0.3, delay: Math.min(idx * 0.035, 0.3) }}
-                                onClick={() => navigate(p.attr_chat_id ? `/chats?chatId=${p.attr_chat_id}` : '/payments')}
-                                className="p-3 rounded-2xl bg-[#0b1024]/75 border border-indigo-300/10 flex items-center justify-between gap-3 hover:bg-[#111936]/85 hover:border-cyan-400/30 transition cursor-pointer"
-                                title={p.attr_chat_id ? 'Sohbete Git' : 'Ödemelere Git'}
-                            >
-                                <div className="flex items-center gap-3 min-w-0">
-                                    <img src={p.user_avatar || 'https://via.placeholder.com/80'} alt="" className="w-10 h-10 rounded-xl object-cover border border-indigo-300/20 shrink-0" />
-                                    <div className="min-w-0">
-                                        <p className="text-xs font-black text-white truncate">{p.user_name}</p>
-                                        <p className="text-[11px] text-slate-400 truncate">{p.package_name} • {new Date(p.created_at).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</p>
-                                        {p.attr_chat_id && (
-                                            <p className="text-[10px] text-cyan-300/90 truncate mt-0.5">
-                                                {p.attr_operator_name ? `🎭 ${p.attr_operator_name}` : ''}
-                                                {senderMeta ? ` • ${senderMeta.icon} ${senderMeta.label}` : ''}
-                                                {` • "${formatAttributionMessage(p.attr_message_type, p.attr_message_content)}"`}
-                                            </p>
-                                        )}
-                                    </div>
-                                </div>
-                                <span className="px-3 py-1 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-black shrink-0 tabular-nums">
-                                    +₺{p.amount.toLocaleString('tr-TR')}
-                                </span>
-                            </motion.div>
-                        );
-                        })}
-
-                        {rightTab === 'hot' && (pulse.hotZeroCoinUsers || []).map((hu, idx) => (
-                            <motion.div
-                                key={hu.id}
-                                initial={{ opacity: 0, x: -8 }}
-                                animate={{ opacity: 1, x: 0 }}
-                                transition={{ duration: 0.3, delay: Math.min(idx * 0.035, 0.3) }}
-                                className="p-3 rounded-2xl bg-[#0b1024]/75 border border-indigo-300/10 flex items-center justify-between gap-3"
-                            >
-                                <div className="flex items-center gap-3 min-w-0">
-                                    <div className="relative shrink-0">
-                                        <img src={hu.avatar_url || 'https://via.placeholder.com/80'} alt="" className="w-10 h-10 rounded-xl object-cover border border-amber-500/30" />
-                                        {hu.is_online && <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-[#0b1024]" title="Şu an çevrimiçi" />}
-                                    </div>
-                                    <div className="min-w-0">
-                                        <div className="flex items-center gap-1.5 min-w-0">
-                                            <p className="text-xs font-black text-white truncate">{hu.display_name || hu.username}</p>
-                                            {hu.is_online && <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[9px] font-black shrink-0">Online</span>}
-                                        </div>
-                                        <p className="text-[11px] text-slate-400 truncate">{hu.city || 'Şehir yok'} • 🪙 {hu.balance} Coin • {hu.pay_count > 0 ? `${hu.pay_count} alım` : 'Yeni'}</p>
-                                    </div>
-                                </div>
+                {/* Middle 3 cols: Paket / Şehir / Huni Dağılımı (mirrors "Revenue by region") */}
+                <SpotlightGlassCard delay={0.32} spotlightColor="rgba(56, 189, 248, 0.14)" className="xl:col-span-3 p-5 flex flex-col">
+                    <div className="flex items-start justify-between gap-2 mb-4">
+                        <div>
+                            <h3 className="text-sm font-semibold text-white tracking-tight">
+                                {breakdownTab === 'packages' ? 'Paket Payı' : breakdownTab === 'cities' ? 'Şehir Dağılımı' : 'Dönüşüm Hunisi'}
+                            </h3>
+                            <p className="text-[11px] text-slate-300/60 mt-0.5">Oransal dağılım</p>
+                        </div>
+                        <div className="inline-flex bg-white/[0.05] p-0.5 rounded-lg border border-white/[0.09] text-[9.5px] font-bold">
+                            {[
+                                { id: 'packages', label: 'Paket' },
+                                { id: 'cities', label: 'Şehir' },
+                                { id: 'funnel', label: 'Huni' },
+                            ].map((t) => (
                                 <button
+                                    key={t.id}
                                     type="button"
-                                    onClick={() => navigate(hu.last_chat_id ? `/chats?chatId=${hu.last_chat_id}` : '/users')}
-                                    className="px-2.5 py-1.5 rounded-xl bg-amber-500/20 border border-amber-500/30 text-amber-300 text-[11px] font-black shrink-0 cursor-pointer"
+                                    onClick={() => setBreakdownTab(t.id)}
+                                    className={`px-1.5 py-1 rounded-md transition cursor-pointer ${
+                                        breakdownTab === t.id ? 'bg-white/[0.16] text-white' : 'text-slate-400 hover:text-white'
+                                    }`}
                                 >
-                                    Sohbet →
+                                    {t.label}
                                 </button>
-                            </motion.div>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="space-y-3.5 flex-1 flex flex-col justify-center">
+                        {breakdownTab === 'packages' && (revB.byPackage || []).slice(0, 5).map((pk, idx) => (
+                            <div key={idx} className="space-y-1.5">
+                                <div className="flex items-center justify-between text-xs gap-2">
+                                    <span className="text-slate-200/85 font-medium truncate">{pk.name}</span>
+                                    <span className="text-white font-semibold tabular-nums shrink-0">{pk.sharePct || 0}%</span>
+                                </div>
+                                <div className="h-1.5 rounded-full bg-white/[0.07] overflow-hidden">
+                                    <motion.div
+                                        initial={{ width: 0 }}
+                                        animate={{ width: `${Math.max(4, pk.sharePct || 0)}%` }}
+                                        transition={{ duration: 0.7, delay: idx * 0.05 }}
+                                        className="h-full rounded-full bg-gradient-to-r from-violet-400 to-cyan-400"
+                                    />
+                                </div>
+                            </div>
                         ))}
 
-                        {rightTab === 'loyal' && (
-                            <>
-                                {(stats?.expiringPremiums || []).length > 0 && (
-                                    <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 space-y-1.5 mb-2">
-                                        <p className="text-[10px] font-black uppercase text-rose-300">Süresi Yakında Bitecek Premiumlar (7 Gün)</p>
-                                        {stats.expiringPremiums.map((ep) => (
-                                            <div key={ep.id} className="flex justify-between text-xs text-white">
-                                                <span className="font-bold truncate">{ep.display_name || ep.username}</span>
-                                                <span className="text-rose-300 font-bold">{new Date(ep.expires_at).toLocaleDateString('tr-TR')}</span>
-                                            </div>
-                                        ))}
+                        {breakdownTab === 'cities' && (topCities.length > 0 ? topCities.map((c, idx) => {
+                            const pct = Math.round((Number(c.count || 0) / totalCityCount) * 100);
+                            return (
+                                <div key={idx} className="space-y-1.5">
+                                    <div className="flex items-center justify-between text-xs gap-2">
+                                        <span className="text-slate-200/85 font-medium truncate">{c.city || 'Bilinmiyor'}</span>
+                                        <span className="text-white font-semibold tabular-nums shrink-0">{pct}%</span>
                                     </div>
-                                )}
-                                {(stats?.loyalBuyers || []).map((lb, idx) => (
-                                    <motion.div
-                                        key={lb.id}
-                                        initial={{ opacity: 0, x: -8 }}
-                                        animate={{ opacity: 1, x: 0 }}
-                                        transition={{ duration: 0.3, delay: Math.min(idx * 0.035, 0.3) }}
-                                        className="p-3 rounded-2xl bg-[#0b1024]/75 border border-indigo-300/10 flex items-center justify-between gap-3"
-                                    >
-                                        <div className="flex items-center gap-3 min-w-0">
-                                            <span className="w-6 h-6 rounded-lg bg-violet-500/20 text-violet-300 text-xs font-black flex items-center justify-center shrink-0">#{idx + 1}</span>
-                                            <div className="min-w-0">
-                                                <p className="text-xs font-black text-white truncate">{lb.display_name || lb.username} {lb.is_active_premium ? '👑' : ''}</p>
-                                                <p className="text-[11px] text-slate-400">{lb.orders} sipariş • VIP Lv.{lb.vip_level || 0} • 🪙 {lb.balance}</p>
-                                            </div>
-                                        </div>
-                                        <span className="text-xs font-black text-emerald-300 shrink-0 tabular-nums">₺{lb.total_tl.toLocaleString('tr-TR')}</span>
-                                    </motion.div>
-                                ))}
-                            </>
-                        )}
+                                    <div className="h-1.5 rounded-full bg-white/[0.07] overflow-hidden">
+                                        <motion.div
+                                            initial={{ width: 0 }}
+                                            animate={{ width: `${Math.max(4, pct)}%` }}
+                                            transition={{ duration: 0.7, delay: idx * 0.05 }}
+                                            className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400"
+                                        />
+                                    </div>
+                                </div>
+                            );
+                        }) : <p className="text-xs text-slate-400 text-center py-6">Şehir verisi yok</p>)}
+
+                        {breakdownTab === 'funnel' && funnelSteps.map((step, idx) => {
+                            const barPct = Math.round((step.value / funnelMax) * 100);
+                            return (
+                                <div key={step.key} className="space-y-1">
+                                    <div className="flex items-center justify-between text-[11px] gap-2">
+                                        <span className="text-slate-200/85 font-medium truncate">{step.label}</span>
+                                        <span className="text-white font-semibold tabular-nums shrink-0">{step.value}</span>
+                                    </div>
+                                    <div className="h-1.5 rounded-full bg-white/[0.07] overflow-hidden">
+                                        <motion.div
+                                            initial={{ width: 0 }}
+                                            animate={{ width: `${Math.max(4, barPct)}%` }}
+                                            transition={{ duration: 0.65, delay: idx * 0.04 }}
+                                            className={`h-full rounded-full bg-gradient-to-r ${step.color}`}
+                                        />
+                                    </div>
+                                </div>
+                            );
+                        })}
                     </div>
+                </SpotlightGlassCard>
+
+                {/* Right 4 cols: Performans & Canlı Nabız (mirrors "AI assistant" card) */}
+                <SpotlightGlassCard delay={0.36} spotlightColor="rgba(232, 121, 249, 0.16)" className="xl:col-span-4 p-5 flex flex-col justify-between">
+                    <div className="flex items-start justify-between gap-2">
+                        <div>
+                            <h3 className="text-sm font-semibold text-white tracking-tight">Performans & Dönüşüm</h3>
+                            <p className="text-[11px] text-slate-300/60 mt-0.5">Bugün • Reklam & AI kalitesi</p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => openDrawer('pulse')}
+                            title="Canlı Radar Detayları"
+                            className="w-7 h-7 rounded-lg bg-fuchsia-500/15 hover:bg-fuchsia-500/25 border border-fuchsia-400/25 text-fuchsia-200 flex items-center justify-center transition cursor-pointer"
+                        >
+                            <Plus size={14} />
+                        </button>
+                    </div>
+
+                    <div className="my-4">
+                        <div className="flex items-baseline gap-2">
+                            <span className="text-3xl font-bold text-white tracking-tight">
+                                <CountUpNumber value={mon.payingUsers || 0} />
+                            </span>
+                            <span className="text-xs text-slate-300/65 font-medium">ödeyen üye</span>
+                        </div>
+
+                        {/* 3-col mini stats row */}
+                        <div className="grid grid-cols-3 gap-3 mt-4 pt-3.5 border-t border-white/[0.07]">
+                            <div>
+                                <p className="text-[10px] text-slate-400 font-medium">İlk 30 dk (7G)</p>
+                                <p className="text-sm font-bold text-white mt-0.5 tabular-nums">%{adQ.within30mPct7d || 0}</p>
+                            </div>
+                            <div>
+                                <p className="text-[10px] text-slate-400 font-medium">Ort. Ödeme</p>
+                                <p className="text-sm font-bold text-white mt-0.5 tabular-nums">{adQ.avgMinutesToPay || 0} dk</p>
+                            </div>
+                            <div>
+                                <p className="text-[10px] text-slate-400 font-medium">Dönüşüm</p>
+                                <p className="text-sm font-bold text-emerald-300 mt-0.5 tabular-nums">%{mon.conversionRatePct || 0}</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* 2x2 colored-dot legend */}
+                    <div className="pt-3 border-t border-white/[0.07] grid grid-cols-2 gap-x-4 gap-y-2 text-[11px]">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="flex items-center gap-1.5 text-slate-300/80 truncate">
+                                <span className="w-1.5 h-1.5 rounded-full bg-violet-400 shrink-0" /> Tekrar Alım
+                            </span>
+                            <span className="font-semibold text-white tabular-nums">%{mon.repeatRatePct || 0}</span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="flex items-center gap-1.5 text-slate-300/80 truncate">
+                                <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 shrink-0" /> AI Hook
+                            </span>
+                            <span className="font-semibold text-white tabular-nums">%{pulse.aiHookConversionPct || 0}</span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="flex items-center gap-1.5 text-slate-300/80 truncate">
+                                <span className="w-1.5 h-1.5 rounded-full bg-fuchsia-400 shrink-0" /> Bugün 30dk
+                            </span>
+                            <span className="font-semibold text-white tabular-nums">%{adQ.within30mPctToday || 0}</span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="flex items-center gap-1.5 text-slate-300/80 truncate">
+                                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" /> Premium
+                            </span>
+                            <span className="font-semibold text-white tabular-nums">{usrG.activePremiumUsers || 0}</span>
+                        </div>
                     </div>
                 </SpotlightGlassCard>
             </div>

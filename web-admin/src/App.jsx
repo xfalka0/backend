@@ -122,14 +122,27 @@ const Layout = () => {
     }
 
     return (
-        <div className={`${isAdminOverview ? 'bg-[#070b1a]' : 'bg-[#05060f]'} transition-colors duration-500 min-h-screen text-white flex relative overflow-hidden`}>
-            {/* Global Background Aurora Effect (Fiora default, Starloom indigo/teal/violet ONLY on Genel Bakış) */}
-            <div className="fixed inset-0 pointer-events-none">
+        <div className={`${isAdminOverview ? 'bg-[#080b1c]' : 'bg-[#05060f]'} transition-colors duration-500 min-h-screen text-white flex relative overflow-hidden`}>
+            {/* Global Background Aurora Effect (Fiora default, rich Starloom violet/teal/magenta mesh ONLY on Genel Bakış) */}
+            <div className="fixed inset-0 pointer-events-none overflow-hidden">
                 {isAdminOverview ? (
                     <>
-                        <div className="absolute -top-[14%] left-[6%] w-[46%] h-[54%] bg-indigo-600/[0.20] blur-[140px] rounded-full animate-aurora" />
-                        <div className="absolute -top-[10%] right-[-8%] w-[44%] h-[52%] bg-teal-400/[0.15] blur-[145px] rounded-full animate-aurora" style={{ animationDelay: '-4s' }} />
-                        <div className="absolute bottom-[-16%] left-[22%] w-[48%] h-[46%] bg-fuchsia-600/[0.14] blur-[155px] rounded-full animate-aurora" style={{ animationDelay: '-8s' }} />
+                        {/* Base radial depth */}
+                        <div
+                            className="absolute inset-0"
+                            style={{
+                                background:
+                                    'radial-gradient(62% 52% at 22% 8%, rgba(79, 70, 229, 0.44) 0%, rgba(67, 56, 202, 0.18) 42%, transparent 72%), ' +
+                                    'radial-gradient(50% 48% at 88% 12%, rgba(20, 184, 166, 0.38) 0%, rgba(13, 148, 136, 0.16) 44%, transparent 74%), ' +
+                                    'radial-gradient(54% 48% at 54% 96%, rgba(162, 28, 175, 0.34) 0%, rgba(136, 19, 55, 0.16) 45%, transparent 76%), ' +
+                                    'radial-gradient(42% 40% at 8% 72%, rgba(99, 102, 241, 0.28) 0%, transparent 72%), ' +
+                                    'linear-gradient(145deg, #0b0e24 0%, #090d1f 48%, #0c0a1d 100%)',
+                            }}
+                        />
+                        {/* Soft breathing aurora orbs for subtle live depth */}
+                        <div className="absolute -top-[16%] left-[10%] w-[44%] h-[50%] bg-violet-600/[0.26] blur-[130px] rounded-full animate-aurora" />
+                        <div className="absolute -top-[12%] right-[-6%] w-[42%] h-[48%] bg-teal-400/[0.22] blur-[135px] rounded-full animate-aurora" style={{ animationDelay: '-4s' }} />
+                        <div className="absolute bottom-[-18%] left-[30%] w-[46%] h-[44%] bg-fuchsia-600/[0.22] blur-[140px] rounded-full animate-aurora" style={{ animationDelay: '-8s' }} />
                     </>
                 ) : (
                     <>
@@ -139,11 +152,11 @@ const Layout = () => {
                 )}
             </div>
 
-            <Sidebar collapsed={sidebarCollapsed} onToggleCollapse={toggleSidebarCollapsed} />
+            <Sidebar collapsed={sidebarCollapsed} onToggleCollapse={toggleSidebarCollapsed} starloomGlass={isAdminOverview} />
             <PanelPresenceListener />
             <PaymentSoundListener />
-            <main className={`flex-1 ${isPhone ? 'ml-0' : sidebarCollapsed ? 'ml-0 md:ml-[74px]' : 'ml-0 md:ml-64'} transition-[margin] duration-200 min-h-screen flex flex-col relative z-10 w-full min-w-0`}>
-                {!isChatsPage && !isPhone && <Navbar />}
+            <main className={`flex-1 ${isPhone ? 'ml-0' : sidebarCollapsed ? (isAdminOverview ? 'ml-0 md:ml-[90px]' : 'ml-0 md:ml-[74px]') : (isAdminOverview ? 'ml-0 md:ml-[272px]' : 'ml-0 md:ml-64')} transition-[margin] duration-200 min-h-screen flex flex-col relative z-10 w-full min-w-0`}>
+                {!isChatsPage && !isPhone && !isAdminOverview && <Navbar />}
                 {isChatsPage ? (
                     <div key={location.pathname} className="flex-1 overflow-x-hidden flex flex-col">
                         <Outlet />

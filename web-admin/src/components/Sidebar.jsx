@@ -34,6 +34,7 @@ import {
     Sparkles,
     PanelLeftClose,
     PanelLeftOpen,
+    Search,
 } from 'lucide-react';
 import fioraLogo from '../assets/fioralogo.png';
 
@@ -45,12 +46,13 @@ const DEFAULT_OPEN_GROUPS = {
     'SİSTEM & YÖNETİM': true,
 };
 
-export default function Sidebar({ collapsed = false, onToggleCollapse = null }) {
+export default function Sidebar({ collapsed = false, onToggleCollapse = null, starloomGlass = false }) {
     const location = useLocation();
     const { user, token, logout } = useAuth();
     const navigate = useNavigate();
     const isPhone = useIsPhone();
     const [aiStatus, setAiStatus] = useState(null);
+    const [menuSearch, setMenuSearch] = useState('');
 
     const [openGroups, setOpenGroups] = useState(() => {
         try {
@@ -170,7 +172,11 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
 
     return (
         <aside
-            className={`hidden md:flex ${collapsed ? 'w-[74px]' : 'w-64'} bg-[#060813]/95 backdrop-blur-2xl border-r border-white/[0.06] h-screen fixed top-0 left-0 flex-col z-50 transition-[width] duration-200 select-none`}
+            className={`hidden md:flex ${collapsed ? 'w-[74px]' : 'w-64'} ${
+                starloomGlass
+                    ? 'starloom-sidebar fixed top-3 left-3 bottom-3 h-[calc(100vh-24px)] rounded-[24px] overflow-hidden'
+                    : 'bg-[#060813]/95 backdrop-blur-2xl border-r border-white/[0.06] h-screen fixed top-0 left-0'
+            } flex-col z-50 transition-[width] duration-200 select-none`}
         >
             {/* Header: Fiora Logo + Collapse Toggle */}
             <div className={`pt-5 pb-3.5 ${collapsed ? 'px-2 flex justify-center' : 'px-4 flex items-center justify-between gap-2'}`}>
@@ -182,15 +188,19 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
                             className="w-12 h-auto object-contain drop-shadow-[0_2px_8px_rgba(217,70,239,0.35)] transition-transform group-hover:scale-105"
                         />
                     ) : (
-                        <div className="min-w-0 flex flex-col justify-center">
+                        <div className="min-w-0 flex items-center gap-2">
                             <img
                                 src={fioraLogo}
                                 alt="Fiora"
-                                className="h-9 w-auto max-w-[140px] object-contain object-left drop-shadow-[0_2px_10px_rgba(217,70,239,0.3)] transition-transform group-hover:scale-[1.03]"
+                                className="h-8 w-auto max-w-[125px] object-contain object-left drop-shadow-[0_2px_10px_rgba(167,139,250,0.35)] transition-transform group-hover:scale-[1.03]"
                             />
-                            <p className="text-[8.5px] font-bold text-fuchsia-300/60 tracking-[0.22em] uppercase mt-0.5 pl-0.5">
-                                ADMIN PANEL
-                            </p>
+                            <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wider uppercase ${
+                                starloomGlass
+                                    ? 'bg-violet-400/20 border border-violet-300/30 text-violet-200'
+                                    : 'text-fuchsia-300/60'
+                            }`}>
+                                Admin
+                            </span>
                         </div>
                     )}
                 </Link>
@@ -200,12 +210,31 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
                         type="button"
                         onClick={onToggleCollapse}
                         title="Menüyü Daralt"
-                        className="w-7 h-7 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.07] text-slate-400 hover:text-white flex items-center justify-center transition shrink-0 cursor-pointer"
+                        className="w-7 h-7 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-slate-300 hover:text-white flex items-center justify-center transition shrink-0 cursor-pointer"
                     >
                         <PanelLeftClose size={14} />
                     </button>
                 )}
             </div>
+
+            {/* Starloom Glass Quick Menu Search */}
+            {starloomGlass && !collapsed && (
+                <div className="px-3.5 pb-3">
+                    <div className="relative flex items-center">
+                        <Search size={13} className="absolute left-3 text-slate-400 pointer-events-none" />
+                        <input
+                            type="text"
+                            value={menuSearch}
+                            onChange={(e) => setMenuSearch(e.target.value)}
+                            placeholder="Menüde ara..."
+                            className="w-full bg-white/[0.06] hover:bg-white/[0.08] focus:bg-white/[0.1] border border-white/[0.1] focus:border-violet-400/40 rounded-xl py-2 pl-8 pr-10 text-xs text-white placeholder:text-slate-400 focus:outline-none transition"
+                        />
+                        <span className="absolute right-2.5 px-1.5 py-0.5 rounded-md bg-white/[0.08] border border-white/[0.1] text-[9px] font-bold text-slate-400 pointer-events-none">
+                            ⌘K
+                        </span>
+                    </div>
+                </div>
+            )}
 
             {collapsed && onToggleCollapse && (
                 <div className="px-3 pb-3 flex justify-center">
@@ -223,11 +252,14 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
             {/* Navigation Groups */}
             <nav className={`flex-1 ${collapsed ? 'px-2.5' : 'px-3'} space-y-3 overflow-y-auto custom-scrollbar pb-4`}>
                 {categories.map((cat) => {
-                    const roleItems = cat.items.filter((item) => item.roles.includes(userRole));
+                    const q = menuSearch.trim().toLowerCase();
+                    const roleItems = cat.items.filter(
+                        (item) => item.roles.includes(userRole) && (!q || item.label.toLowerCase().includes(q))
+                    );
                     if (roleItems.length === 0) return null;
 
                     const containsActive = roleItems.some((item) => isItemActive(item));
-                    const isOpen = collapsed || containsActive || openGroups[cat.title] !== false;
+                    const isOpen = collapsed || Boolean(q) || containsActive || openGroups[cat.title] !== false;
 
                     return (
                         <div key={cat.title} className="space-y-1">
@@ -235,7 +267,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
                                 <button
                                     type="button"
                                     onClick={() => toggleGroup(cat.title)}
-                                    className="w-full px-2.5 py-1 flex items-center justify-between text-[9.5px] font-black text-slate-500 hover:text-slate-300 tracking-[0.16em] uppercase transition cursor-pointer"
+                                    className="w-full px-2.5 py-1 flex items-center justify-between text-[9.5px] font-black text-slate-400/75 hover:text-slate-200 tracking-[0.16em] uppercase transition cursor-pointer"
                                 >
                                     <span>{cat.title}</span>
                                     <ChevronRight
@@ -256,24 +288,27 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
                                                 title={collapsed ? item.label : undefined}
                                                 className={`fiora-nav-item relative flex items-center ${collapsed ? 'justify-center px-0 py-2.5' : 'gap-2.5 px-3 py-2'} rounded-xl group ${active
                                                         ? 'text-white'
-                                                        : 'border border-transparent text-slate-400 hover:text-slate-100 hover:bg-white/[0.04]'
+                                                        : 'border border-transparent text-slate-300/75 hover:text-white hover:bg-white/[0.06]'
                                                     }`}
                                             >
                                                 {active && (
                                                     <motion.span
                                                         layoutId="fiora-sidebar-active-pill"
                                                         transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                                                        className="absolute inset-0 rounded-xl bg-gradient-to-r from-rose-500/[0.18] via-fuchsia-500/[0.10] to-transparent border border-rose-400/30 shadow-[0_8px_22px_-8px_rgba(225,29,72,0.5)] pointer-events-none"
+                                                        className={starloomGlass
+                                                            ? 'absolute inset-0 rounded-xl bg-gradient-to-r from-indigo-400/[0.28] via-violet-400/[0.2] to-white/[0.08] border border-white/[0.22] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_10px_24px_-8px_rgba(124,58,237,0.55)] pointer-events-none'
+                                                            : 'absolute inset-0 rounded-xl bg-gradient-to-r from-rose-500/[0.18] via-fuchsia-500/[0.10] to-transparent border border-rose-400/30 shadow-[0_8px_22px_-8px_rgba(225,29,72,0.5)] pointer-events-none'
+                                                        }
                                                     />
                                                 )}
-                                                {active && (
+                                                {active && !starloomGlass && (
                                                     <motion.span
                                                         layoutId="fiora-sidebar-active-bar"
                                                         transition={{ type: 'spring', stiffness: 420, damping: 32 }}
                                                         className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-gradient-to-b from-rose-400 to-pink-500 shadow-[0_0_10px_rgba(244,63,94,0.9)] pointer-events-none"
                                                     />
                                                 )}
-                                                <div className={`relative z-10 ${active ? 'text-rose-300' : 'text-slate-500 group-hover:text-slate-200 group-hover:scale-110'} transition-all duration-200 shrink-0`}>
+                                                <div className={`relative z-10 ${active ? (starloomGlass ? 'text-white' : 'text-rose-300') : 'text-slate-400/80 group-hover:text-white group-hover:scale-110'} transition-all duration-200 shrink-0`}>
                                                     {item.icon}
                                                 </div>
                                                 {!collapsed && (
@@ -292,7 +327,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null }) 
             </nav>
 
             {/* Clean Sticky Footer (Non-overlapping) */}
-            <div className={`${collapsed ? 'p-2.5' : 'p-3.5'} mt-auto border-t border-white/[0.06] bg-[#05060f] space-y-2.5 shrink-0`}>
+            <div className={`${collapsed ? 'p-2.5' : 'p-3.5'} mt-auto border-t ${starloomGlass ? 'border-white/[0.09] bg-white/[0.02]' : 'border-white/[0.06] bg-[#05060f]'} space-y-2.5 shrink-0`}>
                 {aiStatus && (() => {
                     const isQuotaPaused = aiStatus.reason === 'quota_paused';
                     const pausedMins = Math.max(1, Math.ceil((aiStatus.pausedRemainingSec || 0) / 60));

@@ -67,34 +67,83 @@
 
     /* Starloom Bento Glass Theme (Scoped strictly to Genel Bakış / Dashboard) */
     .starloom-card {
-        background: linear-gradient(155deg, rgba(16, 22, 46, 0.78) 0%, rgba(11, 15, 34, 0.84) 100%);
-        backdrop-filter: blur(22px);
-        -webkit-backdrop-filter: blur(22px);
-        border: 1px solid rgba(148, 163, 255, 0.14);
-        border-radius: 26px;
-        box-shadow: inset 0 1px 0 0 rgba(186, 230, 253, 0.09), 0 22px 52px -14px rgba(2, 6, 23, 0.72);
-        transition: border-color 260ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 260ms ease;
+        background: linear-gradient(155deg, rgba(255, 255, 255, 0.085) 0%, rgba(22, 26, 56, 0.42) 48%, rgba(12, 16, 36, 0.54) 100%);
+        backdrop-filter: blur(28px) saturate(155%);
+        -webkit-backdrop-filter: blur(28px) saturate(155%);
+        border: 1px solid rgba(255, 255, 255, 0.13);
+        border-radius: 22px;
+        box-shadow:
+            inset 0 1px 0 0 rgba(255, 255, 255, 0.18),
+            inset 0 0 0 1px rgba(255, 255, 255, 0.03),
+            0 20px 48px -16px rgba(2, 6, 23, 0.68);
+        transition: border-color 240ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease, background 240ms ease;
     }
 
     .starloom-card:hover {
-        border-color: rgba(56, 189, 248, 0.28);
+        border-color: rgba(255, 255, 255, 0.22);
     }
 
     button.starloom-card:hover,
     .starloom-card.cursor-pointer:hover {
         transform: translateY(-2px);
-        box-shadow: inset 0 1px 0 0 rgba(125, 211, 252, 0.24), 0 26px 56px -14px rgba(2, 6, 23, 0.82), 0 0 32px -12px rgba(99, 102, 241, 0.35);
+        box-shadow:
+            inset 0 1px 0 0 rgba(255, 255, 255, 0.26),
+            0 26px 56px -14px rgba(2, 6, 23, 0.78),
+            0 0 34px -12px rgba(129, 140, 248, 0.38);
+    }
+
+    .starloom-sidebar {
+        background: linear-gradient(168deg, rgba(255, 255, 255, 0.07) 0%, rgba(16, 18, 42, 0.56) 45%, rgba(10, 12, 28, 0.72) 100%);
+        backdrop-filter: blur(32px) saturate(165%);
+        -webkit-backdrop-filter: blur(32px) saturate(165%);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        box-shadow:
+            inset 0 1px 0 0 rgba(255, 255, 255, 0.16),
+            0 24px 60px -16px rgba(2, 6, 23, 0.78);
+    }
+
+    .starloom-pill {
+        background: linear-gradient(145deg, rgba(255, 255, 255, 0.09) 0%, rgba(18, 22, 48, 0.48) 100%);
+        backdrop-filter: blur(20px) saturate(150%);
+        -webkit-backdrop-filter: blur(20px) saturate(150%);
+        border: 1px solid rgba(255, 255, 255, 0.13);
+        box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.14);
+    }
+
+    .starloom-pill:hover {
+        border-color: rgba(255, 255, 255, 0.24);
+        background: linear-gradient(145deg, rgba(255, 255, 255, 0.13) 0%, rgba(24, 29, 62, 0.56) 100%);
+    }
+
+    .starloom-cta {
+        background: linear-gradient(135deg, #8b5cf6 0%, #6366f1 55%, #7c3aed 100%);
+        border: 1px solid rgba(221, 214, 254, 0.35);
+        box-shadow:
+            inset 0 1px 0 0 rgba(255, 255, 255, 0.32),
+            0 10px 28px -6px rgba(124, 58, 237, 0.72);
+    }
+
+    .starloom-cta:hover {
+        background: linear-gradient(135deg, #9f7aea 0%, #7377f6 55%, #8b5cf6 100%);
+        box-shadow:
+            inset 0 1px 0 0 rgba(255, 255, 255, 0.4),
+            0 14px 32px -6px rgba(139, 92, 246, 0.85);
     }
 
     .starloom-dashboard .premium-card {
-        background: linear-gradient(155deg, rgba(16, 22, 46, 0.74) 0%, rgba(11, 15, 34, 0.82) 100%);
-        border-color: rgba(148, 163, 255, 0.13);
-        box-shadow: inset 0 1px 0 0 rgba(186, 230, 253, 0.08), 0 22px 52px -14px rgba(2, 6, 23, 0.7);
+        background: linear-gradient(155deg, rgba(255, 255, 255, 0.075) 0%, rgba(20, 24, 52, 0.44) 50%, rgba(12, 16, 36, 0.56) 100%);
+        backdrop-filter: blur(28px) saturate(155%);
+        -webkit-backdrop-filter: blur(28px) saturate(155%);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 22px;
+        box-shadow:
+            inset 0 1px 0 0 rgba(255, 255, 255, 0.15),
+            0 20px 48px -16px rgba(2, 6, 23, 0.68);
     }
 
     .starloom-dashboard .premium-card:hover {
-        border-color: rgba(56, 189, 248, 0.26);
-        background: linear-gradient(155deg, rgba(20, 27, 56, 0.82) 0%, rgba(13, 18, 40, 0.88) 100%);
+        border-color: rgba(255, 255, 255, 0.2);
+        background: linear-gradient(155deg, rgba(255, 255, 255, 0.095) 0%, rgba(24, 29, 60, 0.5) 50%, rgba(14, 19, 42, 0.62) 100%);
     }
 }
 

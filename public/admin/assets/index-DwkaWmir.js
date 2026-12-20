@@ -803,7 +803,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
                 .heart-loader-ripple-delay {
                     animation-delay: 0.9s;
                 }
-            `}})]})}const CT=["#a78bfa","#38bdf8","#e879f9","#e0e7ff"];function KN({show:e=!1,fading:t=!1,onDismiss:r,eyebrow:n="Yönetim Özeti",title:a="Hoş geldiniz",subtitle:i="",accent:o="violet"}){const l=N.useMemo(()=>Array.from({length:42},(d,f)=>({id:f,size:f*5%2+1.5,left:`${(f*19.7+f%4*5.3)%100}%`,top:`${f*27.1%100+8}%`,color:CT[f%CT.length],delay:`${-(f*.73%14)}s`,duration:`${8+f%5}s`})),[]);if(!e||typeof document>"u")return null;const c=o==="emerald"?{dot:"bg-emerald-400",textGrad:"from-white via-emerald-100 to-cyan-200",line:"via-emerald-400/80",lineGlow:"rgba(52,211,153,0.75)",beam:"via-emerald-300/45",haloA:"bg-emerald-500/[0.12]",haloB:"bg-violet-500/[0.10]"}:o==="cyan"?{dot:"bg-cyan-400",textGrad:"from-white via-cyan-100 to-violet-200",line:"via-cyan-400/80",lineGlow:"rgba(56,189,248,0.75)",beam:"via-cyan-300/45",haloA:"bg-cyan-500/[0.12]",haloB:"bg-violet-500/[0.11]"}:{dot:"bg-violet-400",textGrad:"from-white via-violet-100 to-cyan-200",line:"via-violet-400/80",lineGlow:"rgba(139,92,246,0.78)",beam:"via-violet-300/45",haloA:"bg-violet-500/[0.13]",haloB:"bg-cyan-400/[0.09]"};return dO.createPortal(s.jsxs("div",{onClick:r,className:`fixed inset-0 z-[9998] flex items-center justify-center bg-[#050714] overflow-hidden cursor-pointer select-none transition-all duration-700 ease-out ${t?"opacity-0 scale-[1.02] pointer-events-none":"opacity-100 scale-100"}`,children:[s.jsxs("div",{className:"absolute inset-0 pointer-events-none overflow-hidden",children:[s.jsx("div",{className:"absolute inset-0",style:{background:"radial-gradient(52% 46% at 22% 20%, rgba(99, 102, 241, 0.22) 0%, rgba(67, 56, 202, 0.06) 46%, transparent 74%), radial-gradient(46% 44% at 80% 24%, rgba(45, 212, 191, 0.16) 0%, transparent 72%), radial-gradient(50% 42% at 50% 86%, rgba(192, 38, 211, 0.14) 0%, transparent 74%), linear-gradient(155deg, #070a1a 0%, #050714 55%, #070615 100%)"}}),s.jsx("div",{className:`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[820px] h-[360px] ${c.haloA} blur-[140px] rounded-full animate-welcome-pulse`}),s.jsx("div",{className:`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[460px] h-[180px] ${c.haloB} blur-[100px] rounded-full animate-welcome-pulse`})]}),s.jsx("div",{className:"absolute inset-0 overflow-hidden pointer-events-none z-10",children:l.map(d=>s.jsx("div",{className:"absolute rounded-full welcome-spark",style:{width:`${d.size}px`,height:`${d.size}px`,left:d.left,top:d.top,background:d.color,boxShadow:`0 0 10px ${d.color}`,animationDelay:d.delay,animationDuration:d.duration,opacity:.65}},d.id))}),s.jsxs("div",{className:"relative z-20 px-6 text-center max-w-4xl welcome-stage-in",children:[s.jsxs("div",{className:"inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.05] border border-white/[0.12] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] welcome-eyebrow-in",children:[s.jsxs("span",{className:"relative flex h-1.5 w-1.5",children:[s.jsx("span",{className:`animate-ping absolute inline-flex h-full w-full rounded-full ${c.dot} opacity-75`}),s.jsx("span",{className:`relative inline-flex rounded-full h-1.5 w-1.5 ${c.dot}`})]}),s.jsx("span",{className:"text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.34em] text-slate-200/90",children:n})]}),s.jsxs("div",{className:"relative inline-block mt-6 max-w-full",children:[s.jsx("h1",{className:`py-1.5 text-3xl sm:text-5xl md:text-6xl font-black tracking-tight leading-[1.15] text-transparent bg-clip-text bg-gradient-to-r ${c.textGrad} drop-shadow-[0_14px_40px_rgba(99,102,241,0.34)] welcome-title-wipe`,children:a}),s.jsxs("div",{className:"pointer-events-none absolute top-[10%] bottom-[10%] left-0 w-12 md:w-16 welcome-beam-sweep",children:[s.jsx("div",{className:`w-full h-full bg-gradient-to-r from-transparent ${c.beam} to-transparent blur-md`}),s.jsx("div",{className:"absolute inset-y-1 left-1/2 -translate-x-1/2 w-[2px] bg-gradient-to-b from-transparent via-white to-transparent shadow-[0_0_20px_rgba(255,255,255,0.9)]"})]})]}),s.jsx("div",{className:"mt-5 flex justify-center",children:s.jsx("div",{className:`h-[1.5px] w-40 bg-gradient-to-r from-transparent ${c.line} to-transparent welcome-line-in`,style:{boxShadow:`0 0 16px ${c.lineGlow}`}})}),i&&s.jsx("p",{className:"mt-4 text-sm sm:text-base font-medium text-slate-300/80 welcome-sub-in",children:i}),s.jsx("p",{className:"mt-8 text-[10px] font-semibold uppercase tracking-[0.28em] text-slate-500/85 welcome-hint-in",children:"Geçmek için tıklayın"})]}),s.jsx("style",{dangerouslySetInnerHTML:{__html:`
+            `}})]})}const CT=["#a78bfa","#38bdf8","#e879f9","#e0e7ff"];function KN({show:e=!1,fading:t=!1,onDismiss:r,eyebrow:n="Yönetim Özeti",title:a="Hoş geldiniz",subtitle:i="",accent:o="violet"}){const l=N.useMemo(()=>Array.from({length:36},(f,u)=>({id:u,size:u*5%2+1.5,left:`${(u*19.7+u%4*5.3)%100}%`,top:`${u*27.1%100+8}%`,color:CT[u%CT.length],delay:`${-(u*.73%14)}s`,duration:`${8+u%5}s`})),[]);if(!e||typeof document>"u")return null;let c=!1;try{c=localStorage.getItem("falka_sidebar_collapsed")==="1"}catch{c=!1}const d=o==="emerald"?{dot:"bg-emerald-400",textGrad:"from-white via-emerald-100 to-cyan-200",line:"via-emerald-400/80",lineGlow:"rgba(52,211,153,0.75)",haloA:"bg-emerald-500/[0.12]",haloB:"bg-violet-500/[0.10]"}:o==="cyan"?{dot:"bg-cyan-400",textGrad:"from-white via-cyan-100 to-violet-200",line:"via-cyan-400/80",lineGlow:"rgba(56,189,248,0.75)",haloA:"bg-cyan-500/[0.12]",haloB:"bg-violet-500/[0.11]"}:{dot:"bg-violet-400",textGrad:"from-white via-violet-100 to-cyan-200",line:"via-violet-400/80",lineGlow:"rgba(139,92,246,0.78)",haloA:"bg-violet-500/[0.13]",haloB:"bg-cyan-400/[0.09]"};return dO.createPortal(s.jsxs("div",{onClick:r,className:`fixed inset-0 z-30 flex items-center justify-center ${c?"md:pl-[90px]":"md:pl-[272px]"} bg-[#050714] overflow-hidden cursor-pointer select-none transition-all duration-700 ease-out ${t?"opacity-0 scale-[1.015] pointer-events-none":"opacity-100 scale-100"}`,children:[s.jsxs("div",{className:"absolute inset-0 pointer-events-none overflow-hidden",children:[s.jsx("div",{className:"absolute inset-0",style:{background:"radial-gradient(52% 46% at 28% 20%, rgba(99, 102, 241, 0.22) 0%, rgba(67, 56, 202, 0.06) 46%, transparent 74%), radial-gradient(46% 44% at 84% 24%, rgba(45, 212, 191, 0.16) 0%, transparent 72%), radial-gradient(50% 42% at 56% 86%, rgba(192, 38, 211, 0.14) 0%, transparent 74%), linear-gradient(155deg, #070a1a 0%, #050714 55%, #070615 100%)"}}),s.jsx("div",{className:`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[780px] h-[340px] ${d.haloA} blur-[140px] rounded-full animate-welcome-pulse`}),s.jsx("div",{className:`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[440px] h-[170px] ${d.haloB} blur-[100px] rounded-full animate-welcome-pulse`})]}),s.jsx("div",{className:"absolute inset-0 overflow-hidden pointer-events-none z-10",children:l.map(f=>s.jsx("div",{className:"absolute rounded-full welcome-spark",style:{width:`${f.size}px`,height:`${f.size}px`,left:f.left,top:f.top,background:f.color,boxShadow:`0 0 10px ${f.color}`,animationDelay:f.delay,animationDuration:f.duration,opacity:.65}},f.id))}),s.jsxs("div",{className:"relative z-20 px-6 flex flex-col items-center text-center max-w-3xl w-full welcome-stage-in",children:[s.jsxs("div",{className:"inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.05] border border-white/[0.12] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] welcome-eyebrow-in",children:[s.jsxs("span",{className:"relative flex h-1.5 w-1.5",children:[s.jsx("span",{className:`animate-ping absolute inline-flex h-full w-full rounded-full ${d.dot} opacity-75`}),s.jsx("span",{className:`relative inline-flex rounded-full h-1.5 w-1.5 ${d.dot}`})]}),s.jsx("span",{className:"text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.34em] text-slate-200/90",children:n})]}),s.jsx("h1",{className:`mt-5 pb-1 text-3xl sm:text-5xl md:text-6xl font-black tracking-tight leading-[1.2] text-transparent bg-clip-text bg-gradient-to-r ${d.textGrad} welcome-title-in`,children:a}),s.jsx("div",{className:`mt-5 h-[1.5px] w-44 bg-gradient-to-r from-transparent ${d.line} to-transparent welcome-line-in`,style:{boxShadow:`0 0 16px ${d.lineGlow}`}}),i&&s.jsx("p",{className:"mt-4 text-sm sm:text-base font-medium text-slate-300/80 welcome-sub-in",children:i}),s.jsx("p",{className:"mt-8 text-[10px] font-semibold uppercase tracking-[0.28em] text-slate-500/85 welcome-hint-in",children:"Geçmek için tıklayın"})]}),s.jsx("style",{dangerouslySetInnerHTML:{__html:`
                 @keyframes welcome-spark-float {
                     0% { transform: translateY(0) translateX(0); opacity: 0; }
                     20% { opacity: 0.85; }
@@ -811,22 +811,12 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
                     100% { transform: translateY(-115vh) translateX(26px); opacity: 0; }
                 }
                 @keyframes welcome-stage {
-                    0% { opacity: 0; transform: scale(0.95); }
+                    0% { opacity: 0; transform: scale(0.97); }
                     100% { opacity: 1; transform: scale(1); }
                 }
                 @keyframes welcome-fade-up {
-                    0% { opacity: 0; transform: translateY(10px); filter: blur(6px); }
+                    0% { opacity: 0; transform: translateY(12px); filter: blur(6px); }
                     100% { opacity: 1; transform: translateY(0); filter: blur(0); }
-                }
-                @keyframes welcome-wipe {
-                    0% { clip-path: inset(0 100% 0 0); opacity: 0.7; }
-                    100% { clip-path: inset(0 0% 0 0); opacity: 1; }
-                }
-                @keyframes welcome-beam {
-                    0% { left: -4%; opacity: 0; }
-                    12% { opacity: 1; }
-                    88% { opacity: 0.95; }
-                    100% { left: 102%; opacity: 0; }
                 }
                 @keyframes welcome-line {
                     0% { transform: scaleX(0); opacity: 0; }
@@ -840,25 +830,22 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
                     animation: welcome-spark-float linear infinite;
                 }
                 .welcome-stage-in {
-                    animation: welcome-stage 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+                    animation: welcome-stage 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
                 }
                 .welcome-eyebrow-in {
                     animation: welcome-fade-up 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
                 }
-                .welcome-title-wipe {
-                    animation: welcome-wipe 1.25s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both;
-                }
-                .welcome-beam-sweep {
-                    animation: welcome-beam 1.25s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both;
+                .welcome-title-in {
+                    animation: welcome-fade-up 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.25s both;
                 }
                 .welcome-line-in {
-                    animation: welcome-line 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.65s both;
+                    animation: welcome-line 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.55s both;
                 }
                 .welcome-sub-in {
-                    animation: welcome-fade-up 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.85s both;
+                    animation: welcome-fade-up 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.72s both;
                 }
                 .welcome-hint-in {
-                    animation: welcome-fade-up 0.7s cubic-bezier(0.22, 1, 0.36, 1) 1.25s both;
+                    animation: welcome-fade-up 0.7s cubic-bezier(0.22, 1, 0.36, 1) 1.05s both;
                 }
                 .animate-welcome-pulse {
                     animation: welcome-pulse 5s ease-in-out infinite;

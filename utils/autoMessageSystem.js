@@ -662,6 +662,7 @@ async function runOfflineHookNotifications(io) {
               AND ${NON_FEMALE_USER_SQL('')}
               AND ${PUSH_TOKEN_VALID_SQL('')}
               AND COALESCE(last_login_at, created_at) < NOW() - INTERVAL '2 hours'
+              AND COALESCE(last_login_at, created_at) >= NOW() - INTERVAL '14 days'
               AND (last_auto_message_at IS NULL OR last_auto_message_at < NOW() - INTERVAL '24 hours')
             ORDER BY last_auto_message_at ASC NULLS FIRST
             LIMIT 25

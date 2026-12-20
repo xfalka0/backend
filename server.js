@@ -5918,6 +5918,7 @@ async function runMessageScheduler() {
                 WHERE role = 'user' 
                 AND gender = $1
                 AND ${NON_FEMALE_USER_SQL('')}
+                AND COALESCE(last_login_at, created_at) >= NOW() - INTERVAL '14 days'
                 AND (${PUSH_TOKEN_VALID_SQL('')} OR id::text = ANY($2::text[]))
                 AND id NOT IN (SELECT id FROM users WHERE role != 'user')
             `;

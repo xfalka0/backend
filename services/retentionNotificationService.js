@@ -174,6 +174,7 @@ async function queryDailyStreakRescueCandidates({ todayStr, yesterdayStr, active
              WHERE u.role = 'user'
                AND ${NON_FEMALE_USER_SQL('u')}
                AND COALESCE(u.account_status, 'active') = 'active'
+               AND COALESCE(u.last_login_at, u.created_at) >= NOW() - INTERVAL '14 days'
                AND u.push_token IS NOT NULL
                AND TRIM(u.push_token) <> ''
                AND NOT (u.id::text = ANY($1::text[]))
@@ -217,6 +218,7 @@ async function queryChatStreakRescueCandidates({ todayStr, yesterdayStr, activeI
              WHERE u.role = 'user'
                AND ${NON_FEMALE_USER_SQL('u')}
                AND COALESCE(u.account_status, 'active') = 'active'
+               AND COALESCE(u.last_login_at, u.created_at) >= NOW() - INTERVAL '14 days'
                AND u.push_token IS NOT NULL
                AND TRIM(u.push_token) <> ''
                AND NOT (u.id::text = ANY($1::text[]))
@@ -254,6 +256,7 @@ async function queryVipBoostReminderCandidates({ todayStr, activeIds }) {
              WHERE u.role = 'user'
                AND ${NON_FEMALE_USER_SQL('u')}
                AND COALESCE(u.account_status, 'active') = 'active'
+               AND COALESCE(u.last_login_at, u.created_at) >= NOW() - INTERVAL '14 days'
                AND u.push_token IS NOT NULL
                AND TRIM(u.push_token) <> ''
                AND NOT (u.id::text = ANY($1::text[]))
@@ -299,6 +302,7 @@ async function queryFavoriteOnlineCandidates({ todayStr, activeIds }) {
              WHERE u.role = 'user'
                AND ${NON_FEMALE_USER_SQL('u')}
                AND COALESCE(u.account_status, 'active') = 'active'
+               AND COALESCE(u.last_login_at, u.created_at) >= NOW() - INTERVAL '14 days'
                AND u.push_token IS NOT NULL
                AND TRIM(u.push_token) <> ''
                AND NOT (u.id::text = ANY($1::text[]))

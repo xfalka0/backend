@@ -677,7 +677,7 @@ async function runLockedPhotoPromoSweep(io) {
         // 2. Akşam Pasif / Gündüz Gelip Girmeyenler (19:30–22:00)
         if (offlineWindowOpen) {
             const minHours = Math.max(1, Number(settings.min_inactive_hours || 2));
-            const maxDays = Math.max(1, Number(settings.max_inactive_days || 7));
+            const maxDays = Math.min(14, Math.max(1, Number(settings.max_inactive_days || 7)));
             const dailyCap = Math.max(1, Number(settings.daily_cap || 1));
             const cooldownHours = Math.max(1, Number(settings.numara_cooldown_hours || 5));
 

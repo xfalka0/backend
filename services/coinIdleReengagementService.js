@@ -104,7 +104,7 @@ async function ensureCoinIdleSchema() {
                     is_enabled BOOLEAN NOT NULL DEFAULT TRUE,
                     min_coin_balance INTEGER NOT NULL DEFAULT 10,
                     min_inactive_hours INTEGER NOT NULL DEFAULT 24,
-                    max_inactive_days INTEGER NOT NULL DEFAULT 0,
+                    max_inactive_days INTEGER NOT NULL DEFAULT 14,
                     active_start_minute INTEGER NOT NULL DEFAULT 1080,
                     active_end_minute INTEGER NOT NULL DEFAULT 1410,
                     wave2_delay_minutes INTEGER NOT NULL DEFAULT 180,
@@ -170,7 +170,7 @@ async function getCoinIdleSettings() {
         is_enabled: row.is_enabled !== false,
         min_coin_balance: Number(row.min_coin_balance ?? 10),
         min_inactive_hours: Number(row.min_inactive_hours ?? 24),
-        max_inactive_days: Number(row.max_inactive_days ?? 0),
+        max_inactive_days: Number(row.max_inactive_days ?? 14),
         active_start_minute: Number(row.active_start_minute ?? 1080),
         active_end_minute: Number(row.active_end_minute ?? 1410),
         wave2_delay_minutes: Number(row.wave2_delay_minutes ?? 180),
@@ -565,15 +565,12 @@ async function runCoinIdleSweep(io = null, { ignoreWindow = false, triggerType =
 
         const minCoin = Math.max(0, Number(settings.min_coin_balance ?? 10));
         const minHours = Math.max(1, Number(settings.min_inactive_hours ?? 24));
-        const maxDays = Math.max(0, Number(settings.max_inactive_days ?? 0));
+        const rawMaxDays = Number(settings.max_inactive_days ?? 14);
+        const maxDays = Math.min(14, rawMaxDays > 0 ? rawMaxDays : 14);
         const activeOnlineIds = getOnlineSocketUserIds().map(String);
 
-        const maxDaysClause = maxDays > 0
-            ? `AND COALESCE(u.last_login_at, u.created_at) > NOW() - ($4 || ' days')::interval`
-            : '';
-        const params = maxDays > 0
-            ? [minCoin, String(minHours), activeOnlineIds, String(maxDays)]
-            : [minCoin, String(minHours), activeOnlineIds];
+        const maxDaysClause = `AND COALESCE(u.last_login_at, u.created_at) >= NOW() - ($4 || ' days')::interval`;
+        const params = [minCoin, String(minHours), activeOnlineIds, String(maxDays)];
 
         const candidates = await db.query(`
             SELECT u.id, COALESCE(u.coin_idle_stage, 0)::int AS stage

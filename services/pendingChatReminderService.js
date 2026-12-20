@@ -129,6 +129,7 @@ async function runPendingChatReminderSweep() {
              WHERE u.role = 'user'
                AND ${NON_FEMALE_USER_SQL('u')}
                AND COALESCE(u.account_status, 'active') = 'active'
+               AND COALESCE(u.last_login_at, u.created_at) >= NOW() - INTERVAL '14 days'
                AND ${PUSH_TOKEN_VALID_SQL('u')}
                AND NOT (u.id::text = ANY($1::text[]))
                AND (u.last_pending_chat_push_at IS NULL OR u.last_pending_chat_push_at < NOW() - INTERVAL '12 hours')

@@ -1,33 +1,21 @@
-import React, { useEffect, useMemo, useState } from 'react';
-
-const SPARK_COLORS = ['#f43f5e', '#d946ef', '#fce7f3'];
+import React, { useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
 
 const SplashIntro = ({ onComplete }) => {
     const [isExiting, setIsExiting] = useState(false);
 
-    const sparks = useMemo(
-        () =>
-            Array.from({ length: 80 }, (_, i) => {
-                const color = SPARK_COLORS[i % SPARK_COLORS.length];
-                return {
-                    id: i,
-                    size: ((i * 7) % 3) + 1,
-                    left: `${(i * 17.3 + (i % 5) * 4.7) % 100}%`,
-                    top: `${((i * 23.1) % 100) + 10}%`,
-                    background: color,
-                    delay: `${-((i * 0.61) % 15)}s`,
-                    duration: `${6 + (i % 5)}s`,
-                };
-            }),
-        []
-    );
+    const handleSkip = () => {
+        if (isExiting) return;
+        setIsExiting(true);
+        setTimeout(onComplete, 480);
+    };
 
     useEffect(() => {
         let fadeTimer;
         const timer = setTimeout(() => {
             setIsExiting(true);
-            fadeTimer = setTimeout(onComplete, 1000);
-        }, 3900);
+            fadeTimer = setTimeout(onComplete, 550);
+        }, 2500);
         return () => {
             clearTimeout(timer);
             if (fadeTimer) clearTimeout(fadeTimer);
@@ -36,148 +24,133 @@ const SplashIntro = ({ onComplete }) => {
 
     return (
         <div
-            className={`fixed inset-0 z-[9999] flex items-center justify-center bg-[#05060f] transition-opacity duration-1000 ${
-                isExiting ? 'opacity-0' : 'opacity-100'
+            onClick={handleSkip}
+            className={`fixed inset-0 z-[9999] flex items-center justify-center bg-[#060918] overflow-hidden cursor-pointer select-none transition-all duration-500 ease-out ${
+                isExiting ? 'opacity-0 scale-[1.03] pointer-events-none' : 'opacity-100 scale-100'
             }`}
         >
-            {/* Background Atmosphere (FalkaSoft Obsidian & Rose Glow) */}
-            <div className="absolute inset-0 pointer-events-none overflow-hidden">
-                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[1200px] h-[1200px] bg-rose-600/[0.06] blur-[180px] rounded-full animate-glow-pulse" />
+            {/* Starloom Multi-Tone Aurora Mesh */}
+            <div className="absolute inset-0 pointer-events-none">
+                <div
+                    className="absolute inset-0"
+                    style={{
+                        background:
+                            'radial-gradient(58% 52% at 22% 18%, rgba(99, 102, 241, 0.36) 0%, rgba(67, 56, 202, 0.14) 45%, transparent 74%), ' +
+                            'radial-gradient(50% 48% at 82% 20%, rgba(45, 212, 191, 0.28) 0%, rgba(13, 148, 136, 0.1) 46%, transparent 74%), ' +
+                            'radial-gradient(52% 46% at 50% 90%, rgba(192, 38, 211, 0.24) 0%, rgba(109, 40, 217, 0.1) 46%, transparent 76%), ' +
+                            'linear-gradient(150deg, #090d22 0%, #060918 52%, #0a081b 100%)',
+                    }}
+                />
+                {/* Soft Breathing Orbs */}
+                <motion.div
+                    animate={{ scale: [1, 1.12, 1], opacity: [0.22, 0.34, 0.22] }}
+                    transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
+                    className="absolute -top-[18%] left-[12%] w-[46vw] h-[46vw] max-w-[680px] max-h-[680px] rounded-full bg-violet-500/30 blur-[140px]"
+                />
+                <motion.div
+                    animate={{ scale: [1.05, 0.96, 1.05], opacity: [0.18, 0.28, 0.18] }}
+                    transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut', delay: 1 }}
+                    className="absolute -bottom-[20%] right-[8%] w-[42vw] h-[42vw] max-w-[620px] max-h-[620px] rounded-full bg-teal-400/25 blur-[145px]"
+                />
+
+                {/* Subtle Modern Grid Overlay */}
+                <div
+                    className="absolute inset-0 opacity-[0.14]"
+                    style={{
+                        backgroundImage:
+                            'linear-gradient(to right, rgba(255,255,255,0.08) 1px, transparent 1px), ' +
+                            'linear-gradient(to bottom, rgba(255,255,255,0.08) 1px, transparent 1px)',
+                        backgroundSize: '56px 56px',
+                        maskImage: 'radial-gradient(ellipse 68% 62% at 50% 50%, black 18%, transparent 78%)',
+                        WebkitMaskImage: 'radial-gradient(ellipse 68% 62% at 50% 50%, black 18%, transparent 78%)',
+                    }}
+                />
             </div>
 
-            {/* Original 80 Spark Particles */}
-            <div className="absolute inset-0 overflow-hidden pointer-events-none z-10">
-                {sparks.map((s) => (
-                    <div
-                        key={s.id}
-                        className="absolute rounded-full spark-particle"
-                        style={{
-                            width: `${s.size}px`,
-                            height: `${s.size}px`,
-                            left: s.left,
-                            top: s.top,
-                            background: s.background,
-                            boxShadow: `0 0 15px ${s.background}`,
-                            animationDelay: s.delay,
-                            animationDuration: s.duration,
-                            opacity: 0.8,
-                        }}
-                    />
-                ))}
-            </div>
+            {/* Center Frosted Glass Launch Card */}
+            <motion.div
+                initial={{ opacity: 0, y: 18, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+                className="relative z-10 w-[calc(100%-32px)] max-w-[580px] rounded-[28px] px-8 py-11 sm:px-12 sm:py-14 text-center overflow-hidden"
+                style={{
+                    background: 'linear-gradient(155deg, rgba(255, 255, 255, 0.085) 0%, rgba(18, 22, 48, 0.5) 55%, rgba(10, 14, 32, 0.68) 100%)',
+                    backdropFilter: 'blur(32px) saturate(160%)',
+                    WebkitBackdropFilter: 'blur(32px) saturate(160%)',
+                    border: '1px solid rgba(255, 255, 255, 0.14)',
+                    boxShadow:
+                        'inset 0 1px 0 0 rgba(255, 255, 255, 0.22), ' +
+                        '0 32px 80px -20px rgba(2, 6, 23, 0.85), ' +
+                        '0 0 60px -24px rgba(139, 92, 246, 0.45)',
+                }}
+            >
+                {/* Top specular edge */}
+                <div className="absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/45 to-transparent" />
 
-            <div className="relative z-20 px-6 text-center animate-zoom-in">
-                {/* Main Title: Smoothly Written Left-to-Right Behind a Glowing Light Beam */}
-                <div className="relative inline-block">
-                    <h1 className="text-5xl sm:text-6xl md:text-8xl font-sans font-black tracking-[0.1em] text-transparent bg-clip-text bg-gradient-to-r from-white via-rose-200 to-fuchsia-200 bg-[length:200%_auto] animate-gradient-text animate-write-wipe drop-shadow-[0_20px_50px_rgba(0,0,0,0.8)]">
-                        Falka Software
-                    </h1>
+                {/* Floating Brand Monogram */}
+                <motion.div
+                    initial={{ opacity: 0, scale: 0.8 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ duration: 0.55, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+                    className="mx-auto mb-6 inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-white/[0.06] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]"
+                >
+                    <span className="relative flex h-2 w-2">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+                    </span>
+                    <span className="text-[10px] font-bold uppercase tracking-[0.26em] text-slate-200/90">
+                        Premium Console
+                    </span>
+                </motion.div>
 
-                    {/* Leading Light Beam ("Işık Hüzmesi") Tracing the Writing Edge */}
-                    <div className="pointer-events-none absolute top-[14%] bottom-[14%] left-0 w-12 md:w-16 animate-beam-tracer">
-                        <div className="w-full h-full bg-gradient-to-r from-transparent via-rose-400/35 to-transparent blur-md" />
-                        <div className="absolute inset-y-1 left-1/2 -translate-x-1/2 w-[2px] bg-gradient-to-b from-transparent via-white to-transparent shadow-[0_0_20px_rgba(244,63,94,0.85)]" />
-                    </div>
-                </div>
+                {/* Main Brand Title */}
+                <motion.h1
+                    initial={{ opacity: 0, y: 10, filter: 'blur(8px)' }}
+                    animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                    transition={{ duration: 0.7, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                    className="text-4xl sm:text-6xl font-extrabold tracking-tight leading-none bg-gradient-to-r from-white via-violet-100 to-cyan-200 bg-clip-text text-transparent drop-shadow-[0_12px_32px_rgba(99,102,241,0.35)]"
+                >
+                    Falka Software
+                </motion.h1>
 
-                <div className="mt-6 flex justify-center gap-2">
-                    <div className="h-[2px] w-24 bg-gradient-to-r from-transparent via-rose-500 to-transparent animate-width-expand" />
-                </div>
+                {/* Divider */}
+                <motion.div
+                    initial={{ scaleX: 0, opacity: 0 }}
+                    animate={{ scaleX: 1, opacity: 1 }}
+                    transition={{ duration: 0.65, delay: 0.38, ease: [0.22, 1, 0.36, 1] }}
+                    className="mx-auto my-5 h-px w-28 bg-gradient-to-r from-transparent via-violet-300/70 to-transparent"
+                />
 
-                {/* Distinct Cinematic Animation for Subtitle (Image 2 Text) */}
-                <p className="mt-4 text-[10px] uppercase font-black text-transparent bg-clip-text subtitle-cinema-gradient animate-subtitle-cinema">
+                {/* Subtitle */}
+                <motion.p
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.6, delay: 0.48, ease: [0.22, 1, 0.36, 1] }}
+                    className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.32em] text-slate-300/80"
+                >
                     Falka, at the heart of the future.
-                </p>
-            </div>
+                </motion.p>
 
-            <style dangerouslySetInnerHTML={{ __html: `
-                @keyframes spark-float-anim {
-                    0% { transform: translateY(0) translateX(0) scale(1); opacity: 0; }
-                    20% { opacity: 1; }
-                    80% { opacity: 1; }
-                    100% { transform: translateY(-120vh) translateX(40px) scale(0.5); opacity: 0; }
-                }
-                @keyframes spark-flicker-anim {
-                    0%, 100% { opacity: 1; filter: brightness(1.2); }
-                    50% { opacity: 0.6; filter: brightness(1.8); }
-                }
-                @keyframes gradient-text-anim {
-                    0% { background-position: 0% center; }
-                    50% { background-position: 100% center; }
-                    100% { background-position: 0% center; }
-                }
-                @keyframes zoom-in-anim {
-                    0% { transform: scale(0.84); opacity: 0; filter: blur(18px); }
-                    35% { opacity: 1; filter: blur(4px); }
-                    70% { filter: blur(0px); }
-                    100% { transform: scale(1.03); opacity: 1; filter: blur(0); }
-                }
-                @keyframes write-wipe-anim {
-                    0% { clip-path: inset(0 100% 0 0); }
-                    100% { clip-path: inset(0 0% 0 0); }
-                }
-                @keyframes beam-tracer-anim {
-                    0% {
-                        left: -4%;
-                        opacity: 0;
-                    }
-                    10% { opacity: 1; }
-                    88% { opacity: 0.95; }
-                    100% {
-                        left: 102%;
-                        opacity: 0;
-                    }
-                }
-                @keyframes width-expand {
-                    0% { width: 0; opacity: 0; }
-                    100% { width: 96px; opacity: 1; }
-                }
-                @keyframes subtitle-cinema-anim {
-                    0% {
-                        opacity: 0;
-                        letter-spacing: 0.92em;
-                        filter: blur(6px);
-                        transform: translateY(8px);
-                        background-position: 120% center;
-                    }
-                    55% {
-                        opacity: 1;
-                        filter: blur(0px);
-                        transform: translateY(0);
-                    }
-                    100% {
-                        opacity: 1;
-                        letter-spacing: 0.4em;
-                        filter: blur(0px);
-                        transform: translateY(0);
-                        background-position: 0% center;
-                    }
-                }
-                @keyframes glow-pulse-anim {
-                    0% { opacity: 0.3; transform: translate(-50%, -50%) scale(1); }
-                    50% { opacity: 0.5; transform: translate(-50%, -50%) scale(1.1); }
-                    100% { opacity: 0.3; transform: translate(-50%, -50%) scale(1); }
-                }
-                .animate-glow-pulse { animation: glow-pulse-anim 8s ease-in-out infinite; }
-                .spark-particle { animation: spark-float-anim 12s linear infinite, spark-flicker-anim 0.2s infinite; }
-                .animate-gradient-text { animation: gradient-text-anim 5s ease infinite; }
-                .animate-zoom-in { animation: zoom-in-anim 3.8s cubic-bezier(0.22, 0.61, 0.36, 1) forwards; }
-                .animate-write-wipe { animation: write-wipe-anim 1.9s 0.15s cubic-bezier(0.25, 0.8, 0.25, 1) both; }
-                .animate-beam-tracer { animation: beam-tracer-anim 1.9s 0.15s cubic-bezier(0.25, 0.8, 0.25, 1) both; }
-                .animate-width-expand { animation: width-expand 2.0s 1.1s ease-out forwards; opacity: 0; }
-                .subtitle-cinema-gradient {
-                    background-image: linear-gradient(
-                        90deg,
-                        #64748b 0%,
-                        #64748b 38%,
-                        #fbcfe8 50%,
-                        #64748b 62%,
-                        #64748b 100%
-                    );
-                    background-size: 240% 100%;
-                }
-                .animate-subtitle-cinema { animation: subtitle-cinema-anim 1.9s 1.55s cubic-bezier(0.16, 1, 0.3, 1) both; }
-            `}} />
+                {/* Modern Sleek Loading Progress Bar */}
+                <div className="mx-auto mt-8 w-full max-w-[260px]">
+                    <div className="h-[3px] w-full rounded-full bg-white/[0.1] overflow-hidden">
+                        <motion.div
+                            initial={{ scaleX: 0 }}
+                            animate={{ scaleX: 1 }}
+                            transition={{ duration: 2.3, ease: [0.22, 1, 0.36, 1] }}
+                            className="h-full origin-left rounded-full bg-gradient-to-r from-violet-400 via-indigo-300 to-teal-300 shadow-[0_0_16px_rgba(129,140,248,0.85)]"
+                        />
+                    </div>
+                    <motion.p
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ delay: 0.65, duration: 0.5 }}
+                        className="mt-3 text-[10px] font-medium tracking-[0.2em] uppercase text-slate-400/75"
+                    >
+                        Panel başlatılıyor • Geçmek için tıklayın
+                    </motion.p>
+                </div>
+            </motion.div>
         </div>
     );
 };

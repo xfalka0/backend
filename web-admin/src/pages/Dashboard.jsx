@@ -475,6 +475,8 @@ export default function Dashboard() {
     const prevMonthNet = Number(revB.prevMonth || 0);
     const totalNet = Number(revB.total || 0);
     const avgDaily7 = weekNet > 0 ? Math.round(weekNet / 7) : 0;
+    const istanbulDay = Number(new Date().toLocaleDateString('en-US', { timeZone: 'Europe/Istanbul', day: 'numeric' })) || new Date().getDate();
+    const avgDailyMonth = monthNet > 0 ? Math.round(monthNet / Math.max(1, istanbulDay)) : 0;
 
     const targetMonthlyRev = Number(targetsInfo?.target?.revenue_target || targetsInfo?.target?.revenueTarget || 0);
     const monthBenchmark = targetMonthlyRev > 0 ? targetMonthlyRev : prevMonthNet;
@@ -559,16 +561,15 @@ export default function Dashboard() {
                 </div>
 
                 <div className="flex items-center gap-2.5 flex-wrap">
-                    {/* Date range / Yesterday summary pill (mirrors "Last 30 days" glass pill) */}
+                    {/* Yesterday Summary Copy Button */}
                     <button
                         type="button"
                         onClick={() => handleCopyWhatsappSummary('yesterday')}
                         title="Dünün özetini panoya kopyala"
-                        className="starloom-pill h-9 px-3.5 rounded-xl text-xs font-semibold text-slate-100 flex items-center gap-2 transition cursor-pointer"
+                        className="starloom-pill h-9 px-3.5 rounded-xl text-xs font-semibold text-slate-100 hover:text-white flex items-center gap-2 transition cursor-pointer"
                     >
-                        {copiedYesterdaySummary ? <Check size={14} className="text-emerald-400" /> : <Calendar size={14} className="text-slate-300" />}
-                        <span>{copiedYesterdaySummary ? 'Dün Kopyalandı' : 'Son 14 gün'}</span>
-                        <ChevronDown size={13} className="text-slate-400" />
+                        {copiedYesterdaySummary ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} className="text-cyan-300" />}
+                        <span>{copiedYesterdaySummary ? 'Dün Kopyalandı!' : 'Dünün Özeti'}</span>
                     </button>
 
                     {/* Refresh circular glass button */}
@@ -608,7 +609,7 @@ export default function Dashboard() {
                         className="starloom-cta h-9 px-4 rounded-xl text-white text-xs font-bold flex items-center gap-2 transition cursor-pointer"
                     >
                         {copiedSummary ? <Check size={14} className="text-emerald-200" /> : <Copy size={14} />}
-                        <span>{copiedSummary ? 'Kopyalandı!' : 'Özet Al'}</span>
+                        <span>{copiedSummary ? 'Kopyalandı!' : 'Gün Sonu Özeti'}</span>
                     </button>
 
                     {/* User Avatar with Dropdown */}
@@ -680,7 +681,6 @@ export default function Dashboard() {
                 <div className="absolute -top-28 -left-16 w-[420px] h-[300px] bg-emerald-500/[0.16] blur-[110px] rounded-full pointer-events-none" />
                 <div className="absolute -bottom-28 left-[32%] w-[360px] h-[260px] bg-violet-600/[0.18] blur-[115px] rounded-full pointer-events-none" />
                 <div className="absolute -top-20 right-[-5%] w-[300px] h-[240px] bg-cyan-400/[0.12] blur-[100px] rounded-full pointer-events-none" />
-                <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-emerald-400/80 via-violet-400/80 to-cyan-400/80" />
 
                 <div className="relative grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
                     {/* Left 5 cols: Big Hero Showcase — Bu Ay Net */}
@@ -711,6 +711,24 @@ export default function Dashboard() {
                             <div className="mt-3 flex items-center gap-2 text-xs font-medium text-emerald-200/95">
                                 <Sparkles size={14} className="text-emerald-300 shrink-0" />
                                 <span className="truncate">{motivationHeadline}</span>
+                            </div>
+
+                            {/* Günlük Ortalama Kazanç highlight pills */}
+                            <div className="mt-4 grid grid-cols-2 gap-2.5">
+                                <div className="rounded-xl bg-white/[0.06] border border-white/[0.1] px-3 py-2">
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-300/75">Bu Ay Günlük Ort.</p>
+                                    <p className="text-base font-extrabold text-emerald-200 tabular-nums mt-0.5">
+                                        ₺{avgDailyMonth.toLocaleString('tr-TR')}
+                                        <span className="text-[10px] font-semibold text-emerald-300/70">/gün</span>
+                                    </p>
+                                </div>
+                                <div className="rounded-xl bg-white/[0.06] border border-white/[0.1] px-3 py-2">
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-300/75">7 Günlük Ort.</p>
+                                    <p className="text-base font-extrabold text-violet-200 tabular-nums mt-0.5">
+                                        ₺{avgDaily7.toLocaleString('tr-TR')}
+                                        <span className="text-[10px] font-semibold text-violet-300/70">/gün</span>
+                                    </p>
+                                </div>
                             </div>
                         </div>
 
@@ -910,7 +928,6 @@ export default function Dashboard() {
                     onClick={() => openDrawer('revenue')}
                     className="p-5 text-left group cursor-pointer relative overflow-hidden"
                 >
-                    <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-violet-400/90 via-fuchsia-400/80 to-transparent" />
                     <div className="absolute -top-10 -left-10 w-28 h-28 rounded-full bg-violet-500/20 blur-2xl pointer-events-none group-hover:bg-violet-400/30 transition-colors" />
                     <div className="relative flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -949,7 +966,6 @@ export default function Dashboard() {
                     onClick={() => openDrawer('users')}
                     className="p-5 text-left group cursor-pointer relative overflow-hidden"
                 >
-                    <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-cyan-400/90 via-sky-400/80 to-transparent" />
                     <div className="absolute -top-10 -left-10 w-28 h-28 rounded-full bg-cyan-500/18 blur-2xl pointer-events-none group-hover:bg-cyan-400/28 transition-colors" />
                     <div className="relative flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -988,7 +1004,6 @@ export default function Dashboard() {
                     onClick={() => openDrawer('conversion')}
                     className="p-5 text-left group cursor-pointer relative overflow-hidden"
                 >
-                    <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-fuchsia-400/90 via-pink-400/80 to-transparent" />
                     <div className="absolute -top-10 -left-10 w-28 h-28 rounded-full bg-fuchsia-500/18 blur-2xl pointer-events-none group-hover:bg-fuchsia-400/28 transition-colors" />
                     <div className="relative flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -1023,7 +1038,6 @@ export default function Dashboard() {
                     onClick={() => openDrawer('pulse')}
                     className="p-5 text-left group cursor-pointer relative overflow-hidden"
                 >
-                    <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-emerald-400/90 via-teal-400/80 to-transparent" />
                     <div className="absolute -top-10 -left-10 w-28 h-28 rounded-full bg-emerald-500/18 blur-2xl pointer-events-none group-hover:bg-emerald-400/28 transition-colors" />
                     <div className="relative flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">

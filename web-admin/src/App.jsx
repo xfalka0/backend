@@ -114,8 +114,7 @@ const Layout = () => {
         });
     }, []);
     const isChatsPage = location.pathname === '/chats' || location.pathname === '/formatted-chats';
-    const isAdminOverview = location.pathname === '/' && ['admin', 'super_admin'].includes(normalizeRole(user?.role));
-    const hasStarloomAurora = isAdminOverview || isChatsPage;
+    const isAdminOverview = location.pathname === '/';
     const canViewChats = canAccessChatsRole(user?.role);
 
     if (isPhone && !isChatsPage && canViewChats) {
@@ -123,10 +122,10 @@ const Layout = () => {
     }
 
     return (
-        <div className={`${hasStarloomAurora ? 'bg-[#080b1c]' : 'bg-[#05060f]'} transition-colors duration-500 min-h-screen text-white flex relative overflow-hidden`}>
-            {/* Global Background Aurora Effect (Rich Starloom violet/teal/magenta mesh on Genel Bakış & Sohbetler) */}
+        <div className={`${isAdminOverview ? 'bg-[#080b1c]' : 'bg-[#05060f]'} transition-colors duration-500 min-h-screen text-white flex relative overflow-hidden`}>
+            {/* Global Background Aurora Effect: full vibrant mesh ONLY on Genel Bakış, darker eye-friendly glow on all other pages */}
             <div className="fixed inset-0 pointer-events-none overflow-hidden">
-                {hasStarloomAurora ? (
+                {isAdminOverview ? (
                     <>
                         {/* Base radial depth */}
                         <div
@@ -145,19 +144,37 @@ const Layout = () => {
                         <div className="absolute -top-[12%] right-[-6%] w-[42%] h-[48%] bg-teal-400/[0.22] blur-[135px] rounded-full animate-aurora" style={{ animationDelay: '-4s' }} />
                         <div className="absolute bottom-[-18%] left-[30%] w-[46%] h-[44%] bg-fuchsia-600/[0.22] blur-[140px] rounded-full animate-aurora" style={{ animationDelay: '-8s' }} />
                     </>
-                ) : (
+                ) : isChatsPage ? (
                     <>
-                        {/* Subtle left-edge indigo/violet glow so the floating glass sidebar matches Genel Bakış on every page */}
+                        {/* Dimmed dark aurora for Sohbetler so long sessions stay easy on the eyes */}
                         <div
                             className="absolute inset-0"
                             style={{
                                 background:
-                                    'radial-gradient(38% 55% at 6% 12%, rgba(79, 70, 229, 0.36) 0%, rgba(67, 56, 202, 0.14) 45%, transparent 72%), ' +
-                                    'radial-gradient(32% 46% at 6% 76%, rgba(99, 102, 241, 0.24) 0%, transparent 70%)',
+                                    'radial-gradient(54% 46% at 14% 10%, rgba(79, 70, 229, 0.16) 0%, rgba(67, 56, 202, 0.06) 44%, transparent 74%), ' +
+                                    'radial-gradient(44% 42% at 90% 14%, rgba(20, 184, 166, 0.11) 0%, rgba(13, 148, 136, 0.04) 44%, transparent 74%), ' +
+                                    'radial-gradient(48% 42% at 54% 96%, rgba(162, 28, 175, 0.11) 0%, transparent 72%), ' +
+                                    'linear-gradient(145deg, #060813 0%, #05060f 52%, #070612 100%)',
                             }}
                         />
-                        <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-rose-600/[0.07] blur-[150px] rounded-full animate-aurora" />
-                        <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-fuchsia-700/[0.06] blur-[150px] rounded-full animate-aurora" style={{ animationDelay: '-5s' }} />
+                        <div className="absolute -top-[16%] left-[8%] w-[40%] h-[46%] bg-violet-600/[0.08] blur-[140px] rounded-full animate-aurora" />
+                        <div className="absolute -top-[12%] right-[-6%] w-[38%] h-[44%] bg-teal-400/[0.06] blur-[145px] rounded-full animate-aurora" style={{ animationDelay: '-4s' }} />
+                        <div className="absolute bottom-[-18%] left-[30%] w-[42%] h-[40%] bg-fuchsia-600/[0.06] blur-[150px] rounded-full animate-aurora" style={{ animationDelay: '-8s' }} />
+                    </>
+                ) : (
+                    <>
+                        {/* Subtle dimmed left-edge indigo/violet glow for other pages */}
+                        <div
+                            className="absolute inset-0"
+                            style={{
+                                background:
+                                    'radial-gradient(36% 52% at 6% 12%, rgba(79, 70, 229, 0.15) 0%, rgba(67, 56, 202, 0.05) 46%, transparent 72%), ' +
+                                    'radial-gradient(30% 44% at 6% 76%, rgba(99, 102, 241, 0.10) 0%, transparent 70%), ' +
+                                    'linear-gradient(145deg, #05060f 0%, #04050c 100%)',
+                            }}
+                        />
+                        <div className="absolute top-[-10%] left-[-10%] w-[46%] h-[46%] bg-rose-600/[0.03] blur-[150px] rounded-full animate-aurora" />
+                        <div className="absolute bottom-[-10%] right-[-10%] w-[46%] h-[46%] bg-fuchsia-700/[0.03] blur-[150px] rounded-full animate-aurora" style={{ animationDelay: '-5s' }} />
                     </>
                 )}
             </div>

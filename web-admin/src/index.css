@@ -145,6 +145,29 @@
         border-color: rgba(255, 255, 255, 0.2);
         background: linear-gradient(155deg, rgba(255, 255, 255, 0.095) 0%, rgba(24, 29, 60, 0.5) 50%, rgba(14, 19, 42, 0.62) 100%);
     }
+
+    /* Unified Starloom frosted glass surfaces for all role overview dashboards (Admin, Moderator, Staff, Affiliate) */
+    .starloom-dashboard :is(
+        .bg-\[\#090b16\],
+        .bg-\[\#090b16\]\/90,
+        .bg-\[\#090b16\]\/80,
+        .bg-\[\#0d1020\],
+        .bg-slate-900,
+        .bg-slate-900\/50,
+        .bg-slate-900\/60,
+        .bg-slate-900\/70,
+        .bg-slate-900\/80,
+        .bg-slate-900\/90,
+        .bg-slate-950\/60
+    ) {
+        background: linear-gradient(155deg, rgba(255, 255, 255, 0.07) 0%, rgba(20, 24, 52, 0.42) 52%, rgba(12, 16, 36, 0.54) 100%);
+        backdrop-filter: blur(26px) saturate(155%);
+        -webkit-backdrop-filter: blur(26px) saturate(155%);
+        border-color: rgba(255, 255, 255, 0.12);
+        box-shadow:
+            inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
+            0 18px 44px -18px rgba(2, 6, 23, 0.65);
+    }
 }
 
 /* Custom Scrollbar - FalkaSoft Theme */

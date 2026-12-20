@@ -3,7 +3,7 @@ import {
     DollarSign, Users, MessageCircle, Award, Loader2, Activity, UserPlus, LogIn,
     ShoppingCart, ShieldCheck, Mail, Target, Flame, Crown, Clock, Copy, Check,
     Sparkles, ArrowUpRight, Filter, Zap, Calendar, RefreshCw, Volume2, VolumeX,
-    ChevronDown, Plus, LogOut, User
+    ChevronDown, Plus, LogOut, User, TrendingUp, Wallet
 } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { motion } from 'framer-motion';
@@ -20,6 +20,7 @@ import {
     CircularGoalGauge,
     SpotlightGlassCard,
     SlidingTabGroup,
+    MiniSparkline,
 } from '../components/MotionPrimitives';
 
 const API_URL = import.meta.env.VITE_API_URL || '';
@@ -461,6 +462,41 @@ export default function Dashboard() {
         orders: Number(d.totalOrders || 0),
     }));
 
+    const revSpark = mainChartData.map((d) => d.revenue);
+    const userSpark = mainChartData.map((d) => d.users);
+    const orderSpark = mainChartData.map((d) => d.orders);
+    const pulseSpark = (stats?.peakHours || []).slice(-12).map((h) => Number(h.registrations || 0) + Number(h.orders || 0));
+
+    const todayNet = Number(revB.today || 0);
+    const yesterdayNet = Number(revB.yesterday || 0);
+    const weekNet = Number(revB.week || 0);
+    const prevWeekNet = Number(revB.prevWeek || 0);
+    const monthNet = Number(revB.month || 0);
+    const prevMonthNet = Number(revB.prevMonth || 0);
+    const totalNet = Number(revB.total || 0);
+    const avgDaily7 = weekNet > 0 ? Math.round(weekNet / 7) : 0;
+
+    const targetMonthlyRev = Number(targetsInfo?.target?.revenue_target || targetsInfo?.target?.revenueTarget || 0);
+    const monthBenchmark = targetMonthlyRev > 0 ? targetMonthlyRev : prevMonthNet;
+    const monthBenchmarkLabel = targetMonthlyRev > 0 ? 'Aylık Hedef' : 'Geçen Ay';
+    const monthProgressPct = monthBenchmark > 0
+        ? Math.min(100, Math.round((monthNet / monthBenchmark) * 100))
+        : (monthNet > 0 ? 100 : 0);
+
+    const weekProgressPct = prevWeekNet > 0
+        ? Math.min(100, Math.round((weekNet / prevWeekNet) * 100))
+        : (weekNet > 0 ? 100 : 0);
+
+    const motivationHeadline = monthNet > prevMonthNet && prevMonthNet > 0
+        ? 'Geçen ayı şimdiden geride bıraktın!'
+        : weekNet > prevWeekNet && prevWeekNet > 0
+            ? 'Haftalık tempo yükselişte, harika gidiyorsun!'
+            : todayNet >= yesterdayNet && todayNet > 0
+                ? 'Bugün dünki performansı yakaladın!'
+                : todayNet === 0 && yesterdayNet > 0
+                    ? `Yeni gün başladı • Dün ₺${yesterdayNet.toLocaleString('tr-TR')} net ile kapandı`
+                    : `Günlük ortalama ₺${avgDaily7.toLocaleString('tr-TR')} net ritminde`;
+
     const hasRevenueTarget = Number(targetsInfo?.target?.revenueTarget || 0) > 0;
     const goalGaugePct = hasRevenueTarget
         ? Math.min(100, Math.round(Number(targetsInfo?.target?.revenueProgressPct || 0)))
@@ -634,31 +670,42 @@ export default function Dashboard() {
                 </div>
             )}
 
-            {/* Row 1: 4 Starloom Glass KPI Cards */}
+            {/* Row 1: 4 Enhanced Starloom Glass KPI Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 {/* 1. Net Gelir */}
                 <SpotlightGlassCard
                     as="button"
                     delay={0.04}
-                    spotlightColor="rgba(139, 92, 246, 0.18)"
+                    spotlightColor="rgba(139, 92, 246, 0.24)"
                     onClick={() => openDrawer('revenue')}
-                    className="p-5 text-left group cursor-pointer"
+                    className="p-5 text-left group cursor-pointer relative overflow-hidden"
                 >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-violet-400/90 via-fuchsia-400/80 to-transparent" />
+                    <div className="absolute -top-10 -left-10 w-28 h-28 rounded-full bg-violet-500/20 blur-2xl pointer-events-none group-hover:bg-violet-400/30 transition-colors" />
+                    <div className="relative flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-8 h-8 rounded-xl bg-violet-500/20 border border-violet-400/30 text-violet-200 flex items-center justify-center shrink-0">
-                                <DollarSign size={15} />
+                            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500/35 to-indigo-500/20 border border-violet-300/35 text-violet-100 flex items-center justify-center shrink-0 shadow-[0_6px_18px_-6px_rgba(139,92,246,0.65)]">
+                                <DollarSign size={16} />
                             </div>
-                            <span className="text-xs font-medium text-slate-200/85 truncate">Toplam Net Gelir</span>
+                            <span className="text-xs font-semibold text-slate-200/90 truncate">Toplam Net Gelir</span>
                         </div>
-                        <DeltaBadge pct={revB.todayDeltaPct} />
+                        {todayNet > 0 ? (
+                            <DeltaBadge pct={revB.todayDeltaPct} />
+                        ) : (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-violet-500/20 text-violet-200 border border-violet-300/30 shrink-0">
+                                Yeni gün
+                            </span>
+                        )}
                     </div>
-                    <p className="text-[28px] font-bold text-white tracking-tight mt-3.5 leading-none">
-                        <CountUpNumber value={revB.total || 0} prefix="₺" />
-                    </p>
-                    <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-slate-300/65">
+                    <div className="relative mt-4 flex items-end justify-between gap-2">
+                        <p className="text-[30px] font-bold text-white tracking-tight leading-none">
+                            <CountUpNumber value={totalNet} prefix="₺" />
+                        </p>
+                        <MiniSparkline data={revSpark} colorFrom="#a78bfa" colorTo="#e879f9" width={82} height={28} />
+                    </div>
+                    <div className="relative mt-3 pt-2.5 border-t border-white/[0.07] flex items-center justify-between gap-2 text-[11px] text-slate-300/75">
                         <span className="truncate">
-                            Bugün <strong className="text-emerald-300 font-semibold tabular-nums">₺{(revB.today || 0).toLocaleString('tr-TR')}</strong> • Brüt ₺{(revB.grossTotal || 0).toLocaleString('tr-TR')}
+                            Bugün <strong className="text-emerald-300 font-semibold tabular-nums">₺{todayNet.toLocaleString('tr-TR')}</strong> • Brüt ₺{(revB.grossTotal || 0).toLocaleString('tr-TR')}
                         </span>
                         <ArrowUpRight size={13} className="text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition shrink-0" />
                     </div>
@@ -668,23 +715,34 @@ export default function Dashboard() {
                 <SpotlightGlassCard
                     as="button"
                     delay={0.09}
-                    spotlightColor="rgba(56, 189, 248, 0.18)"
+                    spotlightColor="rgba(56, 189, 248, 0.24)"
                     onClick={() => openDrawer('users')}
-                    className="p-5 text-left group cursor-pointer"
+                    className="p-5 text-left group cursor-pointer relative overflow-hidden"
                 >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-cyan-400/90 via-sky-400/80 to-transparent" />
+                    <div className="absolute -top-10 -left-10 w-28 h-28 rounded-full bg-cyan-500/18 blur-2xl pointer-events-none group-hover:bg-cyan-400/28 transition-colors" />
+                    <div className="relative flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-8 h-8 rounded-xl bg-cyan-500/20 border border-cyan-400/30 text-cyan-200 flex items-center justify-center shrink-0">
-                                <Users size={15} />
+                            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500/35 to-blue-500/20 border border-cyan-300/35 text-cyan-100 flex items-center justify-center shrink-0 shadow-[0_6px_18px_-6px_rgba(34,211,238,0.55)]">
+                                <Users size={16} />
                             </div>
-                            <span className="text-xs font-medium text-slate-200/85 truncate">Kullanıcılar</span>
+                            <span className="text-xs font-semibold text-slate-200/90 truncate">Kullanıcılar</span>
                         </div>
-                        <DeltaBadge pct={usrG.todayDeltaPct} />
+                        {Number(usrG.today || 0) > 0 ? (
+                            <DeltaBadge pct={usrG.todayDeltaPct} />
+                        ) : (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500/15 text-cyan-200 border border-cyan-300/30 shrink-0">
+                                Yeni gün
+                            </span>
+                        )}
                     </div>
-                    <p className="text-[28px] font-bold text-white tracking-tight mt-3.5 leading-none">
-                        <CountUpNumber value={usrG.total || 0} />
-                    </p>
-                    <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-slate-300/65">
+                    <div className="relative mt-4 flex items-end justify-between gap-2">
+                        <p className="text-[30px] font-bold text-white tracking-tight leading-none">
+                            <CountUpNumber value={usrG.total || 0} />
+                        </p>
+                        <MiniSparkline data={userSpark} colorFrom="#38bdf8" colorTo="#818cf8" width={82} height={28} />
+                    </div>
+                    <div className="relative mt-3 pt-2.5 border-t border-white/[0.07] flex items-center justify-between gap-2 text-[11px] text-slate-300/75">
                         <span className="truncate">
                             Bugün <strong className="text-cyan-300 font-semibold tabular-nums">+{usrG.today || 0}</strong> yeni üye
                         </span>
@@ -696,25 +754,30 @@ export default function Dashboard() {
                 <SpotlightGlassCard
                     as="button"
                     delay={0.14}
-                    spotlightColor="rgba(232, 121, 249, 0.18)"
+                    spotlightColor="rgba(232, 121, 249, 0.24)"
                     onClick={() => openDrawer('conversion')}
-                    className="p-5 text-left group cursor-pointer"
+                    className="p-5 text-left group cursor-pointer relative overflow-hidden"
                 >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-fuchsia-400/90 via-pink-400/80 to-transparent" />
+                    <div className="absolute -top-10 -left-10 w-28 h-28 rounded-full bg-fuchsia-500/18 blur-2xl pointer-events-none group-hover:bg-fuchsia-400/28 transition-colors" />
+                    <div className="relative flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-8 h-8 rounded-xl bg-fuchsia-500/20 border border-fuchsia-400/30 text-fuchsia-200 flex items-center justify-center shrink-0">
-                                <ShoppingCart size={15} />
+                            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-fuchsia-500/35 to-pink-500/20 border border-fuchsia-300/35 text-fuchsia-100 flex items-center justify-center shrink-0 shadow-[0_6px_18px_-6px_rgba(232,121,249,0.55)]">
+                                <ShoppingCart size={16} />
                             </div>
-                            <span className="text-xs font-medium text-slate-200/85 truncate">Siparişler</span>
+                            <span className="text-xs font-semibold text-slate-200/90 truncate">Siparişler</span>
                         </div>
-                        <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/25 tabular-nums">
-                            %{mon.conversionRatePct || 0}
+                        <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 tabular-nums shrink-0">
+                            %{mon.conversionRatePct || 0} dönüşüm
                         </span>
                     </div>
-                    <p className="text-[28px] font-bold text-white tracking-tight mt-3.5 leading-none">
-                        <CountUpNumber value={revB.totalOrders || 0} />
-                    </p>
-                    <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-slate-300/65">
+                    <div className="relative mt-4 flex items-end justify-between gap-2">
+                        <p className="text-[30px] font-bold text-white tracking-tight leading-none">
+                            <CountUpNumber value={revB.totalOrders || 0} />
+                        </p>
+                        <MiniSparkline data={orderSpark} colorFrom="#e879f9" colorTo="#fb7185" width={82} height={28} />
+                    </div>
+                    <div className="relative mt-3 pt-2.5 border-t border-white/[0.07] flex items-center justify-between gap-2 text-[11px] text-slate-300/75">
                         <span className="truncate">
                             ARPPU <strong className="text-white font-semibold tabular-nums">₺{(mon.arppu || 0).toLocaleString('tr-TR')}</strong> • {mon.payingUsers || 0} ödeyen
                         </span>
@@ -726,25 +789,30 @@ export default function Dashboard() {
                 <SpotlightGlassCard
                     as="button"
                     delay={0.19}
-                    spotlightColor="rgba(45, 212, 191, 0.18)"
+                    spotlightColor="rgba(45, 212, 191, 0.24)"
                     onClick={() => openDrawer('pulse')}
-                    className="p-5 text-left group cursor-pointer"
+                    className="p-5 text-left group cursor-pointer relative overflow-hidden"
                 >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-emerald-400/90 via-teal-400/80 to-transparent" />
+                    <div className="absolute -top-10 -left-10 w-28 h-28 rounded-full bg-emerald-500/18 blur-2xl pointer-events-none group-hover:bg-emerald-400/28 transition-colors" />
+                    <div className="relative flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 flex items-center justify-center shrink-0">
-                                <Flame size={15} />
+                            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500/35 to-teal-500/20 border border-emerald-300/35 text-emerald-100 flex items-center justify-center shrink-0 shadow-[0_6px_18px_-6px_rgba(52,211,153,0.55)]">
+                                <Flame size={16} />
                             </div>
-                            <span className="text-xs font-medium text-slate-200/85 truncate">Canlı Aktiflik</span>
+                            <span className="text-xs font-semibold text-slate-200/90 truncate">Canlı Aktiflik</span>
                         </div>
-                        <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/25 flex items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 flex items-center gap-1.5 shrink-0">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" /> Canlı
                         </span>
                     </div>
-                    <p className="text-[28px] font-bold text-white tracking-tight mt-3.5 leading-none">
-                        <CountUpNumber value={pulse.liveOnlineCount || 0} />
-                    </p>
-                    <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-slate-300/65">
+                    <div className="relative mt-4 flex items-end justify-between gap-2">
+                        <p className="text-[30px] font-bold text-white tracking-tight leading-none">
+                            <CountUpNumber value={pulse.liveOnlineCount || 0} />
+                        </p>
+                        <MiniSparkline data={pulseSpark} colorFrom="#34d399" colorTo="#2dd4bf" width={82} height={28} />
+                    </div>
+                    <div className="relative mt-3 pt-2.5 border-t border-white/[0.07] flex items-center justify-between gap-2 text-[11px] text-slate-300/75">
                         <span className="truncate">
                             0 Coin: <strong className="text-amber-300 font-semibold tabular-nums">{pulse.exhausted24h || 0}</strong> • Silen: <strong className="text-rose-300 font-semibold tabular-nums">{pulse.pushUnregistered24h || 0}</strong>
                         </span>
@@ -752,6 +820,168 @@ export default function Dashboard() {
                     </div>
                 </SpotlightGlassCard>
             </div>
+
+            {/* Dedicated Motivating Revenue Center (Bugün / Dün / Haftalık / Bu Ay / Geçen Ay) */}
+            <SpotlightGlassCard delay={0.2} spotlightColor="rgba(16, 185, 129, 0.18)" className="p-5 md:p-6 relative overflow-hidden">
+                <div className="absolute -top-24 right-10 w-72 h-44 bg-emerald-500/[0.12] blur-[90px] rounded-full pointer-events-none" />
+                <div className="absolute -bottom-24 left-12 w-72 h-44 bg-violet-500/[0.14] blur-[95px] rounded-full pointer-events-none" />
+
+                <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5">
+                    <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500/30 via-teal-500/20 to-violet-500/25 border border-emerald-300/30 text-emerald-200 flex items-center justify-center shrink-0 shadow-[0_8px_22px_-8px_rgba(16,185,129,0.55)]">
+                            <Wallet size={18} />
+                        </div>
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <h3 className="text-base font-bold text-white tracking-tight">Kazanç Merkezi</h3>
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/25 flex items-center gap-1">
+                                    <TrendingUp size={11} /> Net Gelir
+                                </span>
+                            </div>
+                            <p className="text-xs text-slate-300/75 mt-0.5 truncate">{motivationHeadline}</p>
+                        </div>
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={() => openDrawer('revenue')}
+                        className="starloom-pill px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-100 flex items-center gap-2 self-start lg:self-auto cursor-pointer shrink-0"
+                    >
+                        <span className="text-slate-300/75">7G Ort:</span>
+                        <span className="text-emerald-300 font-bold tabular-nums">₺{avgDaily7.toLocaleString('tr-TR')}/gün</span>
+                        <span className="text-white/20">•</span>
+                        <span className="text-violet-200 font-bold">Detaylar →</span>
+                    </button>
+                </div>
+
+                <div className="relative grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                    {/* Bugün Net */}
+                    <button
+                        type="button"
+                        onClick={() => openDrawer('revenue')}
+                        className="group p-4 rounded-2xl bg-gradient-to-br from-emerald-500/[0.13] via-white/[0.04] to-transparent border border-emerald-300/25 hover:border-emerald-300/45 text-left transition-all cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
+                    >
+                        <div className="flex items-center justify-between gap-1.5">
+                            <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-200/90">Bugün Net</span>
+                            <span className="text-[10px] font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/25 px-1.5 py-0.5 rounded-md tabular-nums">
+                                {revB.todayOrders || 0} sip.
+                            </span>
+                        </div>
+                        <p className="text-2xl font-bold text-white tracking-tight mt-2.5 leading-none tabular-nums">
+                            ₺{todayNet.toLocaleString('tr-TR')}
+                        </p>
+                        <div className="mt-2.5 h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+                            <div
+                                className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-300 transition-all duration-700"
+                                style={{ width: `${goalGaugePct}%` }}
+                            />
+                        </div>
+                        <p className="text-[10.5px] text-slate-300/70 mt-1.5 truncate">
+                            Brüt ₺{(revB.grossToday || 0).toLocaleString('tr-TR')} • %{goalGaugePct} tempo
+                        </p>
+                    </button>
+
+                    {/* Dün Net */}
+                    <button
+                        type="button"
+                        onClick={() => openDrawer('revenue')}
+                        className="group p-4 rounded-2xl bg-gradient-to-br from-sky-500/[0.11] via-white/[0.035] to-transparent border border-white/[0.12] hover:border-sky-300/40 text-left transition-all cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
+                    >
+                        <div className="flex items-center justify-between gap-1.5">
+                            <span className="text-[11px] font-semibold uppercase tracking-wider text-sky-200/90">Dün Net</span>
+                            <span className="text-[10px] font-bold text-sky-200 bg-sky-500/15 border border-sky-400/25 px-1.5 py-0.5 rounded-md tabular-nums">
+                                {revB.yesterdayOrders || 0} sip.
+                            </span>
+                        </div>
+                        <p className="text-2xl font-bold text-white tracking-tight mt-2.5 leading-none tabular-nums">
+                            ₺{yesterdayNet.toLocaleString('tr-TR')}
+                        </p>
+                        <div className="mt-2.5 h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+                            <div
+                                className="h-full rounded-full bg-gradient-to-r from-sky-400 to-cyan-300 transition-all duration-700"
+                                style={{ width: `${yesterdayNet > 0 ? 100 : 0}%` }}
+                            />
+                        </div>
+                        <p className="text-[10.5px] text-slate-300/70 mt-1.5 truncate">
+                            Brüt ₺{(revB.grossYesterday || 0).toLocaleString('tr-TR')}
+                        </p>
+                    </button>
+
+                    {/* 1 Haftalık (Son 7 Gün) */}
+                    <button
+                        type="button"
+                        onClick={() => openDrawer('revenue')}
+                        className="group p-4 rounded-2xl bg-gradient-to-br from-violet-500/[0.13] via-white/[0.035] to-transparent border border-violet-300/20 hover:border-violet-300/45 text-left transition-all cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
+                    >
+                        <div className="flex items-center justify-between gap-1.5">
+                            <span className="text-[11px] font-semibold uppercase tracking-wider text-violet-200/90">1 Haftalık Net</span>
+                            {prevWeekNet > 0 && <DeltaBadge pct={revB.weekDeltaPct} />}
+                        </div>
+                        <p className="text-2xl font-bold text-white tracking-tight mt-2.5 leading-none tabular-nums">
+                            ₺{weekNet.toLocaleString('tr-TR')}
+                        </p>
+                        <div className="mt-2.5 h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+                            <div
+                                className="h-full rounded-full bg-gradient-to-r from-violet-400 to-indigo-300 transition-all duration-700"
+                                style={{ width: `${weekProgressPct}%` }}
+                            />
+                        </div>
+                        <p className="text-[10.5px] text-slate-300/70 mt-1.5 truncate">
+                            Önceki 7G: ₺{prevWeekNet.toLocaleString('tr-TR')}
+                        </p>
+                    </button>
+
+                    {/* Bu Ay Net */}
+                    <button
+                        type="button"
+                        onClick={() => openDrawer('revenue')}
+                        className="group p-4 rounded-2xl bg-gradient-to-br from-fuchsia-500/[0.13] via-white/[0.035] to-transparent border border-fuchsia-300/20 hover:border-fuchsia-300/45 text-left transition-all cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
+                    >
+                        <div className="flex items-center justify-between gap-1.5">
+                            <span className="text-[11px] font-semibold uppercase tracking-wider text-fuchsia-200/90">Bu Ay Net</span>
+                            {prevMonthNet > 0 && <DeltaBadge pct={revB.monthDeltaPct} />}
+                        </div>
+                        <p className="text-2xl font-bold text-white tracking-tight mt-2.5 leading-none tabular-nums">
+                            ₺{monthNet.toLocaleString('tr-TR')}
+                        </p>
+                        <div className="mt-2.5 h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+                            <div
+                                className="h-full rounded-full bg-gradient-to-r from-fuchsia-400 to-pink-300 transition-all duration-700"
+                                style={{ width: `${monthProgressPct}%` }}
+                            />
+                        </div>
+                        <p className="text-[10.5px] text-slate-300/70 mt-1.5 truncate">
+                            {monthBenchmarkLabel}: %{monthProgressPct} • Brüt ₺{(revB.grossMonth || 0).toLocaleString('tr-TR')}
+                        </p>
+                    </button>
+
+                    {/* Geçen Ay Net */}
+                    <button
+                        type="button"
+                        onClick={() => openDrawer('revenue')}
+                        className="group p-4 rounded-2xl bg-gradient-to-br from-amber-500/[0.11] via-white/[0.035] to-transparent border border-white/[0.12] hover:border-amber-300/40 text-left transition-all cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
+                    >
+                        <div className="flex items-center justify-between gap-1.5">
+                            <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-200/90">Geçen Ay Net</span>
+                            <span className="text-[10px] font-bold text-amber-200 bg-amber-500/15 border border-amber-400/25 px-1.5 py-0.5 rounded-md">
+                                Referans
+                            </span>
+                        </div>
+                        <p className="text-2xl font-bold text-white tracking-tight mt-2.5 leading-none tabular-nums">
+                            ₺{prevMonthNet.toLocaleString('tr-TR')}
+                        </p>
+                        <div className="mt-2.5 h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+                            <div
+                                className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-300 transition-all duration-700"
+                                style={{ width: `${prevMonthNet > 0 ? 100 : 0}%` }}
+                            />
+                        </div>
+                        <p className="text-[10.5px] text-slate-300/70 mt-1.5 truncate">
+                            Brüt ₺{(revB.grossPrevMonth || 0).toLocaleString('tr-TR')}
+                        </p>
+                    </button>
+                </div>
+            </SpotlightGlassCard>
 
             {/* Row 2: Starloom 8+4 Asymmetric Bento (Main Revenue Area Chart + Today Live Radial Card) */}
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">

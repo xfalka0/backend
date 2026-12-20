@@ -360,7 +360,7 @@ export default function ModeratorDashboard() {
     ];
 
     return (
-        <div className="p-4 sm:p-8 space-y-6 max-w-[1460px] mx-auto w-full">
+        <div className="starloom-dashboard relative p-4 sm:p-8 space-y-6 max-w-[1460px] mx-auto w-full">
             {welcomeOverlay}
 
             {/* Header */}

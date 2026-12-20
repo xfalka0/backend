@@ -275,7 +275,7 @@ export default function StaffDashboard() {
     ];
 
     return (
-        <div className="p-4 sm:p-8 space-y-6 max-w-[1440px] mx-auto w-full">
+        <div className="starloom-dashboard relative p-4 sm:p-8 space-y-6 max-w-[1440px] mx-auto w-full">
 
             {overviewError && (
                 <div className="rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs text-rose-200 flex items-center justify-between gap-3">

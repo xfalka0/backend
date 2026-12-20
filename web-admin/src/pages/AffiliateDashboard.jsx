@@ -59,7 +59,7 @@ export default function AffiliateDashboard() {
     );
 
     return (
-        <div className="p-4 md:p-8 space-y-8 bg-slate-950 min-h-screen text-slate-200">
+        <div className="starloom-dashboard relative p-4 md:p-8 space-y-8 min-h-screen text-slate-200">
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="space-y-1">

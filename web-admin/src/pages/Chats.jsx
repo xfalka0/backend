@@ -446,7 +446,7 @@ const Chats = () => {
                         newMessages[optimisticMatchIndex] = msg;
                         return newMessages;
                     }
-                    return [...prev, msg];
+                    return [...prev, { ...msg, _justReceived: true }];
                 });
             }
         });
@@ -1544,10 +1544,16 @@ const Chats = () => {
                 ? (msg.staff_email || msg.staff_username || msg.staff_name || 'Personel')
                 : null;
 
+            const msgAnimClass = msg.is_optimistic
+                ? 'msg-spring-out'
+                : msg._justReceived
+                    ? (isOutgoing ? 'msg-spring-out' : 'msg-spring-in')
+                    : '';
+
             return (
             <div
                 key={msg.id || idx}
-                className={`group/msg flex items-end gap-1.5 ${isOutgoing ? 'flex-row-reverse' : 'flex-row'}`}
+                className={`group/msg flex items-end gap-1.5 ${isOutgoing ? 'flex-row-reverse' : 'flex-row'} ${msgAnimClass}`}
             >
                 <div className={`max-w-[88%] md:max-w-[82%] space-y-1`}>
                     {/* Gift Message Styling */}

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import WelcomeIntroOverlay from '../components/WelcomeIntroOverlay';
 import {
     Wallet,
     MessageSquare,
@@ -195,47 +195,17 @@ export default function StaffDashboard() {
 
     const staffName = user?.display_name || user?.username || 'Personel';
 
-    const welcomeOverlay = showIntro
-        ? createPortal(
-            <div
-                onClick={dismissIntro}
-                className={`fixed inset-0 z-[9998] flex items-center justify-center bg-[#050714] overflow-hidden cursor-pointer select-none transition-all duration-700 ease-out ${introFading ? 'opacity-0 scale-[1.015] pointer-events-none' : 'opacity-100 scale-100'}`}
-            >
-                <div
-                    className="absolute inset-0 pointer-events-none"
-                    style={{
-                        background:
-                            'radial-gradient(50% 44% at 24% 22%, rgba(99, 102, 241, 0.20) 0%, transparent 72%), ' +
-                            'radial-gradient(46% 42% at 78% 26%, rgba(45, 212, 191, 0.14) 0%, transparent 72%), ' +
-                            'radial-gradient(48% 40% at 50% 84%, rgba(192, 38, 211, 0.14) 0%, transparent 74%), ' +
-                            'linear-gradient(155deg, #070a1a 0%, #050714 55%, #070615 100%)',
-                    }}
-                />
-                <div className="relative text-center px-6 py-10 max-w-3xl">
-                    <div className="absolute -inset-28 bg-gradient-to-tr from-violet-500/20 via-fuchsia-500/14 to-teal-400/12 blur-[100px] rounded-full pointer-events-none animate-soft-glow" />
-                    <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-28 bg-white/10 blur-[70px] rounded-full pointer-events-none animate-soft-glow" />
-
-                    <p className="relative text-[11px] font-bold uppercase tracking-[0.42em] text-violet-300/85 staff-intro-eyebrow">
-                        Fiora Personel
-                    </p>
-
-                    <h1 className="relative mt-4 py-2 text-3xl sm:text-5xl font-black leading-[1.3] tracking-tight sm:whitespace-nowrap text-transparent bg-clip-text staff-intro-title drop-shadow-[0_0_28px_rgba(139,92,246,0.32)]">
-                        İyi Mesailer, {staffName}
-                    </h1>
-
-                    <div className="relative mx-auto mt-5 h-px w-52 bg-gradient-to-r from-transparent via-violet-400/75 to-transparent shadow-[0_0_14px_rgba(139,92,246,0.65)] animate-soft-line" />
-
-                    <p className="relative mt-4 text-sm font-medium text-slate-300/80 staff-intro-subtitle">
-                        Kişisel kazancınız, hedefleriniz ve günlük rehberiniz hazır.
-                    </p>
-                    <p className="relative mt-8 text-[10px] font-bold uppercase tracking-[0.28em] text-slate-500 animate-soft-rise-4">
-                        Geçmek için tıklayın
-                    </p>
-                </div>
-            </div>,
-            document.body
-        )
-        : null;
+    const welcomeOverlay = (
+        <WelcomeIntroOverlay
+            show={showIntro}
+            fading={introFading}
+            onDismiss={dismissIntro}
+            eyebrow="Fiora Personel"
+            title={`İyi Mesailer, ${staffName}`}
+            subtitle="Kişisel kazancınız, hedefleriniz ve günlük rehberiniz hazır."
+            accent="emerald"
+        />
+    );
 
     if (showIntro) {
         return welcomeOverlay;

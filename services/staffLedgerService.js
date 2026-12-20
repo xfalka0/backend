@@ -11,6 +11,23 @@ const DEFAULT_COIN_GUIDE = [
     { label: 'Konum Paylaşımı', coins: 400, desc: 'Sohbet içi konum gönderimi' },
 ];
 
+// Dengeli Günlük Net Satış Prim Kademeleri (kümülatif değil, ulaşılan en yüksek kademe her gece 00:00 TR'de otomatik yansır)
+const STAFF_DAILY_BONUS_TIERS = [
+    { id: 'tier-1', label: '1. Kademe', targetNet: 1000, bonus: 50 },
+    { id: 'tier-2', label: '2. Kademe', targetNet: 2000, bonus: 150 },
+    { id: 'tier-3', label: '3. Kademe', targetNet: 3500, bonus: 300 },
+    { id: 'tier-4', label: '4. Kademe', targetNet: 5000, bonus: 500 },
+];
+
+function calculateStaffDailyBonus(netRevenue) {
+    const net = Number(netRevenue || 0);
+    let matched = null;
+    for (const tier of STAFF_DAILY_BONUS_TIERS) {
+        if (net >= tier.targetNet) matched = tier;
+    }
+    return matched ? { tier: matched, bonus: matched.bonus } : { tier: null, bonus: 0 };
+}
+
 const DEFAULT_ANNOUNCEMENT_TITLE = 'Yönetim Duyurusu & Çalışma Kuralları';
 const DEFAULT_ANNOUNCEMENT_TEXT =
     'Gelen mesajlara hızlı ve samimi şekilde dönüş yapın. Kullanıcının şehir, ilgi alanı ve notlarını okuyarak sohbeti canlı tutun; kilitli fotoğraf ve özel içerikleri doğru anda önerin.';
@@ -129,6 +146,20 @@ async function ensureStaffLedgerSchema(database) {
                     );
                 }
             }
+
+            // Daily tier bonus ledger (guarantees each staff gets paid at most once per Istanbul calendar day)
+            await database.query(`
+                CREATE TABLE IF NOT EXISTS staff_daily_bonuses (
+                    id SERIAL PRIMARY KEY,
+                    staff_id VARCHAR(64) NOT NULL,
+                    bonus_date DATE NOT NULL,
+                    net_revenue NUMERIC(12,2) NOT NULL DEFAULT 0.00,
+                    tier_label VARCHAR(40) NOT NULL,
+                    bonus_amount NUMERIC(12,2) NOT NULL DEFAULT 0.00,
+                    credited_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    UNIQUE (staff_id, bonus_date)
+                )
+            `);
 
             // Create indexes asynchronously without holding schemaEnsurePromise or blocking requests
             setImmediate(() => {
@@ -785,8 +816,133 @@ async function updateStaffLedgerRecord(database, targetId, body = {}) {
     return upd.rows[0];
 }
 
+let bonusSweeperRunning = false;
+let bonusSweeperTimer = null;
+
+/**
+ * Settles yesterday's (Europe/Istanbul date) daily net-sales tier bonuses into each eligible
+ * staff/operator's `moderator_earnings_ledger.base_receivable` exactly once per (staff_id, bonus_date).
+ */
+async function settleYesterdayStaffBonuses(database) {
+    if (bonusSweeperRunning) return { skipped: 'already_running' };
+    bonusSweeperRunning = true;
+    try {
+        await ensureStaffLedgerSchema(database);
+        const settings = await getStaffPanelSettings(database);
+
+        const dayRes = await database.query(`
+            SELECT
+                TO_CHAR(((NOW() AT TIME ZONE 'Europe/Istanbul')::date - INTERVAL '1 day')::date, 'YYYY-MM-DD') AS bonus_date,
+                ((date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') - INTERVAL '1 day') AT TIME ZONE 'Europe/Istanbul') AS y_start,
+                (date_trunc('day', NOW() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul') AS y_end
+        `);
+        const { bonus_date: bonusDate, y_start: yStart, y_end: yEnd } = dayRes.rows[0] || {};
+        if (!bonusDate) return { credited: 0 };
+
+        // Active staff/operators
+        const staffRes = await database.query(`
+            SELECT id, username, display_name, email, role
+            FROM users
+            WHERE LOWER(COALESCE(role, '')) IN ('staff', 'operator')
+              AND COALESCE(account_status, 'active') = 'active'
+        `);
+        const staffList = staffRes.rows || [];
+        if (staffList.length === 0) return { bonusDate, credited: 0 };
+
+        const emailToStaff = new Map();
+        const idToStaff = new Map();
+        for (const s of staffList) {
+            idToStaff.set(String(s.id), s);
+            if (s.email) emailToStaff.set(String(s.email).trim().toLowerCase(), s);
+        }
+
+        // Yesterday's completed attributed payments
+        const payRes = await database.query(
+            `SELECT
+                p.amount,
+                attr.attr_staff_id,
+                LOWER(COALESCE(attr.attr_staff_email, '')) AS attr_staff_email
+             FROM payments p
+             ${PAYMENT_ATTRIBUTION_LATERAL_SQL}
+             WHERE COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')
+               AND p.created_at >= $1::timestamptz
+               AND p.created_at < $2::timestamptz`,
+            [yStart, yEnd]
+        );
+
+        const grossByStaffId = new Map();
+        for (const row of payRes.rows || []) {
+            const amt = Number(row.amount || 0);
+            if (amt <= 0) continue;
+            let staffUser = row.attr_staff_id ? idToStaff.get(String(row.attr_staff_id)) : null;
+            if (!staffUser && row.attr_staff_email) {
+                staffUser = emailToStaff.get(String(row.attr_staff_email));
+            }
+            if (!staffUser) continue;
+            const sid = String(staffUser.id);
+            grossByStaffId.set(sid, (grossByStaffId.get(sid) || 0) + amt);
+        }
+
+        let creditedCount = 0;
+        let totalBonusCredited = 0;
+
+        for (const [sid, gross] of grossByStaffId.entries()) {
+            const net = Number((gross * 0.65).toFixed(2));
+            const { tier, bonus } = calculateStaffDailyBonus(net);
+            if (!tier || bonus <= 0) continue;
+
+            const staffUser = idToStaff.get(sid);
+            if (!staffUser) continue;
+
+            // Idempotent insert: only credits balance if (staff_id, bonus_date) wasn't already settled
+            const ins = await database.query(
+                `INSERT INTO staff_daily_bonuses (staff_id, bonus_date, net_revenue, tier_label, bonus_amount)
+                 VALUES ($1, $2::date, $3, $4, $5)
+                 ON CONFLICT (staff_id, bonus_date) DO NOTHING
+                 RETURNING id`,
+                [sid, bonusDate, net, tier.label, bonus]
+            );
+            if (ins.rowCount === 0) continue;
+
+            await ensureStaffLedger(database, staffUser, settings.defaultSharePct);
+            await database.query(
+                `UPDATE moderator_earnings_ledger
+                 SET base_receivable = base_receivable + $1,
+                     updated_at = NOW()
+                 WHERE moderator_id = $2`,
+                [bonus, sid]
+            );
+            creditedCount += 1;
+            totalBonusCredited += bonus;
+            console.log(`[STAFF_BONUS] ${bonusDate} primi yatırıldı: ${staffUser.display_name || staffUser.username} (Net: ₺${net}) -> ${tier.label} (+₺${bonus})`);
+        }
+
+        return { bonusDate, credited: creditedCount, totalBonusCredited };
+    } catch (err) {
+        console.error('[STAFF_BONUS] Günlük prim aktarım hatası:', err.message);
+        return { error: err.message };
+    } finally {
+        bonusSweeperRunning = false;
+    }
+}
+
+function startStaffDailyBonusSweeper(database) {
+    if (bonusSweeperTimer) return bonusSweeperTimer;
+    // Run 30s after startup (catches any missed midnight window after restart), then every 15 minutes
+    setTimeout(() => {
+        settleYesterdayStaffBonuses(database).catch(() => {});
+    }, 30 * 1000);
+    bonusSweeperTimer = setInterval(() => {
+        settleYesterdayStaffBonuses(database).catch(() => {});
+    }, 15 * 60 * 1000);
+    console.log('[STAFF_BONUS] Gece 00:00 (TR) otomatik günlük prim aktarım sweeper aktif.');
+    return bonusSweeperTimer;
+}
+
 module.exports = {
     DEFAULT_COIN_GUIDE,
+    STAFF_DAILY_BONUS_TIERS,
+    calculateStaffDailyBonus,
     getStaffPanelSettings,
     updateStaffPanelSettings,
     ensureStaffLedger,
@@ -794,4 +950,6 @@ module.exports = {
     getStaffOverviewStats,
     listAllStaffWithEarnings,
     updateStaffLedgerRecord,
+    settleYesterdayStaffBonuses,
+    startStaffDailyBonusSweeper,
 };

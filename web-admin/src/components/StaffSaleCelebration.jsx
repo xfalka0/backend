@@ -148,28 +148,28 @@ export default function StaffSaleCelebration() {
             if (!data) return;
 
             const txId = data.transaction_id ? String(data.transaction_id) : null;
-            if (txId) {
-                if (seenTxIdsRef.current.has(txId)) return;
-                seenTxIdsRef.current.add(txId);
-                if (seenTxIdsRef.current.size > 100) {
-                    const first = seenTxIdsRef.current.values().next().value;
-                    seenTxIdsRef.current.delete(first);
-                }
-            }
+            if (txId && seenTxIdsRef.current.has(txId)) return;
 
             if (!isAdminOrMod) {
                 const attrStaffId = String(data.attr_staff_id || '').trim().toLowerCase();
                 const attrStaffEmail = String(data.attr_staff_email || '').trim().toLowerCase();
                 const attrStaffUsername = String(data.attr_staff_username || '').trim().toLowerCase();
-                const attrManagerEmail = String(data.attr_manager_email || '').trim().toLowerCase();
 
+                // Only trigger celebration when this payment is strictly attributed to this staff member's own sale
                 const isMine =
                     (myId && attrStaffId && attrStaffId === myId) ||
                     (myEmail && attrStaffEmail && attrStaffEmail === myEmail) ||
-                    (myUsername && attrStaffUsername && attrStaffUsername === myUsername) ||
-                    (!attrStaffId && myEmail && attrManagerEmail && attrManagerEmail === myEmail);
+                    (myUsername && attrStaffUsername && attrStaffUsername === myUsername);
 
                 if (!isMine) return;
+            }
+
+            if (txId) {
+                seenTxIdsRef.current.add(txId);
+                if (seenTxIdsRef.current.size > 100) {
+                    const first = seenTxIdsRef.current.values().next().value;
+                    seenTxIdsRef.current.delete(first);
+                }
             }
 
             triggerCelebration(data);

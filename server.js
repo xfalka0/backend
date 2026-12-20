@@ -81,6 +81,7 @@ const { scheduleEveningActiveLockedPhoto, startLockedPhotoPromoSweeper } = requi
 const { startFirstBuyerPromiseSweeper, onCoinPurchaseCompleted, onUserBalanceDepleted } = require('./services/firstBuyerPromiseService');
 const { startPendingChatReminderSweeper } = require('./services/pendingChatReminderService');
 const { startRetentionNotificationSweeper } = require('./services/retentionNotificationService');
+const { startStaffDailyBonusSweeper } = require('./services/staffLedgerService');
 const { startCoinIdleSweeper, onUserReconnectedOrLogin } = require('./services/coinIdleReengagementService');
 const { startCoinDepletedPhotoSweeper } = require('./services/coinDepletedPhotoService');
 const adminLockedPhotosRoutes = require('./routes/adminLockedPhotos');
@@ -6197,6 +6198,7 @@ if (require.main === module) {
         startCoinDepletedPhotoSweeper(io);
         startPendingChatReminderSweeper();
         startRetentionNotificationSweeper();
+        startStaffDailyBonusSweeper(db);
         startDailySummaryScheduler(db);
         startCloudinaryCleanupScheduler(db);
     });

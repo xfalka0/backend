@@ -65,8 +65,10 @@ const PAYMENT_ATTRIBUTION_SELECT = `
     attr.attr_staff_role,
     attr.attr_operator_id,
     attr.attr_operator_name,
+    attr.attr_manager_id,
     attr.attr_manager_name,
-    attr.attr_manager_email
+    attr.attr_manager_email,
+    attr.attr_manager_username
 `;
 
 const AUTOMATED_SENDER_SOURCES = "('auto_message', 'ai', 'locked_promo', 'first_buyer_promise', 'numara_hook', 'top_buyer_nudge')";
@@ -92,8 +94,10 @@ function buildAttributionLateralSubquery(userIdExpr, paymentTimeExpr) {
             st.role AS attr_staff_role,
             op.id AS attr_operator_id,
             COALESCE(op.display_name, op.username) AS attr_operator_name,
+            mgr.id AS attr_manager_id,
             COALESCE(NULLIF(mgr.email, ''), NULLIF(mgr.username, ''), mgr.display_name) AS attr_manager_name,
-            mgr.email AS attr_manager_email
+            mgr.email AS attr_manager_email,
+            mgr.username AS attr_manager_username
         FROM (
             SELECT sub.*
             FROM (

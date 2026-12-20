@@ -11,48 +11,11 @@ import {
 } from 'lucide-react';
 
 const BONUS_TIERS = [
-    { id: 'tier-1', label: '1. Kademe', targetNet: 500, bonus: 50, text: 'text-slate-200' },
-    { id: 'tier-2', label: '2. Kademe', targetNet: 1000, bonus: 125, text: 'text-cyan-200' },
-    { id: 'tier-3', label: '3. Kademe', targetNet: 2000, bonus: 300, text: 'text-violet-200' },
-    { id: 'tier-4', label: '4. Kademe', targetNet: 3500, bonus: 600, text: 'text-emerald-200' },
+    { id: 'tier-1', label: '1. Kademe', targetNet: 1000, bonus: 50, text: 'text-slate-200' },
+    { id: 'tier-2', label: '2. Kademe', targetNet: 2000, bonus: 150, text: 'text-cyan-200' },
+    { id: 'tier-3', label: '3. Kademe', targetNet: 3500, bonus: 300, text: 'text-violet-200' },
+    { id: 'tier-4', label: '4. Kademe', targetNet: 5000, bonus: 500, text: 'text-emerald-200' },
 ];
-
-function getBarIntensity(pct) {
-    if (pct >= 100) {
-        return {
-            barClass: 'mission-bar-done',
-            glow: '0 0 22px rgba(52, 211, 153, 0.7)',
-            badge: 'Tamamlandı',
-            badgeClass: 'bg-emerald-500/20 text-emerald-200 border-emerald-300/40',
-            tipClass: 'bg-emerald-200 shadow-[0_0_14px_rgba(52,211,153,0.9)]',
-        };
-    }
-    if (pct >= 80) {
-        return {
-            barClass: 'mission-bar-hot',
-            glow: '0 0 24px rgba(251, 191, 36, 0.78)',
-            badge: `%${Math.round(pct)}`,
-            badgeClass: 'bg-amber-500/20 text-amber-200 border-amber-300/45',
-            tipClass: 'bg-amber-200 shadow-[0_0_18px_rgba(251,191,36,0.95)] mission-tip-pulse',
-        };
-    }
-    if (pct >= 50) {
-        return {
-            barClass: 'mission-bar-warm',
-            glow: '0 0 18px rgba(139, 92, 246, 0.6)',
-            badge: `%${Math.round(pct)}`,
-            badgeClass: 'bg-violet-500/20 text-violet-200 border-violet-300/35',
-            tipClass: 'bg-violet-200 shadow-[0_0_14px_rgba(167,139,250,0.85)]',
-        };
-    }
-    return {
-        barClass: 'mission-bar-calm',
-        glow: '0 0 12px rgba(56, 189, 248, 0.4)',
-        badge: `%${Math.round(pct)}`,
-        badgeClass: 'bg-white/[0.06] text-slate-300 border-white/[0.12]',
-        tipClass: 'bg-cyan-200 shadow-[0_0_10px_rgba(56,189,248,0.8)]',
-    };
-}
 
 export default function StaffMissionsPanel({
     todayNet = 0,
@@ -70,11 +33,6 @@ export default function StaffMissionsPanel({
     const nextTier = BONUS_TIERS.find((t) => safeNet < t.targetNet) || null;
     const unlockedBonus = currentTier ? currentTier.bonus : 0;
 
-    const prevTierNet = currentTier ? currentTier.targetNet : 0;
-    const nextTierPct = nextTier
-        ? Math.min(100, Math.max(0, ((safeNet - prevTierNet) / Math.max(1, nextTier.targetNet - prevTierNet)) * 100))
-        : 100;
-
     const overallTrackPct = (() => {
         if (safeNet <= 0) return 0;
         if (safeNet >= maxTierNet) return 100;
@@ -90,7 +48,6 @@ export default function StaffMissionsPanel({
         return 100;
     })();
 
-    const mainIntensity = getBarIntensity(nextTier ? nextTierPct : 100);
     const remainingToNext = nextTier ? Math.max(0, Math.ceil(nextTier.targetNet - safeNet)) : 0;
 
     const msgTarget = Math.max(20, Number(dailyTargetMessages || 80));
@@ -111,6 +68,7 @@ export default function StaffMissionsPanel({
             pct: nextTier ? Math.min(100, (safeNet / nextTier.targetNet) * 100) : 100,
             icon: Award,
             iconBg: 'bg-emerald-500/20 border-emerald-300/35 text-emerald-200',
+            barColor: 'from-emerald-400 to-teal-300',
         },
         {
             id: 'messages',
@@ -122,6 +80,7 @@ export default function StaffMissionsPanel({
             pct: Math.min(100, (messagesToday / msgTarget) * 100),
             icon: MessageSquare,
             iconBg: 'bg-violet-500/20 border-violet-300/35 text-violet-200',
+            barColor: 'from-violet-400 to-indigo-300',
         },
         {
             id: 'chats',
@@ -133,6 +92,7 @@ export default function StaffMissionsPanel({
             pct: Math.min(100, (chatsRepliedToday / chatTarget) * 100),
             icon: Users,
             iconBg: 'bg-cyan-500/20 border-cyan-300/35 text-cyan-200',
+            barColor: 'from-cyan-400 to-sky-300',
         },
         {
             id: 'speed',
@@ -144,6 +104,7 @@ export default function StaffMissionsPanel({
             pct: speedPct,
             icon: Clock,
             iconBg: 'bg-sky-500/20 border-sky-300/35 text-sky-200',
+            barColor: 'from-sky-400 to-teal-300',
         },
     ];
 
@@ -196,14 +157,17 @@ export default function StaffMissionsPanel({
                             <span className="text-base font-black text-white tabular-nums">
                                 +₺{unlockedBonus.toLocaleString('tr-TR')}
                             </span>
+                            <span className="text-[9.5px] font-medium text-slate-300/75 block mt-0.5">
+                                Her gece 00:00&apos;da otomatik bakiyeye yansır
+                            </span>
                         </div>
                     </div>
                 </div>
             </div>
 
-            {/* MAIN REACTIVE BONUS PROGRESS BAR */}
+            {/* MAIN LIGHT-BEAM BONUS PROGRESS BAR */}
             <div className="relative mt-6 p-4 sm:p-5 rounded-2xl bg-white/[0.04] border border-white/[0.1] backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
-                <div className="flex items-center justify-between gap-2 text-xs mb-3 flex-wrap">
+                <div className="flex items-center justify-between gap-2 text-xs mb-4 flex-wrap">
                     <span className="font-bold text-slate-200">
                         Günlük Net Satış Kademe İlerlemesi
                     </span>
@@ -214,24 +178,32 @@ export default function StaffMissionsPanel({
                     </span>
                 </div>
 
-                {/* Reactive Animated Track */}
-                <div className="relative h-4 rounded-full bg-slate-950/75 border border-white/[0.1] overflow-hidden p-[2px]">
-                    <div
-                        className={`relative h-full rounded-full transition-all duration-700 ease-out ${mainIntensity.barClass}`}
-                        style={{
-                            width: `${Math.max(overallTrackPct > 0 ? 4 : 0, overallTrackPct)}%`,
-                            boxShadow: overallTrackPct > 0 ? mainIntensity.glow : 'none',
-                        }}
-                    >
-                        {overallTrackPct > 0 && overallTrackPct < 100 && (
-                            <span
-                                className={`absolute right-0 top-1/2 -translate-y-1/2 w-3 h-3 rounded-full ${mainIntensity.tipClass}`}
-                            />
+                {/* Sleek Light Beam Track */}
+                <div className="relative py-2">
+                    <div className="relative h-[6px] rounded-full bg-white/[0.07] border border-white/[0.08]">
+                        {overallTrackPct > 0 && (
+                            <div
+                                className="relative h-full rounded-full light-beam-fill transition-all duration-700 ease-out"
+                                style={{ width: `${Math.max(3, overallTrackPct)}%` }}
+                            >
+                                {/* Flowing specular light sweep clipped inside the beam */}
+                                <div className="absolute inset-0 rounded-full overflow-hidden light-beam-sweep" />
+
+                                {/* Soft ambient bloom + bright razor flare at beam tip */}
+                                <span
+                                    className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-10 h-6 rounded-full blur-md"
+                                    style={{ background: 'radial-gradient(circle, rgba(167,243,208,0.9) 0%, rgba(56,189,248,0.45) 50%, transparent 75%)' }}
+                                />
+                                <span
+                                    className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-2.5 h-2.5 rounded-full bg-white"
+                                    style={{ boxShadow: '0 0 12px 3px rgba(255,255,255,0.95), 0 0 24px 6px rgba(52,211,153,0.75)' }}
+                                />
+                            </div>
                         )}
                     </div>
                 </div>
 
-                {/* 4 Tier Milestone Pins */}
+                {/* 4 Tier Milestone Cards */}
                 <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                     {BONUS_TIERS.map((tier) => {
                         const unlocked = safeNet >= tier.targetNet;
@@ -277,21 +249,19 @@ export default function StaffMissionsPanel({
                 </div>
             </div>
 
-            {/* 4 DAILY MISSION CARDS */}
+            {/* 4 DAILY MISSION CARDS (Clean static bars, no distracting bar animations) */}
             <div className="relative mt-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5">
                 {missions.map((m) => {
                     const Icon = m.icon;
-                    const intensity = getBarIntensity(m.pct);
                     const done = m.pct >= 100;
+                    const pctRounded = Math.round(Math.min(100, Math.max(0, m.pct)));
                     return (
                         <div
                             key={m.id}
                             className={`p-4 rounded-2xl border backdrop-blur-xl transition-all flex flex-col justify-between ${
                                 done
                                     ? 'bg-emerald-500/[0.11] border-emerald-300/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
-                                    : m.pct >= 80
-                                        ? 'bg-amber-500/[0.08] border-amber-300/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]'
-                                        : 'bg-white/[0.035] border-white/[0.1] hover:border-white/[0.18]'
+                                    : 'bg-white/[0.035] border-white/[0.1] hover:border-white/[0.18]'
                             }`}
                         >
                             <div>
@@ -299,8 +269,12 @@ export default function StaffMissionsPanel({
                                     <div className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${m.iconBg}`}>
                                         <Icon size={16} />
                                     </div>
-                                    <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold tabular-nums shrink-0 ${intensity.badgeClass}`}>
-                                        {intensity.badge}
+                                    <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold tabular-nums shrink-0 ${
+                                        done
+                                            ? 'bg-emerald-500/20 text-emerald-200 border-emerald-300/40'
+                                            : 'bg-white/[0.06] text-slate-300 border-white/[0.12]'
+                                    }`}>
+                                        {done ? 'Tamamlandı' : `%${pctRounded}`}
                                     </span>
                                 </div>
 
@@ -318,21 +292,12 @@ export default function StaffMissionsPanel({
                                     <span className="text-slate-400">{m.targetLabel}</span>
                                 </div>
 
-                                {/* Reactive Progress Bar */}
-                                <div className="relative h-2.5 rounded-full bg-slate-950/75 border border-white/[0.09] overflow-hidden p-[1.5px]">
+                                {/* Clean Static Progress Bar */}
+                                <div className="h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
                                     <div
-                                        className={`relative h-full rounded-full transition-all duration-700 ease-out ${intensity.barClass}`}
-                                        style={{
-                                            width: `${Math.max(m.pct > 0 ? 6 : 0, Math.min(100, m.pct))}%`,
-                                            boxShadow: m.pct > 0 ? intensity.glow : 'none',
-                                        }}
-                                    >
-                                        {m.pct > 0 && m.pct < 100 && (
-                                            <span
-                                                className={`absolute right-0 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full ${intensity.tipClass}`}
-                                            />
-                                        )}
-                                    </div>
+                                        className={`h-full rounded-full bg-gradient-to-r ${done ? 'from-emerald-400 to-teal-300' : m.barColor} transition-[width] duration-500`}
+                                        style={{ width: `${pctRounded}%` }}
+                                    />
                                 </div>
 
                                 <div className="mt-2.5 flex items-center justify-between text-[10.5px]">

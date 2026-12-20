@@ -3,6 +3,7 @@ const dbPool = require('../db');
 const { getVipLevel } = require('./vipUtils');
 const { withTransaction } = require('./dbUtils');
 const { isStarterProductId, claimStarterPackLock } = require('./starterPackUtils');
+const { emitPaymentWithAttribution } = require('./paymentAttribution');
 
 const REVENUECAT_API_BASE = 'https://api.revenuecat.com/v1';
 
@@ -499,13 +500,13 @@ async function autoClaimPendingWebhookPurchase(db, userId, io = null) {
         } catch (_) {}
         if (io) {
             try {
-                io.emit('new_payment', {
+                emitPaymentWithAttribution(io, {
                     user_id: userId,
                     amount: claimOutcome.claimPrice || claimOutcome.coinsToAdd,
                     transaction_id: claimOutcome.txId,
                     status: 'completed',
                     created_at: new Date().toISOString()
-                });
+                }).catch(() => {});
                 io.emit('admin_payment_update', { type: 'auto-claim', user_id: userId });
             } catch (_) {}
         }

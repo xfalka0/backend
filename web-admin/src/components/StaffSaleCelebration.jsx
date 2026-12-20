@@ -36,7 +36,10 @@ export default function StaffSaleCelebration() {
     const { user, token } = useAuth();
     const navigate = useNavigate();
     const role = normalizeRole(user?.role);
+    const isAdmin = role === 'admin' || role === 'super_admin';
+    const isAdminOrMod = isAdmin || role === 'moderator';
     const isStaffRole = role === 'staff' || role === 'operator';
+    const isEligibleRole = isStaffRole || isAdminOrMod;
 
     const [celebration, setCelebration] = useState(null);
     const [closing, setClosing] = useState(false);
@@ -85,9 +88,13 @@ export default function StaffSaleCelebration() {
         const estimatedShare = Number(((net * sharePct) / 100).toFixed(2));
         const quote = MOTIVATION_LINES[Math.floor(Math.random() * MOTIVATION_LINES.length)];
 
-        try {
-            playTrinkkSound();
-        } catch (_) {}
+        if (!isAdmin) {
+            try {
+                playTrinkkSound();
+            } catch (_) {}
+        }
+
+        const staffName = payload.attr_staff_name || payload.attr_staff_username || payload.attr_staff_email || null;
 
         setClosing(false);
         setCelebration({
@@ -99,6 +106,7 @@ export default function StaffSaleCelebration() {
             isVip: payload.status === 'completed_vip' || Boolean(payload.isVip),
             userName: payload.user_name || payload.userName || 'Üye',
             operatorName: payload.attr_operator_name || payload.operatorName || null,
+            staffName,
             chatId: payload.attr_chat_id || payload.chatId || null,
             packageName: payload.package_name || payload.packageName || null,
             quote,
@@ -112,7 +120,7 @@ export default function StaffSaleCelebration() {
 
     // Unlock audio on user interaction
     useEffect(() => {
-        if (!isStaffRole) return;
+        if (!isEligibleRole) return;
         const unlock = () => unlockPaymentAudio();
         window.addEventListener('pointerdown', unlock, { passive: true });
         window.addEventListener('keydown', unlock, { passive: true });
@@ -120,11 +128,11 @@ export default function StaffSaleCelebration() {
             window.removeEventListener('pointerdown', unlock);
             window.removeEventListener('keydown', unlock);
         };
-    }, [isStaffRole]);
+    }, [isEligibleRole]);
 
-    // Real-time Socket.IO listener for staff's own attributed purchases
+    // Real-time Socket.IO listener for staff (own sales) and admin/moderator (all sales)
     useEffect(() => {
-        if (!isStaffRole || !token || !user) return;
+        if (!isEligibleRole || !token || !user) return;
 
         const socket = io(SOCKET_URL, {
             transports: ['websocket', 'polling'],
@@ -149,18 +157,20 @@ export default function StaffSaleCelebration() {
                 }
             }
 
-            const attrStaffId = String(data.attr_staff_id || '').trim().toLowerCase();
-            const attrStaffEmail = String(data.attr_staff_email || '').trim().toLowerCase();
-            const attrStaffUsername = String(data.attr_staff_username || '').trim().toLowerCase();
-            const attrManagerEmail = String(data.attr_manager_email || '').trim().toLowerCase();
+            if (!isAdminOrMod) {
+                const attrStaffId = String(data.attr_staff_id || '').trim().toLowerCase();
+                const attrStaffEmail = String(data.attr_staff_email || '').trim().toLowerCase();
+                const attrStaffUsername = String(data.attr_staff_username || '').trim().toLowerCase();
+                const attrManagerEmail = String(data.attr_manager_email || '').trim().toLowerCase();
 
-            const isMine =
-                (myId && attrStaffId && attrStaffId === myId) ||
-                (myEmail && attrStaffEmail && attrStaffEmail === myEmail) ||
-                (myUsername && attrStaffUsername && attrStaffUsername === myUsername) ||
-                (!attrStaffId && myEmail && attrManagerEmail && attrManagerEmail === myEmail);
+                const isMine =
+                    (myId && attrStaffId && attrStaffId === myId) ||
+                    (myEmail && attrStaffEmail && attrStaffEmail === myEmail) ||
+                    (myUsername && attrStaffUsername && attrStaffUsername === myUsername) ||
+                    (!attrStaffId && myEmail && attrManagerEmail && attrManagerEmail === myEmail);
 
-            if (!isMine) return;
+                if (!isMine) return;
+            }
 
             triggerCelebration(data);
         });
@@ -169,7 +179,7 @@ export default function StaffSaleCelebration() {
             socket.disconnect();
             if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
         };
-    }, [isStaffRole, token, user]);
+    }, [isEligibleRole, isAdminOrMod, isAdmin, token, user]);
 
     if (!celebration || typeof document === 'undefined') return null;
 
@@ -257,12 +267,12 @@ export default function StaffSaleCelebration() {
                     <span>Yeni Alım Geldi!</span>
                 </div>
 
-                {/* Big Glowing Staff Share Price (Only Staff's Own Earnings) */}
+                {/* Big Glowing Price (Staff: own share | Admin & Moderator: net revenue) */}
                 <p className="relative mt-4 text-5xl sm:text-[54px] font-black tracking-tight leading-none bg-gradient-to-r from-white via-emerald-200 to-amber-200 bg-clip-text text-transparent tabular-nums">
-                    +₺{formatTry(celebration.estimatedShare)}
+                    +₺{formatTry(isAdminOrMod ? celebration.net : celebration.estimatedShare)}
                 </p>
                 <p className="relative mt-1.5 text-[11px] font-bold uppercase tracking-[0.22em] text-emerald-300/85">
-                    Senin Kazancın
+                    {isAdminOrMod ? `Net Gelir • Brüt ₺${formatTry(celebration.gross)}` : 'Senin Kazancın'}
                 </p>
 
                 {/* Buyer / Package Info */}
@@ -277,6 +287,11 @@ export default function StaffSaleCelebration() {
                     {celebration.operatorName && (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-violet-500/20 border border-violet-300/30 text-violet-100">
                             🎭 {celebration.operatorName}
+                        </span>
+                    )}
+                    {isAdminOrMod && celebration.staffName && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-sky-500/20 border border-sky-300/30 text-sky-100">
+                            Satış: {celebration.staffName}
                         </span>
                     )}
                 </div>

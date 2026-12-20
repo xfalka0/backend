@@ -629,10 +629,14 @@ router.get('/mines/admin', authenticateToken, authorizeRole('admin', 'super_admi
     }
 });
 
-// Admin: Reset Mines recent logs (clears "Son Oynanan Eller" cleanly while preserving stats)
+// Admin: Reset Mines logs AND statistics cleanly (deletes settled sessions & updates logs_reset_at)
 router.post('/mines/admin/reset-logs', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
     try {
         await ensureMinesGameSchema(db);
+        const del = await db.query(
+            `DELETE FROM mines_game_sessions
+             WHERE status IN ('cashed_out', 'busted')`
+        );
         const upd = await db.query(
             `UPDATE mines_game_settings
              SET logs_reset_at = NOW(), updated_at = NOW()
@@ -641,8 +645,9 @@ router.post('/mines/admin/reset-logs', authenticateToken, authorizeRole('admin',
         );
         res.json({
             success: true,
+            deleted_rounds: del.rowCount || 0,
             logs_reset_at: upd.rows[0]?.logs_reset_at || new Date().toISOString(),
-            message: 'Son oynanan el logları sıfırlandı.',
+            message: 'Mayın Tarlası logları ve tüm kasa/RTP istatistikleri sıfırlandı.',
         });
     } catch (err) {
         console.error('[MINES] Reset logs error:', err.message);

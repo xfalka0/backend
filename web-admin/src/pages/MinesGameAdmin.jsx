@@ -113,7 +113,7 @@ export default function MinesGameAdmin() {
 
     const handleResetLogs = async () => {
         if (resettingLogs) return;
-        if (!window.confirm('Son Oynanan Eller logları temizlensin mi? (İstatistik raporları korunur.)')) return;
+        if (!window.confirm('Tüm Mayın Tarlası logları ve kasa/RTP istatistikleri sıfırlansın mı?')) return;
         setResettingLogs(true);
         setFeedback(null);
         try {
@@ -123,7 +123,7 @@ export default function MinesGameAdmin() {
                 { headers: { Authorization: `Bearer ${token}` } }
             );
             setRecentRounds([]);
-            setFeedback({ ok: true, text: 'Son oynanan el logları sıfırlandı.' });
+            setFeedback({ ok: true, text: 'Mayın Tarlası logları ve tüm kasa/RTP istatistikleri sıfırlandı.' });
             await loadAdminData();
         } catch (err) {
             setFeedback({ ok: false, text: err.response?.data?.error || 'Loglar sıfırlanamadı.' });
@@ -399,13 +399,13 @@ export default function MinesGameAdmin() {
                         </h2>
                         <button
                             type="button"
-                            disabled={resettingLogs || recentRounds.length === 0}
+                            disabled={resettingLogs}
                             onClick={handleResetLogs}
-                            title="Son Oynanan Eller listesini sıfırla"
+                            title="Tüm logları ve kasa/RTP istatistiklerini sıfırla"
                             className="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 text-[11px] font-black flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                             {resettingLogs ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
-                            Sıfırla
+                            Tümünü Sıfırla
                         </button>
                     </div>
                     <div className="space-y-2.5 overflow-y-auto max-h-[430px] pr-1">

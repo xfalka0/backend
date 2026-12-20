@@ -197,7 +197,7 @@ export default function StaffDashboard() {
     const welcomeOverlay = showIntro ? (
         <div
             onClick={dismissIntro}
-            className={`absolute inset-0 z-20 flex items-center justify-center bg-[#05060f] cursor-pointer transition-all duration-700 ease-out ${introFading ? 'opacity-0 scale-[1.015] pointer-events-none' : 'opacity-100 scale-100'}`}
+            className={`fixed inset-0 z-[100] flex items-center justify-center bg-[#05060f] cursor-pointer transition-all duration-700 ease-out ${introFading ? 'opacity-0 scale-[1.015] pointer-events-none' : 'opacity-100 scale-100'}`}
         >
             <div className="relative text-center px-6 py-10 max-w-3xl">
                 <div className="absolute -inset-28 bg-gradient-to-tr from-rose-500/18 via-fuchsia-500/14 to-emerald-400/10 blur-[100px] rounded-full pointer-events-none animate-soft-glow" />

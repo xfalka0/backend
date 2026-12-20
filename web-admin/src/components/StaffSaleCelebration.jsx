@@ -275,28 +275,13 @@ export default function StaffSaleCelebration() {
                     <span>{celebration.isTest ? 'Yeni Alım (Test)' : 'Yeni Alım Geldi!'}</span>
                 </div>
 
-                {/* Big Glowing Price */}
+                {/* Big Glowing Staff Share Price (Only Staff's Own Earnings) */}
                 <p className="relative mt-4 text-5xl sm:text-[54px] font-black tracking-tight leading-none bg-gradient-to-r from-white via-emerald-200 to-amber-200 bg-clip-text text-transparent tabular-nums">
-                    +₺{formatTry(celebration.gross)}
+                    +₺{formatTry(celebration.estimatedShare)}
                 </p>
-
-                {/* Net & Staff Share Breakdown */}
-                <div className="relative mt-4 grid grid-cols-2 gap-2.5">
-                    <div className="rounded-2xl bg-white/[0.055] border border-white/[0.1] px-3 py-2.5">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-300/75">Net Tutar</p>
-                        <p className="text-base font-extrabold text-white tabular-nums mt-0.5">
-                            ₺{formatTry(celebration.net)}
-                        </p>
-                    </div>
-                    <div className="rounded-2xl bg-emerald-500/[0.14] border border-emerald-300/30 px-3 py-2.5">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-200/90">
-                            Senin Payın (%{celebration.sharePct})
-                        </p>
-                        <p className="text-base font-extrabold text-emerald-300 tabular-nums mt-0.5">
-                            +₺{formatTry(celebration.estimatedShare)}
-                        </p>
-                    </div>
-                </div>
+                <p className="relative mt-1.5 text-[11px] font-bold uppercase tracking-[0.22em] text-emerald-300/85">
+                    Senin Kazancın
+                </p>
 
                 {/* Buyer / Package Info */}
                 <div className="relative mt-3.5 flex items-center justify-center gap-2 flex-wrap text-xs font-semibold text-slate-200/90">

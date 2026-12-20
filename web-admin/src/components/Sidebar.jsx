@@ -192,15 +192,8 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null, st
                             <img
                                 src={fioraLogo}
                                 alt="Fiora"
-                                className="h-8 w-auto max-w-[125px] object-contain object-left drop-shadow-[0_2px_10px_rgba(167,139,250,0.35)] transition-transform group-hover:scale-[1.03]"
+                                className="h-8 w-auto max-w-[135px] object-contain object-left drop-shadow-[0_2px_10px_rgba(167,139,250,0.35)] transition-transform group-hover:scale-[1.03]"
                             />
-                            <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wider uppercase ${
-                                starloomGlass
-                                    ? 'bg-violet-400/20 border border-violet-300/30 text-violet-200'
-                                    : 'text-fuchsia-300/60'
-                            }`}>
-                                Admin
-                            </span>
                         </div>
                     )}
                 </Link>
@@ -216,25 +209,6 @@ export default function Sidebar({ collapsed = false, onToggleCollapse = null, st
                     </button>
                 )}
             </div>
-
-            {/* Starloom Glass Quick Menu Search */}
-            {starloomGlass && !collapsed && (
-                <div className="px-3.5 pb-3">
-                    <div className="relative flex items-center">
-                        <Search size={13} className="absolute left-3 text-slate-400 pointer-events-none" />
-                        <input
-                            type="text"
-                            value={menuSearch}
-                            onChange={(e) => setMenuSearch(e.target.value)}
-                            placeholder="Menüde ara..."
-                            className="w-full bg-white/[0.06] hover:bg-white/[0.08] focus:bg-white/[0.1] border border-white/[0.1] focus:border-violet-400/40 rounded-xl py-2 pl-8 pr-10 text-xs text-white placeholder:text-slate-400 focus:outline-none transition"
-                        />
-                        <span className="absolute right-2.5 px-1.5 py-0.5 rounded-md bg-white/[0.08] border border-white/[0.1] text-[9px] font-bold text-slate-400 pointer-events-none">
-                            ⌘K
-                        </span>
-                    </div>
-                </div>
-            )}
 
             {collapsed && onToggleCollapse && (
                 <div className="px-3 pb-3 flex justify-center">

@@ -101,7 +101,6 @@ export default function StaffSaleCelebration() {
             operatorName: payload.attr_operator_name || payload.operatorName || null,
             chatId: payload.attr_chat_id || payload.chatId || null,
             packageName: payload.package_name || payload.packageName || null,
-            isTest: Boolean(payload.isTest),
             quote,
         });
 
@@ -122,23 +121,6 @@ export default function StaffSaleCelebration() {
             window.removeEventListener('keydown', unlock);
         };
     }, [isStaffRole]);
-
-    // Listen for temporary test event (works for staff/operator/admin testing)
-    useEffect(() => {
-        const handleTestEvent = (e) => {
-            triggerCelebration({
-                transaction_id: `test_${Date.now()}`,
-                amount: 349.99,
-                user_name: 'Mert K.',
-                attr_operator_name: 'Selin',
-                package_name: '1.250 Coin Paketi',
-                isTest: true,
-                ...(e?.detail || {}),
-            });
-        };
-        window.addEventListener('fiora:test-staff-sale', handleTestEvent);
-        return () => window.removeEventListener('fiora:test-staff-sale', handleTestEvent);
-    }, [user]);
 
     // Real-time Socket.IO listener for staff's own attributed purchases
     useEffect(() => {
@@ -272,7 +254,7 @@ export default function StaffSaleCelebration() {
                 {/* Badge */}
                 <div className="relative mt-4 inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-300/40 text-emerald-200 text-[11px] font-black uppercase tracking-[0.22em]">
                     <Sparkles size={12} className="text-amber-300" />
-                    <span>{celebration.isTest ? 'Yeni Alım (Test)' : 'Yeni Alım Geldi!'}</span>
+                    <span>Yeni Alım Geldi!</span>
                 </div>
 
                 {/* Big Glowing Staff Share Price (Only Staff's Own Earnings) */}

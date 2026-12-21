@@ -495,6 +495,75 @@ export default function AdminManagement() {
                 </form>
             )}
 
+            {/* Staff Total Summary Cards (Daily Total + Pending Total + Paid + Lifetime Total) */}
+            {(() => {
+                const workers = users.filter((u) => (u.role === 'staff' || u.role === 'operator' || u.role === 'moderator') && u.earnings);
+                const sumTodayShare = workers.reduce((acc, u) => acc + Number(u.earnings?.todayShare || 0), 0);
+                const sumTodayBonus = workers.reduce((acc, u) => acc + Number(u.earnings?.todayBonus || 0), 0);
+                const sumTodayTotal = workers.reduce((acc, u) => acc + Number(u.earnings?.todayTotal ?? (Number(u.earnings?.todayShare || 0) + Number(u.earnings?.todayBonus || 0))), 0);
+                const sumTodayOrders = workers.reduce((acc, u) => acc + Number(u.earnings?.todayOrders || 0), 0);
+                const sumTotalBalance = workers.reduce((acc, u) => acc + Number(u.earnings?.totalBalance || 0), 0);
+                const sumPaidAmount = workers.reduce((acc, u) => acc + Number(u.earnings?.paidAmount || 0), 0);
+                const sumLifetimeTotal = sumTotalBalance + sumPaidAmount;
+                const fmtMoney = (v) => Number(v || 0).toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+                return (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                        <div className="premium-card p-5 bg-gradient-to-br from-emerald-500/[0.12] via-[#090b16] to-transparent border-emerald-400/25">
+                            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-emerald-300/90">
+                                Bugünkü Toplam Kazanç
+                            </p>
+                            <p className="text-2xl sm:text-3xl font-black text-white tracking-tight mt-2 tabular-nums">
+                                ₺{fmtMoney(sumTodayTotal)}
+                            </p>
+                            <p className="text-[11px] text-slate-300/80 mt-1.5 tabular-nums">
+                                Pay: <strong className="text-emerald-300">₺{fmtMoney(sumTodayShare)}</strong>
+                                {sumTodayBonus > 0 && (
+                                    <> • Prim: <strong className="text-amber-300">+₺{fmtMoney(sumTodayBonus)}</strong></>
+                                )}
+                                {' '}• {sumTodayOrders} alım
+                            </p>
+                        </div>
+
+                        <div className="premium-card p-5 bg-gradient-to-br from-violet-500/[0.12] via-[#090b16] to-transparent border-violet-400/25">
+                            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-violet-300/90">
+                                Toplam Bekleyen Alacak
+                            </p>
+                            <p className="text-2xl sm:text-3xl font-black text-white tracking-tight mt-2 tabular-nums">
+                                ₺{fmtMoney(sumTotalBalance)}
+                            </p>
+                            <p className="text-[11px] text-slate-400 mt-1.5">
+                                {workers.length} yetkili/personel güncel bakiyesi
+                            </p>
+                        </div>
+
+                        <div className="premium-card p-5 bg-gradient-to-br from-sky-500/[0.10] via-[#090b16] to-transparent border-sky-400/20">
+                            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-sky-300/90">
+                                Toplam Ödenen
+                            </p>
+                            <p className="text-2xl sm:text-3xl font-black text-white tracking-tight mt-2 tabular-nums">
+                                ₺{fmtMoney(sumPaidAmount)}
+                            </p>
+                            <p className="text-[11px] text-slate-400 mt-1.5">
+                                Bugüne kadar yapılan ödemeler
+                            </p>
+                        </div>
+
+                        <div className="premium-card p-5 bg-gradient-to-br from-amber-500/[0.10] via-[#090b16] to-transparent border-amber-400/20">
+                            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-amber-300/90">
+                                Genel Total Hakediş
+                            </p>
+                            <p className="text-2xl sm:text-3xl font-black text-white tracking-tight mt-2 tabular-nums">
+                                ₺{fmtMoney(sumLifetimeTotal)}
+                            </p>
+                            <p className="text-[11px] text-slate-400 mt-1.5">
+                                Bekleyen + Ödenen genel toplam
+                            </p>
+                        </div>
+                    </div>
+                );
+            })()}
+
             {/* Staff / Authorities Table */}
             <div className="premium-card p-0 overflow-hidden">
                 <div className="overflow-x-auto">
@@ -504,16 +573,19 @@ export default function AdminManagement() {
                                 <th className="p-4">Kullanıcı</th>
                                 <th className="p-4">Rol</th>
                                 <th className="p-4 text-center">Komisyon</th>
-                                <th className="p-4">Bugünkü Pay / Mesaj</th>
-                                <th className="p-4">Bekleyen Alacak</th>
+                                <th className="p-4">Bugünkü Toplam Kazanç</th>
+                                <th className="p-4">Bekleyen / Total</th>
                                 <th className="p-4 text-center">Davet Kodu</th>
                                 <th className="p-4 text-right">İşlemler</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-white/[0.05] text-sm">
                             {users.map((u) => {
-                                const isWorker = u.role === 'staff' || u.role === 'moderator';
+                                const isWorker = u.role === 'staff' || u.role === 'operator' || u.role === 'moderator';
                                 const earn = u.earnings;
+                                const rowTodayBonus = Number(earn?.todayBonus || 0);
+                                const rowTodayTotal = Number(earn?.todayTotal ?? (Number(earn?.todayShare || 0) + rowTodayBonus));
+                                const rowTotalEarned = Number(earn?.totalEarned ?? (Number(earn?.totalBalance || 0) + Number(earn?.paidAmount || 0)));
                                 return (
                                     <tr key={u.id} className="hover:bg-white/[0.03] transition">
                                         <td className="p-4">
@@ -553,10 +625,15 @@ export default function AdminManagement() {
                                         <td className="p-4">
                                             {isWorker && earn ? (
                                                 <div>
-                                                    <p className="text-xs font-black text-emerald-300">
-                                                        ₺{earn.todayShare.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}
+                                                    <p className="text-xs font-black text-emerald-300 tabular-nums">
+                                                        ₺{rowTodayTotal.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}
                                                         <span className="text-slate-400 font-semibold ml-1">({earn.todayOrders} alım)</span>
                                                     </p>
+                                                    {rowTodayBonus > 0 && (
+                                                        <p className="text-[10px] text-amber-300 font-semibold tabular-nums">
+                                                            Pay: ₺{earn.todayShare.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} + Prim: +₺{rowTodayBonus.toLocaleString('tr-TR')}
+                                                        </p>
+                                                    )}
                                                     <p className="text-[11px] text-slate-400">{u.messagesToday || 0} mesaj bugün</p>
                                                 </div>
                                             ) : (
@@ -565,9 +642,13 @@ export default function AdminManagement() {
                                         </td>
                                         <td className="p-4">
                                             {isWorker && earn ? (
-                                                <div>
+                                                <div className="tabular-nums">
                                                     <p className="text-xs font-black text-white">
                                                         ₺{earn.totalBalance.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}
+                                                        <span className="text-[10px] font-semibold text-slate-400 ml-1">bekleyen</span>
+                                                    </p>
+                                                    <p className="text-[10.5px] font-bold text-violet-300">
+                                                        Total: ₺{rowTotalEarned.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}
                                                     </p>
                                                     {earn.paidAmount > 0 && (
                                                         <p className="text-[10px] text-slate-400">Ödenen: ₺{earn.paidAmount.toLocaleString('tr-TR')}</p>

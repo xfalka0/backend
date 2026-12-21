@@ -767,7 +767,7 @@ async function listAllStaffWithEarnings(database) {
     }
 
     return Array.from(staffMap.values()).map(({ user, ledger, grossToday, todayOrders, grossYesterday, grossSince, messagesToday }) => {
-        const earnings = ledger
+        let earnings = ledger
             ? buildEarningsFromTotals(
                 {
                     mod_gross_today: grossToday,
@@ -778,6 +778,21 @@ async function listAllStaffWithEarnings(database) {
                 ledger
             )
             : null;
+        if (earnings) {
+            const uRole = String(user?.role || '').toLowerCase();
+            const isStaffTierEligible = uRole === 'staff' || uRole === 'operator';
+            const bonusInfo = isStaffTierEligible ? calculateStaffDailyBonus(earnings.todayNet) : { tier: null, bonus: 0 };
+            const todayBonus = Number(bonusInfo.bonus || 0);
+            const todayTotal = Number((Number(earnings.todayShare || 0) + todayBonus).toFixed(2));
+            const totalEarned = Number((Number(earnings.totalBalance || 0) + Number(earnings.paidAmount || 0)).toFixed(2));
+            earnings = {
+                ...earnings,
+                todayBonus,
+                todayBonusTier: bonusInfo.tier ? bonusInfo.tier.label : null,
+                todayTotal,
+                totalEarned,
+            };
+        }
         return {
             ...user,
             messagesToday,

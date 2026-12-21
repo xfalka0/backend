@@ -252,6 +252,11 @@ const Chats = () => {
     const isFetchingChatsRef = useRef(false);
     const saveUserNotesTimeoutRef = useRef(null);
     const saveOpNotesTimeoutRef = useRef(null);
+    const notesOwnerChatIdRef = useRef(null);
+    const userNotesDirtyRef = useRef(false);
+    const operatorNotesDirtyRef = useRef(false);
+    const pendingUserNoteSaveRef = useRef(null);
+    const pendingOpNoteSaveRef = useRef(null);
     const userNotesInputRef = useRef(null);
     const operatorNotesInputRef = useRef(null);
     const showMobileDetailsRef = useRef(false);
@@ -914,6 +919,9 @@ const Chats = () => {
             console.log('[Admin] Switching to chat:', chat.id);
             const prevChatId = selectedChatIdRef.current;
             const wasChatOpen = Boolean(prevChatId);
+            if (prevChatId && String(prevChatId) !== targetChatId) {
+                flushPendingNotes();
+            }
             if (messagesFetchAbortRef.current) {
                 try { messagesFetchAbortRef.current.abort(); } catch (_) {}
                 messagesFetchAbortRef.current = null;
@@ -921,6 +929,9 @@ const Chats = () => {
             setSelectedChat(chat);
             setShowMobileDetails(false);
             selectedChatIdRef.current = chat.id;
+            notesOwnerChatIdRef.current = targetChatId;
+            userNotesDirtyRef.current = false;
+            operatorNotesDirtyRef.current = false;
             localStorage.setItem('fiva_admin_last_chat_id', chat.id);
 
             if (isPhoneDevice()) {
@@ -931,12 +942,16 @@ const Chats = () => {
                 }
             }
 
-            const initialUserNote = chat.user_notes || chat.notes || localStorage.getItem(`draft_user_notes_${chat.id}`) || '';
-            const initialOpNote = chat.operator_notes || localStorage.getItem(`draft_op_notes_${chat.id}`) || '';
+            const initialUserNote = typeof chat.user_notes === 'string'
+                ? chat.user_notes
+                : (typeof chat.notes === 'string' ? chat.notes : '');
+            const initialOpNote = typeof chat.operator_notes === 'string' ? chat.operator_notes : '';
             setUserNotes(initialUserNote);
             setOperatorNotes(initialOpNote);
             setNotesSavedStatus('');
             setOperatorNotesSavedStatus('');
+            setSavingNotes(false);
+            setSavingOperatorNotes(false);
             setMessages([]); // Clear previous messages
             setIsTyping(false); // Reset typing status on switch
 
@@ -945,13 +960,28 @@ const Chats = () => {
             axios.get(`${API_URL}/api/chats/${chat.id}/notes`, {
                 headers: { Authorization: `Bearer ${localToken}` }
             }).then(notesRes => {
-                if (notesRes.data && String(selectedChatIdRef.current) === targetChatId && messagesFetchSeqRef.current === reqSeq) {
-                    const dbUserNote = notesRes.data.user_notes !== undefined ? notesRes.data.user_notes : '';
-                    const dbOpNote = notesRes.data.operator_notes !== undefined ? notesRes.data.operator_notes : '';
-                    setUserNotes(dbUserNote);
-                    setOperatorNotes(dbOpNote);
-                    if (dbUserNote) localStorage.setItem(`draft_user_notes_${chat.id}`, dbUserNote);
-                    if (dbOpNote) localStorage.setItem(`draft_op_notes_${chat.id}`, dbOpNote);
+                if (
+                    notesRes.data &&
+                    String(selectedChatIdRef.current) === targetChatId &&
+                    String(notesOwnerChatIdRef.current) === targetChatId &&
+                    messagesFetchSeqRef.current === reqSeq
+                ) {
+                    const dbUserNote = typeof notesRes.data.user_notes === 'string' ? notesRes.data.user_notes : '';
+                    const dbOpNote = typeof notesRes.data.operator_notes === 'string' ? notesRes.data.operator_notes : '';
+                    const patch = {};
+                    if (!userNotesDirtyRef.current) {
+                        setUserNotes(dbUserNote);
+                        patch.user_notes = dbUserNote;
+                        patch.notes = dbUserNote;
+                    }
+                    if (!operatorNotesDirtyRef.current) {
+                        setOperatorNotes(dbOpNote);
+                        patch.operator_notes = dbOpNote;
+                    }
+                    if (Object.keys(patch).length > 0) {
+                        setSelectedChat(prev => (prev && String(prev.id) === targetChatId) ? { ...prev, ...patch } : prev);
+                        syncChatNotesAcrossLists(targetChatId, patch);
+                    }
                 }
             }).catch(err => {
                 console.warn('Single chat notes fetch err:', err.message);
@@ -1053,47 +1083,111 @@ const Chats = () => {
         }
     }, [targetChatIdParam]);
 
+    const syncChatNotesAcrossLists = (chatId, patch) => {
+        const targetId = String(chatId);
+        const applyPatch = (list) => list.map(c => String(c.id) === targetId ? { ...c, ...patch } : c);
+        setChats(applyPatch);
+        setUnansweredChats(applyPatch);
+        setRegularChats(applyPatch);
+        setChatSearchResults(applyPatch);
+    };
+
     const handleSaveNotes = async (chatId, notesText, type = 'user') => {
         if (!chatId) return;
+        const targetId = String(chatId);
+        const safeText = typeof notesText === 'string' ? notesText : '';
+        const isStillSelected = () => String(selectedChatIdRef.current) === targetId;
+
         if (type === 'user') {
-            setSavingNotes(true);
-            setNotesSavedStatus('');
-            localStorage.setItem(`draft_user_notes_${chatId}`, notesText);
+            if (pendingUserNoteSaveRef.current?.chatId === targetId) {
+                pendingUserNoteSaveRef.current = null;
+            }
+            if (isStillSelected()) {
+                userNotesDirtyRef.current = false;
+                setSavingNotes(true);
+                setNotesSavedStatus('');
+            }
         } else {
-            setSavingOperatorNotes(true);
-            setOperatorNotesSavedStatus('');
-            localStorage.setItem(`draft_op_notes_${chatId}`, notesText);
+            if (pendingOpNoteSaveRef.current?.chatId === targetId) {
+                pendingOpNoteSaveRef.current = null;
+            }
+            if (isStillSelected()) {
+                operatorNotesDirtyRef.current = false;
+                setSavingOperatorNotes(true);
+                setOperatorNotesSavedStatus('');
+            }
         }
 
         try {
             const localToken = localStorage.getItem('token') || token;
-            await axios.post(`${API_URL}/api/chats/${chatId}/notes`, {
-                notes: notesText,
+            await axios.post(`${API_URL}/api/chats/${targetId}/notes`, {
+                notes: safeText,
                 type: type
             }, {
                 headers: { Authorization: `Bearer ${localToken}` }
             });
 
             if (type === 'user') {
-                setNotesSavedStatus('Kaydedildi ✓');
-                setSelectedChat(prev => (prev && prev.id === chatId) ? { ...prev, user_notes: notesText, notes: notesText } : prev);
-                setChats(prev => prev.map(c => c.id === chatId ? { ...c, user_notes: notesText, notes: notesText } : c));
-                setTimeout(() => setNotesSavedStatus(''), 3000);
+                const patch = { user_notes: safeText, notes: safeText };
+                setSelectedChat(prev => (prev && String(prev.id) === targetId) ? { ...prev, ...patch } : prev);
+                syncChatNotesAcrossLists(targetId, patch);
+                if (isStillSelected()) {
+                    setNotesSavedStatus('Kaydedildi ✓');
+                    setTimeout(() => {
+                        if (String(selectedChatIdRef.current) === targetId) setNotesSavedStatus('');
+                    }, 3000);
+                }
             } else {
-                setOperatorNotesSavedStatus('Kaydedildi ✓');
-                setSelectedChat(prev => (prev && prev.id === chatId) ? { ...prev, operator_notes: notesText } : prev);
-                setChats(prev => prev.map(c => c.id === chatId ? { ...c, operator_notes: notesText } : c));
-                setTimeout(() => setOperatorNotesSavedStatus(''), 3000);
+                const patch = { operator_notes: safeText };
+                setSelectedChat(prev => (prev && String(prev.id) === targetId) ? { ...prev, ...patch } : prev);
+                syncChatNotesAcrossLists(targetId, patch);
+                if (isStillSelected()) {
+                    setOperatorNotesSavedStatus('Kaydedildi ✓');
+                    setTimeout(() => {
+                        if (String(selectedChatIdRef.current) === targetId) setOperatorNotesSavedStatus('');
+                    }, 3000);
+                }
             }
         } catch (err) {
             console.error('Error saving notes:', err);
-            if (type === 'user') setNotesSavedStatus('Hata ❌');
-            else setOperatorNotesSavedStatus('Hata ❌');
+            if (isStillSelected()) {
+                if (type === 'user') setNotesSavedStatus('Hata ❌');
+                else setOperatorNotesSavedStatus('Hata ❌');
+            }
         } finally {
-            if (type === 'user') setSavingNotes(false);
-            else setSavingOperatorNotes(false);
+            if (isStillSelected()) {
+                if (type === 'user') setSavingNotes(false);
+                else setSavingOperatorNotes(false);
+            }
         }
     };
+
+    const flushPendingNotes = () => {
+        if (saveUserNotesTimeoutRef.current) {
+            clearTimeout(saveUserNotesTimeoutRef.current);
+            saveUserNotesTimeoutRef.current = null;
+        }
+        if (pendingUserNoteSaveRef.current) {
+            const { chatId, text } = pendingUserNoteSaveRef.current;
+            pendingUserNoteSaveRef.current = null;
+            handleSaveNotes(chatId, text, 'user');
+        }
+        if (saveOpNotesTimeoutRef.current) {
+            clearTimeout(saveOpNotesTimeoutRef.current);
+            saveOpNotesTimeoutRef.current = null;
+        }
+        if (pendingOpNoteSaveRef.current) {
+            const { chatId, text } = pendingOpNoteSaveRef.current;
+            pendingOpNoteSaveRef.current = null;
+            handleSaveNotes(chatId, text, 'operator');
+        }
+    };
+
+    useEffect(() => {
+        return () => {
+            flushPendingNotes();
+        };
+    }, []);
 
     const handleLoadMore = () => {
         if (selectedChat) {
@@ -1965,23 +2059,37 @@ const Chats = () => {
     };
 
     const appendNoteChip = (type, prefix) => {
-        if (!selectedChat) return;
+        if (!selectedChat?.id) return;
+        const targetChatId = String(selectedChat.id);
+        if (String(notesOwnerChatIdRef.current) !== targetChatId) return;
         const current = type === 'user' ? userNotes : operatorNotes;
         const nextVal = current.trim() ? `${current.replace(/\s+$/, '')}\n• ${prefix}: ` : `• ${prefix}: `;
         if (type === 'user') {
+            userNotesDirtyRef.current = true;
+            pendingUserNoteSaveRef.current = { chatId: targetChatId, text: nextVal };
             setUserNotes(nextVal);
-            localStorage.setItem(`draft_user_notes_${selectedChat.id}`, nextVal);
-            setSelectedChat(prev => prev ? { ...prev, user_notes: nextVal, notes: nextVal } : prev);
-            setChats(prev => prev.map(c => c.id === selectedChat.id ? { ...c, user_notes: nextVal, notes: nextVal } : c));
+            setSelectedChat(prev => (prev && String(prev.id) === targetChatId) ? { ...prev, user_notes: nextVal, notes: nextVal } : prev);
+            syncChatNotesAcrossLists(targetChatId, { user_notes: nextVal, notes: nextVal });
+            if (saveUserNotesTimeoutRef.current) clearTimeout(saveUserNotesTimeoutRef.current);
+            saveUserNotesTimeoutRef.current = setTimeout(() => {
+                saveUserNotesTimeoutRef.current = null;
+                handleSaveNotes(targetChatId, nextVal, 'user');
+            }, 800);
             requestAnimationFrame(() => {
                 const el = userNotesInputRef.current;
                 if (el) { el.focus(); el.setSelectionRange(nextVal.length, nextVal.length); }
             });
         } else {
+            operatorNotesDirtyRef.current = true;
+            pendingOpNoteSaveRef.current = { chatId: targetChatId, text: nextVal };
             setOperatorNotes(nextVal);
-            localStorage.setItem(`draft_op_notes_${selectedChat.id}`, nextVal);
-            setSelectedChat(prev => prev ? { ...prev, operator_notes: nextVal } : prev);
-            setChats(prev => prev.map(c => c.id === selectedChat.id ? { ...c, operator_notes: nextVal } : c));
+            setSelectedChat(prev => (prev && String(prev.id) === targetChatId) ? { ...prev, operator_notes: nextVal } : prev);
+            syncChatNotesAcrossLists(targetChatId, { operator_notes: nextVal });
+            if (saveOpNotesTimeoutRef.current) clearTimeout(saveOpNotesTimeoutRef.current);
+            saveOpNotesTimeoutRef.current = setTimeout(() => {
+                saveOpNotesTimeoutRef.current = null;
+                handleSaveNotes(targetChatId, nextVal, 'operator');
+            }, 800);
             requestAnimationFrame(() => {
                 const el = operatorNotesInputRef.current;
                 if (el) { el.focus(); el.setSelectionRange(nextVal.length, nextVal.length); }
@@ -3198,7 +3306,11 @@ const Chats = () => {
                                     <button
                                         type="button"
                                         onClick={() => {
-                                            if (saveUserNotesTimeoutRef.current) clearTimeout(saveUserNotesTimeoutRef.current);
+                                            if (!selectedChat?.id || String(notesOwnerChatIdRef.current) !== String(selectedChat.id)) return;
+                                            if (saveUserNotesTimeoutRef.current) {
+                                                clearTimeout(saveUserNotesTimeoutRef.current);
+                                                saveUserNotesTimeoutRef.current = null;
+                                            }
                                             handleSaveNotes(selectedChat.id, userNotes, 'user');
                                         }}
                                         disabled={savingNotes}
@@ -3210,32 +3322,44 @@ const Chats = () => {
                             </div>
 
                             <textarea
+                                key={`user-note-${selectedChat.id}`}
                                 ref={userNotesInputRef}
                                 value={userNotes}
                                 onChange={(e) => {
+                                    const activeChatId = selectedChat?.id ? String(selectedChat.id) : null;
+                                    if (!activeChatId || String(notesOwnerChatIdRef.current) !== activeChatId) return;
                                     const val = e.target.value;
+                                    userNotesDirtyRef.current = true;
+                                    pendingUserNoteSaveRef.current = { chatId: activeChatId, text: val };
                                     setUserNotes(val);
-                                    if (selectedChat) {
-                                        localStorage.setItem(`draft_user_notes_${selectedChat.id}`, val);
-                                        setSelectedChat(prev => prev ? { ...prev, user_notes: val, notes: val } : prev);
-                                        setChats(prev => prev.map(c => c.id === selectedChat.id ? { ...c, user_notes: val, notes: val } : c));
-                                        if (saveUserNotesTimeoutRef.current) clearTimeout(saveUserNotesTimeoutRef.current);
-                                        saveUserNotesTimeoutRef.current = setTimeout(() => {
-                                            handleSaveNotes(selectedChat.id, val, 'user');
-                                        }, 800);
-                                    }
+                                    setSelectedChat(prev => (prev && String(prev.id) === activeChatId) ? { ...prev, user_notes: val, notes: val } : prev);
+                                    syncChatNotesAcrossLists(activeChatId, { user_notes: val, notes: val });
+                                    if (saveUserNotesTimeoutRef.current) clearTimeout(saveUserNotesTimeoutRef.current);
+                                    saveUserNotesTimeoutRef.current = setTimeout(() => {
+                                        saveUserNotesTimeoutRef.current = null;
+                                        handleSaveNotes(activeChatId, val, 'user');
+                                    }, 800);
                                 }}
-                                onBlur={() => {
-                                    if (selectedChat?.id) {
-                                        if (saveUserNotesTimeoutRef.current) clearTimeout(saveUserNotesTimeoutRef.current);
-                                        handleSaveNotes(selectedChat.id, userNotes, 'user');
+                                onBlur={(e) => {
+                                    const activeChatId = selectedChat?.id ? String(selectedChat.id) : null;
+                                    if (activeChatId && userNotesDirtyRef.current && String(notesOwnerChatIdRef.current) === activeChatId) {
+                                        if (saveUserNotesTimeoutRef.current) {
+                                            clearTimeout(saveUserNotesTimeoutRef.current);
+                                            saveUserNotesTimeoutRef.current = null;
+                                        }
+                                        handleSaveNotes(activeChatId, e.currentTarget.value, 'user');
                                     }
                                 }}
                                 onKeyDown={(e) => {
                                     if (e.key === 'Enter' && !e.shiftKey) {
                                         e.preventDefault();
-                                        if (saveUserNotesTimeoutRef.current) clearTimeout(saveUserNotesTimeoutRef.current);
-                                        handleSaveNotes(selectedChat.id, userNotes, 'user');
+                                        const activeChatId = selectedChat?.id ? String(selectedChat.id) : null;
+                                        if (!activeChatId || String(notesOwnerChatIdRef.current) !== activeChatId) return;
+                                        if (saveUserNotesTimeoutRef.current) {
+                                            clearTimeout(saveUserNotesTimeoutRef.current);
+                                            saveUserNotesTimeoutRef.current = null;
+                                        }
+                                        handleSaveNotes(activeChatId, e.currentTarget.value, 'user');
                                     }
                                 }}
                                 placeholder="İşi, şehri, medeni durumu, maaş günü veya beklentisini buraya not al..."
@@ -3333,7 +3457,11 @@ const Chats = () => {
                                     <button
                                         type="button"
                                         onClick={() => {
-                                            if (saveOpNotesTimeoutRef.current) clearTimeout(saveOpNotesTimeoutRef.current);
+                                            if (!selectedChat?.id || String(notesOwnerChatIdRef.current) !== String(selectedChat.id)) return;
+                                            if (saveOpNotesTimeoutRef.current) {
+                                                clearTimeout(saveOpNotesTimeoutRef.current);
+                                                saveOpNotesTimeoutRef.current = null;
+                                            }
                                             handleSaveNotes(selectedChat.id, operatorNotes, 'operator');
                                         }}
                                         disabled={savingOperatorNotes}
@@ -3345,32 +3473,44 @@ const Chats = () => {
                             </div>
 
                             <textarea
+                                key={`op-note-${selectedChat.id}`}
                                 ref={operatorNotesInputRef}
                                 value={operatorNotes}
                                 onChange={(e) => {
+                                    const activeChatId = selectedChat?.id ? String(selectedChat.id) : null;
+                                    if (!activeChatId || String(notesOwnerChatIdRef.current) !== activeChatId) return;
                                     const val = e.target.value;
+                                    operatorNotesDirtyRef.current = true;
+                                    pendingOpNoteSaveRef.current = { chatId: activeChatId, text: val };
                                     setOperatorNotes(val);
-                                    if (selectedChat) {
-                                        localStorage.setItem(`draft_op_notes_${selectedChat.id}`, val);
-                                        setSelectedChat(prev => prev ? { ...prev, operator_notes: val } : prev);
-                                        setChats(prev => prev.map(c => c.id === selectedChat.id ? { ...c, operator_notes: val } : c));
-                                        if (saveOpNotesTimeoutRef.current) clearTimeout(saveOpNotesTimeoutRef.current);
-                                        saveOpNotesTimeoutRef.current = setTimeout(() => {
-                                            handleSaveNotes(selectedChat.id, val, 'operator');
-                                        }, 800);
-                                    }
+                                    setSelectedChat(prev => (prev && String(prev.id) === activeChatId) ? { ...prev, operator_notes: val } : prev);
+                                    syncChatNotesAcrossLists(activeChatId, { operator_notes: val });
+                                    if (saveOpNotesTimeoutRef.current) clearTimeout(saveOpNotesTimeoutRef.current);
+                                    saveOpNotesTimeoutRef.current = setTimeout(() => {
+                                        saveOpNotesTimeoutRef.current = null;
+                                        handleSaveNotes(activeChatId, val, 'operator');
+                                    }, 800);
                                 }}
-                                onBlur={() => {
-                                    if (selectedChat?.id) {
-                                        if (saveOpNotesTimeoutRef.current) clearTimeout(saveOpNotesTimeoutRef.current);
-                                        handleSaveNotes(selectedChat.id, operatorNotes, 'operator');
+                                onBlur={(e) => {
+                                    const activeChatId = selectedChat?.id ? String(selectedChat.id) : null;
+                                    if (activeChatId && operatorNotesDirtyRef.current && String(notesOwnerChatIdRef.current) === activeChatId) {
+                                        if (saveOpNotesTimeoutRef.current) {
+                                            clearTimeout(saveOpNotesTimeoutRef.current);
+                                            saveOpNotesTimeoutRef.current = null;
+                                        }
+                                        handleSaveNotes(activeChatId, e.currentTarget.value, 'operator');
                                     }
                                 }}
                                 onKeyDown={(e) => {
                                     if (e.key === 'Enter' && !e.shiftKey) {
                                         e.preventDefault();
-                                        if (saveOpNotesTimeoutRef.current) clearTimeout(saveOpNotesTimeoutRef.current);
-                                        handleSaveNotes(selectedChat.id, operatorNotes, 'operator');
+                                        const activeChatId = selectedChat?.id ? String(selectedChat.id) : null;
+                                        if (!activeChatId || String(notesOwnerChatIdRef.current) !== activeChatId) return;
+                                        if (saveOpNotesTimeoutRef.current) {
+                                            clearTimeout(saveOpNotesTimeoutRef.current);
+                                            saveOpNotesTimeoutRef.current = null;
+                                        }
+                                        handleSaveNotes(activeChatId, e.currentTarget.value, 'operator');
                                     }
                                 }}
                                 placeholder="Söylediği yalan/hikaye, verdiği buluşma sözü veya semt detayını yaz..."

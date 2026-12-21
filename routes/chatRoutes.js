@@ -118,7 +118,7 @@ const ADMIN_CHAT_SELECT = `
     SELECT c.*, 
         COALESCE(c.user_notes, c.notes, '') as user_notes,
         COALESCE(c.notes, c.user_notes, '') as notes,
-        COALESCE(c.operator_notes, op.admin_notes, '') as operator_notes,
+        COALESCE(c.operator_notes, '') as operator_notes,
         COALESCE(u.display_name, u.username, 'Bilinmeyen Kullanıcı') as user_name,
         u.email as user_email,
         u.avatar_url as user_avatar,
@@ -247,7 +247,7 @@ router.get('/admin/regulars', authenticateToken, authorizeRole('admin', 'super_a
             SELECT rc.created_at AS regular_added_at, c.*,
                 COALESCE(c.user_notes, c.notes, '') as user_notes,
                 COALESCE(c.notes, c.user_notes, '') as notes,
-                COALESCE(c.operator_notes, op.admin_notes, '') as operator_notes,
+                COALESCE(c.operator_notes, '') as operator_notes,
                 COALESCE(u.display_name, u.username, 'Bilinmeyen Kullanıcı') as user_name,
                 u.email as user_email,
                 u.avatar_url as user_avatar,
@@ -333,7 +333,7 @@ router.get('/admin/unanswered', authenticateToken, authorizeRole('admin', 'super
             SELECT c.*,
                 COALESCE(c.user_notes, c.notes, '') as user_notes,
                 COALESCE(c.notes, c.user_notes, '') as notes,
-                COALESCE(c.operator_notes, op.admin_notes, '') as operator_notes,
+                COALESCE(c.operator_notes, '') as operator_notes,
                 COALESCE(u.display_name, u.username, 'Bilinmeyen Kullanıcı') as user_name,
                 u.email as user_email,
                 u.avatar_url as user_avatar,
@@ -1147,13 +1147,13 @@ router.post('/:chatId/notes', authenticateToken, authorizeRole('admin', 'super_a
                 "UPDATE chats SET operator_notes = $1 WHERE id = $2",
                 [notesVal, chatId]
             );
-            return res.json({ success: true, operator_notes: notesVal });
+            return res.json({ success: true, chat_id: chatId, operator_notes: notesVal });
         } else {
             await db.query(
                 "UPDATE chats SET notes = $1, user_notes = $1 WHERE id = $2",
                 [notesVal, chatId]
             );
-            return res.json({ success: true, user_notes: notesVal, notes: notesVal });
+            return res.json({ success: true, chat_id: chatId, user_notes: notesVal, notes: notesVal });
         }
     } catch (err) {
         console.error('POST /api/chats/:chatId/notes ERROR:', err.message);

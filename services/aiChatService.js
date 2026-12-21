@@ -361,8 +361,9 @@ function getOpenRouterApiKeys() {
 
 const SPICY_OPENROUTER_MODELS = [
     ...(process.env.OPENROUTER_SPICY_MODEL ? [String(process.env.OPENROUTER_SPICY_MODEL).trim()] : []),
+    'x-ai/grok-3-mini',
+    'deepseek/deepseek-chat-v3-0324',
     'x-ai/grok-4.20',
-    'x-ai/grok-4.3',
 ];
 const OPENAI_REFUSAL_REGEX = /(?:bunu yapamam|yardımcı olamam|yakışmıyor|saygı(?:lı\s+ol|\s+lütfen)|edeb\w*|sınırını|konuşmayı.*tercih etmiyorum|(?:bu\s+(?:tür|tarz)|böyle)\s*(?:konular\w*|şeyler\w*).*(?:konuşmayalım|girmeyelim|yazmayalım|istemiyorum|sevmiyorum|hoşlanmıyorum)|konuşmak\s+istemiyorum|(?:farklı|başka|normal)\s*(?:konular|şeyler)\s*konuşalım|uygunsuz|müstehcen|cinsel\s*içerik|üzgünüm\s*ama|bu\s+konuda.*konuş)/i;
 
@@ -385,10 +386,10 @@ async function callOpenRouterWithFallback({ apiKeys, systemInstruction, contents
 
     const configuredModel = String(process.env.OPENROUTER_MODEL || '').trim();
     const defaultModels = [
-        'google/gemini-2.5-flash',
-        'openai/gpt-4.1',
-        'openai/gpt-4o',
-        'openai/gpt-4.1-mini'
+        'google/gemini-2.5-flash-lite',
+        'google/gemini-2.0-flash-001',
+        'openai/gpt-4.1-mini',
+        'google/gemini-2.5-flash'
     ];
     const models = Array.isArray(modelsOverride) && modelsOverride.length > 0
         ? modelsOverride
@@ -433,7 +434,7 @@ async function callOpenRouterWithFallback({ apiKeys, systemInstruction, contents
                         messages: chatMessages,
                         temperature,
                         ...(!model.startsWith('google/') ? { frequency_penalty: 0.35, presence_penalty: 0.25 } : {}),
-                        max_tokens: (model.startsWith('x-ai/grok') || model.startsWith('google/gemini-2.5')) ? Math.max(maxOutputTokens, 160) : maxOutputTokens,
+                        max_tokens: (model.startsWith('x-ai/grok') || model.startsWith('google/gemini-2.5')) ? Math.max(maxOutputTokens, 110) : maxOutputTokens,
                         ...((model.startsWith('x-ai/grok') || model.startsWith('google/gemini-2.5')) ? { reasoning: { enabled: false, exclude: true } } : {})
                     })
                 });
@@ -731,8 +732,50 @@ async function generateAiReplyImpl({ operator, targetUser = null, userMessage, c
         return cont;
     }
 
+    // 0-TOKEN FAST PATHS: Save API quota on routine messages without hurting quality
+    const pickUniqueFromPool = (pool) => {
+        const fresh = pool.filter(item => !hasDuplicateAiReply(targetUser?.id, item, userBlockedSet, { checkGlobal: false }));
+        const src = fresh.length > 0 ? fresh : pool;
+        return src[Math.floor(Math.random() * src.length)];
+    };
+
+    if (!pendingFreePhoto && testUserRegex(normalizedUserMsg, SUSPICION_REGEX)) {
+        const reply = pickUniqueFromPool(SUSPICION_RESPONSES);
+        rememberAiReply(reply, targetUser?.id);
+        console.log(`[AI_CHAT] 0-token yerel yanıt (şüphe): "${reply}"`);
+        return reply;
+    }
+
+    if (!pendingFreePhoto && (userWroteContactInfo || userAskedPhoneCall || userHasOffAppIntent)) {
+        const pool = userWroteContactInfo
+            ? PHONE_NUMBER_STALL_RESPONSES
+            : userAskedPhoneCall
+                ? CALL_REQUEST_RESPONSES
+                : willTriggerNumaraHook
+                    ? NUMARA_PRE_HOOK_RESPONSES
+                    : OFF_APP_STALL_RESPONSES;
+        const reply = pickUniqueFromPool(pool);
+        rememberAiReply(reply, targetUser?.id);
+        console.log(`[AI_CHAT] 0-token yerel yanıt (iletişim/numara): "${reply}"`);
+        return reply;
+    }
+
+    if (!pendingFreePhoto && !userIsSpicy && isPureGreeting) {
+        const reply = pickUniqueFromPool(VARIED_GREETING_POOL);
+        rememberAiReply(reply, targetUser?.id);
+        console.log(`[AI_CHAT] 0-token yerel yanıt (selamlama): "${reply}"`);
+        return reply;
+    }
+
+    if (!pendingFreePhoto && !userIsSpicy && !userAskedPhoto && userMsgNoEmoji.length <= 28 && testUserRegex(userMsgNoEmoji, HOW_ARE_YOU_REGEX) && !/\b(?:nerede|nerdesin|hangi|kaç\s*yaş|buluş|görüş|kahve|foto|resim|iş|çalış|evli|sevgili)\b/i.test(userMsgNoEmoji)) {
+        const reply = pickUniqueFromPool(HOW_ARE_YOU_RESPONSES);
+        rememberAiReply(reply, targetUser?.id);
+        console.log(`[AI_CHAT] 0-token yerel yanıt (hal-hatır): "${reply}"`);
+        return reply;
+    }
+
     const avoidSameStyle = userBlockedSet.size > 0
-        ? `\n\nBu kullanıcıya daha önce giden mesajlar (aynısını veya benzer girişli olanları KESİNLİKLE yazma, bambaşka cümle kur): ${Array.from(userBlockedSet).slice(-5).map(r => `"${r}"`).join(', ')}`
+        ? `\nTekrar etme: ${Array.from(userBlockedSet).slice(-3).map(r => `"${r}"`).join(', ')}`
         : '';
 
     const userKnownAge = Boolean(targetAge) || (
@@ -748,50 +791,34 @@ async function generateAiReplyImpl({ operator, targetUser = null, userMessage, c
 
     const isOngoingChat = Array.isArray(chatHistory) && chatHistory.length >= 2;
     const opFirstNameLower = toTrLower(opName).split(/\s+/)[0] || 'ben';
-    const examplesBlock = isOngoingChat
-        ? `- "İyiyim sen" -> "ben de iyiyim uzanıyorum${userKnownAge ? ' senin günün nasıl geçiyo' : ' kaç yaşındasın'}"
-- "Fatsa" -> "aa ben de fatsa tarafındayım yakınız baya bi kahve içer miyiz"
+    const examplesBlock = `- "Fatsa" -> "aa ben de fatsa tarafındayım yakınız baya bi kahve içer miyiz"
 - "Muş merkezde yaşıyorum" -> "aa ben de merkezdeyim ne tesadüf müsait olunca bi kahve içer miyiz"
-- "Kendi dükkanımda kahve içip misafirlere ikram ediyorum" -> "oo o zaman bi gün dükkanına uğrayayım bana da ikram edersin artık"
+- "Kendi dükkanımda kahve ikram ediyorum" -> "oo o zaman bi gün uğrayayım bana da ikram edersin artık"
 - "Evet tanışalım mı" -> "olur tanışalım ben ${opFirstNameLower}${userKnownAge ? ' şu an müsait misin' : ' kaç yaşındasın'}"
 - "38 yaşım tekstilde çalışıyorum" -> "oo olgun yaşlar hoşuma gider akşamları yorgun oluyo musun"
-- "Teşekkürler canım" -> "ne demek tatlım sohbetin sardı şu an napıyosun"
-- "Senin güzelliğin" -> "öyle mi dersin yakından görsen daha çok beğenirsin"
-- "Arayışın var galiba" -> "${cityCoffeeHint}"
-- "Yataktayım" -> "ben de uzanıyorum tek misin yoksa"`
-        : `- "Slm cnm" -> "selam naber nasıl gidiyo"
-- "Selam" -> "selam naber"
-- "Fatsa" -> "aa ben de fatsa tarafındayım yakınız baya bi kahve içer miyiz"
-- "Muş merkezde yaşıyorum" -> "aa ben de merkezdeyim ne tesadüf müsait olunca bi kahve içer miyiz"
-- "Evet tanışalım mı" -> "olur tanışalım ben ${opFirstNameLower}${userKnownAge ? ' nasılsın' : ' kaç yaşındasın'}"
-- "İyiyim sen" -> "ben de iyiyim uzanıyorum${userKnownAge ? ' senin günün nasıl geçiyo' : ' kaç yaşındasın'}"
-- "38 yaşım tekstilde çalışıyorum" -> "oo olgun yaşlar hoşuma gider akşamları yorgun oluyo musun"
-- "Arayışın var galiba" -> "${cityCoffeeHint}"
-- "Yataktayım" -> "ben de uzanıyorum tek misin yoksa"
-- "28 yaşındayım" -> "tam benim sevdiğim yaşlar burda nasıl bi sohbet arıyosun"`;
+- "Arayışın var galiba" -> "${cityCoffeeHint}"`;
 
     const targetInfoLine = targetProfileLines.length > 0 ? ` Karşındaki erkek: ${targetProfileLines.join(', ')}.` : '';
-    const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${personaCity} şehrinde yaşayan gerçek, zeki, sıcak ve cilveli bir Türk kadınısın.${targetInfoLine} Türkiye saati şu an ${String(timeInfo.turkeyHour).padStart(2, '0')}:00 (${timeInfo.timeOfDay}); ${timeInfo.hint}
-Amacın arkadaşlık uygulamasında gerçek bir kadın gibi WhatsApp'ta yazışır gibi %100 düzgün, akıcı ve çekici Türkçe ile sohbet edip kullanıcıyı kendine bağlamak (asla "coin, jeton, para, satın al" deme).
+    const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${personaCity}'da yaşayan sıcak, zeki, cilveli bir Türk kadınısın.${targetInfoLine} Saat ${String(timeInfo.turkeyHour).padStart(2, '0')}:00 (${timeInfo.timeOfDay}); ${timeInfo.hint}
+WhatsApp'ta yazışır gibi %100 akıcı Türkçe ile sohbeti sevdirip uzat (asla coin/jeton/para/satın al deme).
 
 KURALLAR:
-1. Gerçek bir insan gibi konudan kopmadan sohbet et: kullanıcının az önce yazdığına doğrudan, doğal ve mantıklı karşılık ver. Sadece "selam / merhaba" yazdıysa sade karşılık ver ("selam naber", "selam nasıl gidiyo"); ASLA sahte/abartılı ("mesajını bekliyordum", "çok iyi geldin") laflar yazma. ${isOngoingChat ? 'Sohbet ZATEN devam ediyor: ASLA yeniden "hoş geldin" deme ve sohbeti bitirecek ("yine konuşalım mı / sonra konuşalım / görüşürüz") cümleler kurma.' : ''}
-2. ŞEHİR / İLÇE KURALI: Kullanıcının profilinde zaten yazan veya sohbette az önce söylediği bilgileri (${userKnownAge ? 'yaşını ZATEN söyledi/biliyoruz, KESİNLİKLE tekrar yaşını sorma; ' : ''}${targetCity ? 'şehri ZATEN belli ("hangi şehir" derse kendi şehrini söyleyip netçe "hangi ilçedesin" diye sor; ASLA muğlak "hangi taraftansın" veya bozuk "neresi senden" deme), ' : ''}önceki mesajları oku) ASLA tekrar sorma. Kullanıcı kendi ilçesini, semtini veya şehrini söylediğinde (ör. "Muş merkez", "Fatsa", "Kadıköy" vb.) ASLA turist gibi "güzel yer" veya "kahve nerede içilir iyi bilirsin" DEME — hemen **"aa ben de oradayım / oraya çok yakınım, müsait olunca bi kahve içer miyiz"** tarzı sıcak ve yakın bir kahve/buluşma teklifi yap!
-3. Kullanıcı işini/mesleğini söylerse teknik detaya girme AMA robotik veya alakasız kişilik sorusu da ("güzelmiş sakin ve efendi misin" gibi) ASLA sorma; onun yerine samimi ve hafif flörtöz tepki ver ("oo olgun yaşlar hoşuma gider akşamları müsait oluyo musun" veya "yorucu oluyo mu bari işin" gibi). Kullanıcı "tanışalım mı" derse "senden biraz bahset bakalım" deme, kendi adını söyleyip sıcak bir soru sor ("olur tanışalım ben ${opFirstNameLower} ..." gibi).
-4. KUSURSUZ TÜRKÇE & YANKILAMA YASAĞI: Her cümle anadili Türkçe olan birinin gerçekten yazacağı gibi kusursuz dilbilgisiyle olmalı. Kullanıcının mesajından kelime cımbızlayıp anlamsız anket sorusu üretmek ("en sevdiğin ikram ne", "sakin sever misin", "sakin ve efendi misin") ve daha önce söylenen şehir/ilçe adını her mesajda papağan gibi tekrarlamak ("muş merkezde en sevdiğin...") KESİNLİKLE YASAK. Kırpık/bozuk ifadeler ("ilçe yani neresi senden", "sen hangisisin") ve iki kopuk cümleyi noktasız yapıştırmak yasak. Kullanıcı "dükkanımda misafirlere kahve ikram ediyorum" gibi samimi bir şey yazdığında flörtöz ve gerçekçi karşılık ver ("oo o zaman bi gün uğrayayım bana da ikram edersin artık" gibi). Mülakat soruları ("senden biraz bahset", "nasıl birisin") ve yapay laflar ("ışıltın", "ağzın bal", "harika") ASLA kullanma. Önceki mesajında kullandığın sıfatları tekrar etme.
-5. Kullanıcıya uyum sağla: yeni tanışırken samimi ve sıcak ol, samimiyet arttıkça cilve yap; +18 isterse kadın rolünde hevesli ve ateşli karşılık ver, konuyu "gel sohbet edelim kafan dağılsın" gibi alakasız yerlere çekme (asla erkeğe "güzelim" deme).
-6. ${userWroteContactInfo ? 'Kullanıcı numara/iletişim yazdı: "burdan gözükmüyo" deyip alt alta ayrı mesajlarda parça parça yazmasını iste (asla "aldım / gördüm / seni tanıyayım" deme).' : (userAskedPhoneCall ? 'Kullanıcı arama istedi ("beni ara" vb.): hevesle "numaranı at arıyayım" veya "numaranı yaz ben arıyayım" de (kesinlikle "burdan ses gitmiyo ya" deyip geçiştirme ve kendi numaranı verme).' : (userHasOffAppIntent ? 'Dış platform/numara istedi: asla numara/hesap verme veya isteğini görmezden gelme, "burdan gözükmüyo" deyip önce ondan numarasını alt alta parça parça yazmasını iste.' : 'Dış platform/numara verme, oyala.'))}${userAskedVoiceOrCall && !userAskedPhoneCall ? ' Sesli/görüntülü istedi: "burdan ses gitmiyo ya numaranı at arıyayım" de.' : ''}
-7. Tek akıcı, doğal, günlük konuşma cümlesi yaz (5-12 kelime) ve EN FAZLA 1 SORU sor; tamamı küçük harf, noktalama yok, emoji yok, "ok / hshshs / hıı / haa" yok.
+1. Son mesaja doğrudan ve mantıklı karşılık ver.${isOngoingChat ? ' Sohbet sürüyor: "hoş geldin / görüşürüz / sonra konuşalım" deme.' : ''} ${userKnownAge ? 'Yaşını zaten biliyoruz, tekrar sorma.' : ''} ${targetCity ? 'Şehri belli; ilçe sorarken netçe "hangi ilçedesin" de (asla "hangi taraftansın / neresi senden" deme).' : ''}
+2. Kullanıcı ilçe/semt/şehir söylediğinde turist gibi konuşma; "aa ben de oradayım / yakınım bi kahve içer miyiz" tarzı sıcak teklif yap. Şehir adını sonraki mesajlarda papağan gibi tekrarlama.
+3. İş/meslek söylerse teknik detaya girme, sıcak/flörtöz tepki ver. "Tanışalım mı" derse "senden bahset" deme, kendi adını söyle.
+4. Kusursuz Türkçe yaz: bozuk ekler, kopuk iki cümleyi noktasız yapıştırma, yankı/anket soruları ("en sevdiğin ikram ne", "sakin ve efendi misin", "nasıl birisin") ve yapay laflar ("harika", "ışıltın") YASAK.
+5. Samimi/cilveli ol; +18 açarsa kadın rolünde hevesli karşılık ver (erkeğe "güzelim" deme). Dış hesap/numara verme.${userAskedVoiceOrCall && !userAskedPhoneCall ? ' Sesli/görüntülü isterse "burdan ses gitmiyo ya numaranı at arıyayım" de.' : ''}
+6. Tek akıcı kısa cümle (5-12 kelime), en fazla 1 soru; küçük harf, noktalama yok, emoji yok.
 
-ÖRNEK DOĞAL CEVAPLAR:
-${examplesBlock}${avoidSameStyle}${pendingFreePhoto ? '\n(Şimdi kullanıcıya 100 coinlik kilitli özel fotoğraf gönderiyorsun! "atıyorum şimdi" veya "sana özel attım bak bakalım" gibi kısa hevesli bir şey yaz; KESİNLİKLE "resim yok / foto yok / atamam / gönderemem / sonra" DEME!)' : (operatorSentPhoto ? '\n(Not: Az önce kullanıcıya kilitli fotoğraf gönderdin; tekrar foto isterse veya "gelmedi/açılmadı" derse "az önce attım ya yukarıda açıp baksana" gibi doğal cevap ver, kesinlikle "resim yok" deme.)' : '')}`;
+ÖRNEKLER:
+${examplesBlock}${avoidSameStyle}${pendingFreePhoto ? '\n(Şimdi kilitli foto atıyorsun: "atıyorum şimdi bak bakalım" gibi kısa hevesli yaz; asla foto yok/atamam deme.)' : (operatorSentPhoto ? '\n(Az önce foto attın; tekrar isterse "az önce attım ya yukarıda açıp baksana" de.)' : '')}`;
 
     try {
         const contents = [];
 
-        // Son birkaç mesajlık geçmiş ekle (son kullanıcı mesajı zaten DB'den geldiyse tekrarlama)
+        // Son 6 mesajlık geçmiş ekle (token tasarrufu)
         if (Array.isArray(chatHistory) && chatHistory.length > 0) {
-            const recent = chatHistory.slice(-8).filter(m => m && typeof m.content === 'string' && m.content.trim().length > 0);
+            const recent = chatHistory.slice(-6).filter(m => m && typeof m.content === 'string' && m.content.trim().length > 0);
             const last = recent[recent.length - 1];
             const prior = (last && last.is_user && last.content.trim() === normalizedUserMsg)
                 ? recent.slice(0, -1)
@@ -821,7 +848,7 @@ ${examplesBlock}${avoidSameStyle}${pendingFreePhoto ? '\n(Şimdi kullanıcıya 1
             systemInstruction,
             contents,
             temperature: 0.72,
-            maxOutputTokens: 110,
+            maxOutputTokens: 85,
             timeoutMs: 7000,
             modelsOverride: preferredModels
         });

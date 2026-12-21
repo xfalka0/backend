@@ -15,6 +15,7 @@ router.get('/users', authenticateToken, authorizeRole('admin', 'super_admin'), a
                    r.username as referred_by_username
             FROM users u
             LEFT JOIN users r ON u.referred_by::text = r.id::text
+            WHERE COALESCE(u.account_status, 'active') <> 'deleted'
             ORDER BY u.created_at DESC
         `);
         res.json(result.rows);

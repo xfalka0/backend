@@ -25,11 +25,17 @@ class MainActivity : ReactActivity() {
     // avoiding per-layout ViewTreeObserver.OnGlobalLayoutListener decorView tree traversals.
 
     // Intercept hardware and gesture back presses on Android 13+ / 14+ / 15+ / 16+
+    // Guard against re-entrancy: customDelegate.onBackPressed() can invoke
+    // invokeDefaultOnBackPressed() -> onBackPressedDispatcher.onBackPressed(),
+    // which would otherwise recurse infinitely into handleOnBackPressed() (StackOverflowError).
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
-        if (customDelegate?.onBackPressed() != true) {
-          isEnabled = false
-          onBackPressedDispatcher.onBackPressed()
+        isEnabled = false
+        try {
+          if (customDelegate?.onBackPressed() != true) {
+            onBackPressedDispatcher.onBackPressed()
+          }
+        } finally {
           isEnabled = true
         }
       }

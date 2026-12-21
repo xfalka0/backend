@@ -168,7 +168,7 @@ router.get('/summary', async (req, res) => {
  */
 async function queryCustomers({ search = '', segment = 'all', packageFilter = '', minSpent = 0, sortBy = 'real_spent_desc', limit = 50, offset = 0 }) {
     const params = [];
-    const whereClauses = ["u.role = 'user'"];
+    const whereClauses = ["u.role = 'user'", "COALESCE(u.account_status, 'active') <> 'deleted'"];
 
     if (search && search.trim()) {
         params.push(`%${search.trim()}%`);

@@ -172,7 +172,7 @@ const PHOTO_ALREADY_SENT_RESPONSES = [
     'yukarıda attım ya bakmadın mı hala'
 ];
 
-const PHOTO_REQUEST_REGEX = /(?:(?:foto|foton|fotoğraf|fotograf|resim|resmin|resm|selfie|poz|halini|hâlini|kendini|yüzünü|vücudunu).{0,20}(?:at|atsana|atabilir|atar\s*mısın|gönder|gönderir|gondersene|yolla|yollasana|göster|görsem|göreyim|görebilir|görmek\s*ist|istiyorum|paylaş|var\s*mı|yok\s*mu)|(?:anlık|şimdiki|şu\s*an(?:ki)?).{0,15}(?:foto|foton|resm|resim|resmin|halin|hâlin))/i;
+const PHOTO_REQUEST_REGEX = /(?:(?:foto|foton|fotoğraf|fotograf|resim|resmin|resm|selfie|poz|halini|hâlini|kendini|yüzünü|vücudunu).{0,20}(?:at|atsan|atsana|atabilir|atar\s*mısın|gönder|göndersen|gondersen|gönderir|gondersene|yolla|yollasan|yollasana|göster|görsem|görsek|göreyim|görebilir|görmek\s*ist|istiyorum|paylaş|var\s*mı|yok\s*mu)|(?:anlık|şimdiki|şu\s*an(?:ki)?).{0,15}(?:foto|foton|resm|resim|resmin|halin|hâlin))/i;
 const SUSPICION_REGEX = /(bot musun|yapay zeka|site çalışanı|çalışanımısın|çalışanı mısın|kontür bitene|para tuzağı|sahte|dolandırıcı)/i;
 const SUSPICION_RESPONSES = [
     'ayy çok ayıp kırdın beni şaka mısın',
@@ -251,6 +251,14 @@ function pickFallbackResponse(userMessage = '', date = new Date(), chatHistory =
     }
     if (testUserRegex(rawMsg, COIN_EXHAUSTED_USER_REGEX)) {
         return COIN_STALL_RESPONSES[Math.floor(Math.random() * COIN_STALL_RESPONSES.length)];
+    }
+    if (testUserRegex(rawMsg, /\b(?:anlamad[ıi]m|ne\s+demek|ne\s+dedin|nasıl\s+yani)\b/i)) {
+        const clarifyPool = [
+            'neyi anlamadın canım söyle bakalım',
+            'boşver onu sen şu an napıyosun',
+            'kısaca biraz sohbet edelim dedim yanlış mı anladın'
+        ];
+        return clarifyPool[Math.floor(Math.random() * clarifyPool.length)];
     }
 
     const priorOpTexts = new Set(
@@ -386,10 +394,10 @@ async function callOpenRouterWithFallback({ apiKeys, systemInstruction, contents
 
     const configuredModel = String(process.env.OPENROUTER_MODEL || '').trim();
     const defaultModels = [
-        'google/gemini-2.5-flash-lite',
         'google/gemini-2.0-flash-001',
+        'google/gemini-2.5-flash',
         'openai/gpt-4.1-mini',
-        'google/gemini-2.5-flash'
+        'openai/gpt-4.1'
     ];
     const models = Array.isArray(modelsOverride) && modelsOverride.length > 0
         ? modelsOverride
@@ -739,6 +747,14 @@ async function generateAiReplyImpl({ operator, targetUser = null, userMessage, c
         return src[Math.floor(Math.random() * src.length)];
     };
 
+    // If a locked photo is about to be sent right after this message, ALWAYS send a matching photo caption (0-token & prevents "ne resmi canım" bug)
+    if (pendingFreePhoto) {
+        const caption = pickUniqueFromPool(PHOTO_DELIVERY_CAPTIONS);
+        rememberAiReply(caption, targetUser?.id);
+        console.log(`[AI_CHAT] 0-token kilitli foto başlığı: "${caption}"`);
+        return caption;
+    }
+
     if (!pendingFreePhoto && testUserRegex(normalizedUserMsg, SUSPICION_REGEX)) {
         const reply = pickUniqueFromPool(SUSPICION_RESPONSES);
         rememberAiReply(reply, targetUser?.id);
@@ -806,7 +822,7 @@ KURALLAR:
 1. Son mesaja doğrudan ve mantıklı karşılık ver.${isOngoingChat ? ' Sohbet sürüyor: "hoş geldin / görüşürüz / sonra konuşalım" deme.' : ''} ${userKnownAge ? 'Yaşını zaten biliyoruz, tekrar sorma.' : ''} ${targetCity ? 'Şehri belli; ilçe sorarken netçe "hangi ilçedesin" de (asla "hangi taraftansın / neresi senden" deme).' : ''}
 2. Kullanıcı ilçe/semt/şehir söylediğinde turist gibi konuşma; "aa ben de oradayım / yakınım bi kahve içer miyiz" tarzı sıcak teklif yap. Şehir adını sonraki mesajlarda papağan gibi tekrarlama.
 3. İş/meslek söylerse teknik detaya girme, sıcak/flörtöz tepki ver. "Tanışalım mı" derse "senden bahset" deme, kendi adını söyle.
-4. Kusursuz Türkçe yaz: bozuk ekler, kopuk iki cümleyi noktasız yapıştırma, yankı/anket soruları ("en sevdiğin ikram ne", "sakin ve efendi misin", "nasıl birisin") ve yapay laflar ("harika", "ışıltın") YASAK.
+4. Kusursuz Türkçe yaz ve Türkçe karakterleri (ü, ö, ş, ç, ğ, ı) eksiksiz kullan; bozuk ekler, kopuk iki cümleyi noktasız yapıştırma, yankı/anket soruları ("en sevdiğin ikram ne", "sakin ve efendi misin", "nasıl birisin") ve yapay laflar ("harika", "ışıltın") YASAK.
 5. Samimi/cilveli ol; +18 açarsa kadın rolünde hevesli karşılık ver (erkeğe "güzelim" deme). Dış hesap/numara verme.${userAskedVoiceOrCall && !userAskedPhoneCall ? ' Sesli/görüntülü isterse "burdan ses gitmiyo ya numaranı at arıyayım" de.' : ''}
 6. Tek akıcı kısa cümle (5-12 kelime), en fazla 1 soru; küçük harf, noktalama yok, emoji yok.
 

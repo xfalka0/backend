@@ -395,7 +395,7 @@ router.put('/:id/profile', authenticateToken, async (req, res) => {
 });
 */
 
-// DELETE USER (Self or Admin)
+// DELETE USER (Self or Admin) — purges chats, messages, interactions, and hides/removes user completely
 router.delete('/:id', authenticateToken, async (req, res) => {
     const id = req.params.id === 'me' ? req.user.id : req.params.id;
     if (req.user.id.toString() !== id.toString() && req.user.role !== 'admin' && req.user.role !== 'super_admin') {
@@ -405,38 +405,102 @@ router.delete('/:id', authenticateToken, async (req, res) => {
         await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP');
         await db.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS account_status VARCHAR(50) DEFAULT 'active'");
         await db.query('BEGIN');
-        const result = await db.query(
-            `UPDATE users 
-             SET account_status = 'deleted', 
-                 username = LEFT('del_' || REPLACE(id::text, '-', '') || '_' || EXTRACT(EPOCH FROM NOW())::bigint, 50),
-                 display_name = 'Silinmiş Hesap',
-                 name = 'Silinmiş Hesap',
-                 bio = NULL,
-                 email = NULL,
-                 phone = NULL,
-                 avatar_url = NULL,
-                 device_id = NULL,
-                 push_token = NULL,
-                 deleted_at = NOW()
-             WHERE id = $1 RETURNING id`,
-            [id]
-        );
-        if (result.rowCount === 0) { 
-            await db.query('ROLLBACK'); 
-            return res.status(404).json({ error: 'Kullanıcı bulunamadı.' }); 
+
+        const existsRes = await db.query('SELECT id FROM users WHERE id = $1 LIMIT 1', [id]);
+        if (existsRes.rowCount === 0) {
+            await db.query('ROLLBACK');
+            return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
         }
 
-        await db.query('SAVEPOINT sp_cleanup');
+        // Helper: run optional table cleanup safely inside transaction without aborting on missing tables
+        const safeDelete = async (sql, params) => {
+            await db.query('SAVEPOINT sp_del_step');
+            try {
+                await db.query(sql, params);
+                await db.query('RELEASE SAVEPOINT sp_del_step');
+            } catch (_) {
+                await db.query('ROLLBACK TO SAVEPOINT sp_del_step');
+            }
+        };
+
+        // 1. Delete all chat-dependent records, messages, and chats completely
+        await safeDelete(
+            'DELETE FROM regular_customer_chats WHERE chat_id IN (SELECT id FROM chats WHERE user_id = $1 OR operator_id = $1)',
+            [id]
+        );
+        await safeDelete(
+            'DELETE FROM chat_streaks WHERE user_id::text = $1::text OR operator_id::text = $1::text',
+            [id]
+        );
+        await safeDelete(
+            'DELETE FROM messages WHERE chat_id IN (SELECT id FROM chats WHERE user_id = $1 OR operator_id = $1) OR sender_id = $1',
+            [id]
+        );
+        await safeDelete('DELETE FROM chats WHERE user_id = $1 OR operator_id = $1', [id]);
+
+        // 2. Delete all user social/activity/session records
+        await safeDelete('DELETE FROM favorites WHERE user_id = $1 OR target_user_id = $1', [id]);
+        await safeDelete('DELETE FROM blocks WHERE blocker_id = $1 OR blocked_id = $1', [id]);
+        await safeDelete('DELETE FROM likes WHERE user_id = $1 OR target_user_id = $1', [id]);
+        await safeDelete('DELETE FROM swipes WHERE swiper_id = $1 OR swiped_id = $1', [id]);
+        await safeDelete('DELETE FROM notifications WHERE user_id = $1', [id]);
+        await safeDelete('DELETE FROM daily_login_streaks WHERE user_id::text = $1::text', [id]);
+        await safeDelete('DELETE FROM stories WHERE user_id = $1', [id]);
+        await safeDelete('DELETE FROM posts WHERE user_id = $1', [id]);
+        await safeDelete('DELETE FROM comments WHERE user_id = $1', [id]);
+        await safeDelete('DELETE FROM mines_game_sessions WHERE user_id::text = $1::text', [id]);
+        await safeDelete('DELETE FROM retention_push_logs WHERE user_id::text = $1::text', [id]);
+
+        // 3. Check if user has real completed payments (preserve revenue history if so; otherwise hard-delete user row)
+        let hasPayments = false;
+        await db.query('SAVEPOINT sp_pay_check');
         try {
-            await db.query('DELETE FROM favorites WHERE user_id = $1 OR target_user_id = $1', [id]);
-            await db.query('DELETE FROM blocks WHERE blocker_id = $1 OR blocked_id = $1', [id]);
-        } catch (cleanupErr) {
-            await db.query('ROLLBACK TO SAVEPOINT sp_cleanup');
-            console.warn('Delete User cleanup warning:', cleanupErr.message);
+            const payCheck = await db.query(
+                "SELECT 1 FROM payments WHERE user_id::text = $1::text AND COALESCE(status, 'completed') IN ('completed', 'completed_vip') LIMIT 1",
+                [id]
+            );
+            hasPayments = payCheck.rowCount > 0;
+            await db.query('RELEASE SAVEPOINT sp_pay_check');
+        } catch (_) {
+            await db.query('ROLLBACK TO SAVEPOINT sp_pay_check');
+        }
+
+        let hardDeleted = false;
+        if (!hasPayments) {
+            await db.query('SAVEPOINT sp_hard_delete');
+            try {
+                await db.query('DELETE FROM payments WHERE user_id::text = $1::text', [id]);
+                await db.query('DELETE FROM transactions WHERE user_id::text = $1::text', [id]);
+                await db.query('DELETE FROM users WHERE id = $1', [id]);
+                await db.query('RELEASE SAVEPOINT sp_hard_delete');
+                hardDeleted = true;
+            } catch (_) {
+                await db.query('ROLLBACK TO SAVEPOINT sp_hard_delete');
+            }
+        }
+
+        if (!hardDeleted) {
+            // Anonymize & mark deleted (hidden across all admin lists, revenue totals preserved)
+            await db.query(
+                `UPDATE users
+                 SET account_status = 'deleted',
+                     username = LEFT('del_' || REPLACE(id::text, '-', '') || '_' || EXTRACT(EPOCH FROM NOW())::bigint, 50),
+                     display_name = 'Silinmiş Hesap',
+                     name = 'Silinmiş Hesap',
+                     bio = NULL,
+                     email = NULL,
+                     phone = NULL,
+                     avatar_url = NULL,
+                     device_id = NULL,
+                     push_token = NULL,
+                     deleted_at = NOW()
+                 WHERE id = $1`,
+                [id]
+            );
         }
 
         await db.query('COMMIT');
-        res.json({ success: true, message: 'Hesap başarıyla silindi.' });
+        res.json({ success: true, hardDeleted, message: 'Hesap ve tüm mesajlar kalıcı olarak silindi.' });
     } catch (err) {
         try { await db.query('ROLLBACK'); } catch (_) {}
         console.error('Delete User Error in userRoutes:', err.message);

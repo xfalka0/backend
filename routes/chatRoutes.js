@@ -284,7 +284,7 @@ router.get('/admin/regulars', authenticateToken, authorizeRole('admin', 'super_a
                 TRUE as is_regular_customer
             FROM regular_customer_chats rc
             JOIN chats c ON c.id = rc.chat_id
-            LEFT JOIN users u ON c.user_id = u.id
+            JOIN users u ON c.user_id = u.id AND COALESCE(u.account_status, 'active') <> 'deleted'
             LEFT JOIN users op ON c.operator_id = op.id
             LEFT JOIN LATERAL (
                 SELECT content, content_type, sender_id, created_at
@@ -318,6 +318,7 @@ router.get('/admin/unanswered', authenticateToken, authorizeRole('admin', 'super
                        lm.sender_id AS last_message_sender_id,
                        lm.created_at AS last_message_time
                 FROM chats c
+                JOIN users cu ON cu.id = c.user_id AND COALESCE(cu.account_status, 'active') <> 'deleted'
                 JOIN LATERAL (
                     SELECT m.content, m.content_type, m.sender_id, m.created_at
                     FROM messages m
@@ -905,8 +906,8 @@ router.get('/admin', authenticateToken, authorizeRole('admin', 'super_admin', 'o
         await ensureRegularCustomersSchema();
         let query = ADMIN_CHAT_SELECT;
         const params = [];
-        // Keep newest messages strictly at the top across all chats
-        query += ` WHERE EXISTS (SELECT 1 FROM messages m WHERE m.chat_id = c.id) `;
+        // Keep newest messages strictly at the top across all active (non-deleted) user chats
+        query += ` WHERE u.id IS NOT NULL AND COALESCE(u.account_status, 'active') <> 'deleted' AND EXISTS (SELECT 1 FROM messages m WHERE m.chat_id = c.id) `;
         query += ` ORDER BY COALESCE(lm.created_at, c.last_message_at) DESC NULLS LAST
             LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
         params.push(limit, offset);

@@ -899,8 +899,9 @@ router.post('/admin/compose/send', authenticateToken, authorizeRole('admin', 'su
 
 // GET ALL CHATS (Admin)
 router.get('/admin', authenticateToken, authorizeRole('admin', 'super_admin', 'operator', 'moderator', 'staff'), async (req, res) => {
-    const limit = parseInt(req.query.limit) || 100;
-    const offset = parseInt(req.query.offset) || 0;
+    const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 100));
+    const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
+    const search = String(req.query.search || '').trim();
 
     try {
         await ensureRegularCustomersSchema();
@@ -908,6 +909,17 @@ router.get('/admin', authenticateToken, authorizeRole('admin', 'super_admin', 'o
         const params = [];
         // Keep newest messages strictly at the top across all active (non-deleted) user chats
         query += ` WHERE u.id IS NOT NULL AND COALESCE(u.account_status, 'active') <> 'deleted' AND EXISTS (SELECT 1 FROM messages m WHERE m.chat_id = c.id) `;
+        if (search) {
+            params.push(`%${search}%`);
+            const idx = params.length;
+            query += ` AND (
+                COALESCE(u.display_name, '') ILIKE $${idx}
+                OR COALESCE(u.username, '') ILIKE $${idx}
+                OR COALESCE(u.email, '') ILIKE $${idx}
+                OR COALESCE(op.display_name, '') ILIKE $${idx}
+                OR COALESCE(op.username, '') ILIKE $${idx}
+            ) `;
+        }
         query += ` ORDER BY COALESCE(lm.created_at, c.last_message_at) DESC NULLS LAST
             LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
         params.push(limit, offset);

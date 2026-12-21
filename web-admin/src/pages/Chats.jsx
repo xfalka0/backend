@@ -199,6 +199,9 @@ const Chats = () => {
     const [lockedImageCost, setLockedImageCost] = useState(200);
     const CHATS_PER_PAGE = 10;
     const [chatPage, setChatPage] = useState(0);
+    const [chatSearch, setChatSearch] = useState('');
+    const [chatSearchResults, setChatSearchResults] = useState([]);
+    const [chatSearchLoading, setChatSearchLoading] = useState(false);
     const [hasMoreServerChats, setHasMoreServerChats] = useState(true);
     const [initialChatsLoading, setInitialChatsLoading] = useState(true);
     const [loadingMoreChats, setLoadingMoreChats] = useState(false);
@@ -1384,11 +1387,63 @@ const Chats = () => {
         }
     };
 
-    const maxChatPage = Math.max(0, Math.ceil(chats.length / CHATS_PER_PAGE) - 1);
+    // Debounced server-side search for older chats not in initial loaded slice
+    useEffect(() => {
+        const q = chatSearch.trim();
+        if (q.length < 2) {
+            setChatSearchResults([]);
+            setChatSearchLoading(false);
+            return;
+        }
+        let cancelled = false;
+        setChatSearchLoading(true);
+        const timer = setTimeout(async () => {
+            try {
+                const res = await axios.get(`${API_URL}/api/chats/admin`, {
+                    params: { search: q, limit: 40, offset: 0 },
+                    headers: { Authorization: `Bearer ${token}` }
+                });
+                if (!cancelled && Array.isArray(res.data)) {
+                    setChatSearchResults(res.data);
+                }
+            } catch (_) {
+                if (!cancelled) setChatSearchResults([]);
+            } finally {
+                if (!cancelled) setChatSearchLoading(false);
+            }
+        }, 280);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [chatSearch, token]);
+
+    const visibleChats = React.useMemo(() => {
+        const q = chatSearch.trim().toLowerCase();
+        if (!q) return chats;
+        const localMatches = chats.filter((c) =>
+            String(c.user_name || '').toLowerCase().includes(q) ||
+            String(c.user_email || '').toLowerCase().includes(q) ||
+            String(c.operator_name || '').toLowerCase().includes(q) ||
+            String(c.last_message || '').toLowerCase().includes(q)
+        );
+        if (chatSearchResults.length === 0) return localMatches;
+        const seen = new Set(localMatches.map((c) => String(c.id)));
+        const merged = [...localMatches];
+        for (const r of chatSearchResults) {
+            if (!seen.has(String(r.id))) {
+                seen.add(String(r.id));
+                merged.push(r);
+            }
+        }
+        return merged;
+    }, [chats, chatSearch, chatSearchResults]);
+
+    const maxChatPage = Math.max(0, Math.ceil(visibleChats.length / CHATS_PER_PAGE) - 1);
     const safeChatPage = Math.min(chatPage, maxChatPage);
     const paginatedChats = React.useMemo(() => {
-        return chats.slice(safeChatPage * CHATS_PER_PAGE, (safeChatPage + 1) * CHATS_PER_PAGE);
-    }, [chats, safeChatPage]);
+        return visibleChats.slice(safeChatPage * CHATS_PER_PAGE, (safeChatPage + 1) * CHATS_PER_PAGE);
+    }, [visibleChats, safeChatPage]);
 
     // Performance Optimization: Memoize the chat list to prevent re-rendering on every keystroke
     const memoizedChatList = React.useMemo(() => {
@@ -2314,6 +2369,37 @@ const Chats = () => {
                     </div>
                 ) : (
                     <>
+                        <div className="px-3 py-2.5 border-b border-white/[0.06] bg-white/[0.02] flex items-center gap-2 shrink-0">
+                            <div className="relative flex-1 flex items-center">
+                                <svg className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" />
+                                </svg>
+                                <input
+                                    type="text"
+                                    value={chatSearch}
+                                    onChange={(e) => {
+                                        setChatSearch(e.target.value);
+                                        setChatPage(0);
+                                        if (chatListRef.current) chatListRef.current.scrollTop = 0;
+                                    }}
+                                    placeholder="Kullanıcı adı, e-posta veya operatör ara..."
+                                    className="w-full bg-white/[0.05] hover:bg-white/[0.08] focus:bg-white/[0.1] border border-white/[0.1] focus:border-violet-400/50 rounded-xl pl-8 pr-8 py-1.5 text-xs text-white placeholder:text-slate-400 focus:outline-none transition"
+                                />
+                                {chatSearch && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setChatSearch('');
+                                            setChatPage(0);
+                                        }}
+                                        title="Aramayı Temizle"
+                                        className="absolute right-2 w-5 h-5 rounded-md bg-white/[0.08] hover:bg-white/[0.16] text-slate-300 hover:text-white flex items-center justify-center text-xs cursor-pointer"
+                                    >
+                                        ×
+                                    </button>
+                                )}
+                            </div>
+                        </div>
                         <div
                             ref={chatListRef}
                             className="flex-1 overflow-y-auto md:flex md:flex-col md:overflow-y-auto pb-2 md:pb-0"
@@ -2323,16 +2409,20 @@ const Chats = () => {
                                 <div className="flex-1 min-h-[260px] flex flex-col items-center justify-center p-6">
                                     <HeartLoader size={46} label="Sohbetler yükleniyor..." />
                                 </div>
+                            ) : chatSearch.trim() && visibleChats.length === 0 ? (
+                                <div className="p-8 text-center text-xs text-slate-400">
+                                    {chatSearchLoading ? 'Aranıyor...' : `"${chatSearch.trim()}" için sohbet bulunamadı.`}
+                                </div>
                             ) : (
                                 memoizedChatList
                             )}
-                            {loadingMoreChats && (
+                            {loadingMoreChats && !chatSearch.trim() && (
                                 <div className="p-3 text-center text-[11px] font-bold text-slate-500 animate-pulse uppercase tracking-widest">
                                     Daha fazla sohbet yükleniyor...
                                 </div>
                             )}
                         </div>
-                        {chats.length > 0 && (
+                        {visibleChats.length > 0 && (
                             <div className="px-3 py-2.5 border-t border-white/[0.08] bg-white/[0.03] backdrop-blur-xl flex items-center justify-between gap-2 shrink-0">
                                 <button
                                     type="button"
@@ -2347,7 +2437,7 @@ const Chats = () => {
                                 </button>
                                 <div className="flex items-center gap-1.5">
                                     <span className="text-[11px] font-bold text-slate-300/90 tabular-nums">
-                                        Sayfa {safeChatPage + 1} · {safeChatPage * CHATS_PER_PAGE + 1}–{Math.min((safeChatPage + 1) * CHATS_PER_PAGE, chats.length)}
+                                        Sayfa {safeChatPage + 1} · {safeChatPage * CHATS_PER_PAGE + 1}–{Math.min((safeChatPage + 1) * CHATS_PER_PAGE, visibleChats.length)}
                                     </span>
                                     {safeChatPage > 0 && (
                                         <button
@@ -2365,10 +2455,10 @@ const Chats = () => {
                                 </div>
                                 <button
                                     type="button"
-                                    disabled={safeChatPage >= maxChatPage && !(chats.length >= 50 && hasMoreServerChats)}
+                                    disabled={safeChatPage >= maxChatPage && (Boolean(chatSearch.trim()) || !(chats.length >= 50 && hasMoreServerChats))}
                                     onClick={() => {
                                         const nextPage = safeChatPage + 1;
-                                        const needMore = (nextPage + 1) * CHATS_PER_PAGE > chats.length && chats.length >= 50 && hasMoreServerChats;
+                                        const needMore = !chatSearch.trim() && (nextPage + 1) * CHATS_PER_PAGE > chats.length && chats.length >= 50 && hasMoreServerChats;
                                         if (needMore && !isFetchingChatsRef.current) {
                                             fetchChats(chats.length, true);
                                         }

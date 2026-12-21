@@ -6,13 +6,13 @@ const { onChatMessagePersisted } = require('./chatEngagementHooks');
 const { isFemaleGender, NON_FEMALE_USER_SQL } = require('../utils/helpers');
 const { resolveMessageForClient } = require('./r2StorageService');
 
-// Zamandan bağımsız flörtöz kısa mesaj havuzu (noktalamasız, tamamen küçük harf)
+// Zamandan bağımsız flörtöz kısa mesaj havuzu (noktalamasız, tamamen küçük harf — "iyiyim" içermez!)
 const TIMELESS_FALLBACKS = [
     'selam naber nasıl gidiyo',
-    'iyiyim uzanıyorum öyle sen napıyosun',
     'kahve içiyorum şimdi sen neler yapıyosun',
     'canım sıkıldı biraz konuşalım mı',
-    'buralardayım öyle senin günün nasıl geçiyo'
+    'buralardayım öyle senin günün nasıl geçiyo',
+    'müsait misin biraz sohbet edelim mi'
 ];
 
 // Sadece geç gece saatlerinde (23:00 - 05:00 TR) havuza eklenen mesajlar
@@ -266,8 +266,8 @@ function pickFallbackResponse(userMessage = '', date = new Date(), chatHistory =
             ? chatHistory.filter(m => !m?.is_user && m?.content).map(m => String(m.content).toLowerCase().trim())
             : []
     );
-    const greetClean = rawMsg.replace(/\p{Extended_Pictographic}/gu, '').trim();
-    if (testUserRegex(greetClean, /^(selam+|selamlar|slm+|merhaba+|merhabalar|mrb+|hey+|hi+)[!?. ]*$/i)) {
+    const greetClean = rawMsg.replace(/\p{Extended_Pictographic}/gu, '').replace(/[.,!?]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (testUserRegex(greetClean, /^(?:selam+|selamlar|slm+|merhaba+|merhabalar|mrb+|hey+|hi+|günaydın|tünaydın|iyi\s+günler|iyi\s+akşamlar|iyi\s+geceler)(?:\s+(?:can[ıi]m|cnm|tatl[ıi]m|güzelim|aşk[ıi]m|bebeğim|hayat[ıi]m|bal[ıi]m|gülüm|prenses|han[ıi]mefendi|efendim))?$/i)) {
         const simpleGreetings = ['selam naber', 'selam naber nasıl gidiyo', 'merhaba nasıl gidiyo', 'selam napıyosun'];
         const freshGreet = simpleGreetings.filter(item => !priorOpTexts.has(item));
         const gPool = freshGreet.length > 0 ? freshGreet : simpleGreetings;
@@ -677,8 +677,9 @@ async function generateAiReplyImpl({ operator, targetUser = null, userMessage, c
 
     const normalizedUserMsg = (userMessage || 'selam').trim();
     const userMsgNoEmoji = normalizedUserMsg.replace(/\p{Extended_Pictographic}/gu, '').trim();
+    const userMsgGreetNorm = userMsgNoEmoji.replace(/[.,!?]+/g, ' ').replace(/\s+/g, ' ').trim();
     const userUsedEmoji = /\p{Extended_Pictographic}/u.test(normalizedUserMsg);
-    const isPureGreeting = testUserRegex(userMsgNoEmoji, /^(selam+|selamlar|slm+|merhaba+|merhabalar|mrb+|hey+|hi+)[!?. ]*$/i);
+    const isPureGreeting = testUserRegex(userMsgGreetNorm, /^(?:selam+|selamlar|slm+|merhaba+|merhabalar|mrb+|hey+|hi+|günaydın|tünaydın|iyi\s+günler|iyi\s+akşamlar|iyi\s+geceler)(?:\s+(?:can[ıi]m|cnm|tatl[ıi]m|güzelim|aşk[ıi]m|bebeğim|hayat[ıi]m|bal[ıi]m|gülüm|prenses|han[ıi]mefendi|efendim))?$/i);
     const personaCity = targetCity || opCity;
     const userAskedPhoto = testUserRegex(normalizedUserMsg, PHOTO_REQUEST_REGEX);
     const userAskedPhoneCall = testUserRegex(normalizedUserMsg, CALL_REQUEST_REGEX);

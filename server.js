@@ -2260,42 +2260,80 @@ app.get('/api/admin/fix-genders', authenticateToken, authorizeRole('admin', 'sup
     }
 });
 
+let adminPaymentsCache = { data: null, limit: 0, expiresAt: 0 };
+let adminPaymentsIdxEnsured = false;
+
+function ensurePaymentsPerfIndexesOnce() {
+    if (adminPaymentsIdxEnsured) return;
+    adminPaymentsIdxEnsured = true;
+    setImmediate(() => {
+        db.query('CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_payments_created_at_desc ON payments (created_at DESC)').catch(() => {});
+        db.query('CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_chats_user_id_text ON chats ((user_id::text))').catch(() => {});
+        db.query('CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_messages_chat_created_desc ON messages (chat_id, created_at DESC)').catch(() => {});
+    });
+}
+
 app.get('/api/admin/payments', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator'), async (req, res) => {
     try {
+        ensurePaymentsPerfIndexesOnce();
         await ensureMessageAttributionColumns().catch((e) => console.warn('[ADMIN_PAYMENTS] ensureMessageAttributionColumns warn:', e.message));
-        const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 200));
+        const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 100));
+        const forceRefresh = req.query.refresh === '1';
+
+        if (!forceRefresh && adminPaymentsCache.data && adminPaymentsCache.limit === limit && Date.now() < adminPaymentsCache.expiresAt) {
+            return res.json(adminPaymentsCache.data);
+        }
+
+        // Materialize ONLY the top-N recent payments first so LATERAL attribution never scans the entire payments table
+        const baseCtes = `
+            WITH recent_payments AS MATERIALIZED (
+                SELECT *
+                FROM payments
+                ORDER BY created_at DESC
+                LIMIT $1
+            ),
+            pkg_by_price AS (
+                SELECT DISTINCT ON (price::numeric) price::numeric AS price_num, name
+                FROM coin_packages
+                ORDER BY price::numeric, id ASC
+            )
+        `;
         const baseSelect = `
-            SELECT 
-                p.*, 
-                COALESCE(u.display_name, u.username, 'Bilinmeyen') as user_name, 
+            SELECT
+                p.*,
+                COALESCE(u.display_name, u.username, 'Bilinmeyen') as user_name,
                 u.email,
                 COALESCE(p.coin_amount, cp.coins, 0) as coin_amount,
-                COALESCE(p.package_name_snapshot, cp.name, (SELECT name FROM coin_packages WHERE price::numeric = p.amount::numeric LIMIT 1), CONCAT(COALESCE(p.coin_amount, cp.coins, 0), ' Coin')) as package_name
+                COALESCE(p.package_name_snapshot, cp.name, pbp.name, CONCAT(COALESCE(p.coin_amount, cp.coins, 0), ' Coin')) as package_name
         `;
         try {
             const query = `
+                ${baseCtes}
                 ${baseSelect},
                 ${PAYMENT_ATTRIBUTION_SELECT}
-                FROM payments p
-                LEFT JOIN users u ON p.user_id::text = u.id::text
-                LEFT JOIN coin_packages cp ON p.package_id::text = cp.id::text
+                FROM recent_payments p
+                LEFT JOIN users u ON p.user_id = u.id
+                LEFT JOIN coin_packages cp ON p.package_id = cp.id
+                LEFT JOIN pkg_by_price pbp ON p.package_name_snapshot IS NULL AND cp.name IS NULL AND pbp.price_num = p.amount::numeric
                 ${PAYMENT_ATTRIBUTION_LATERAL_SQL}
                 ORDER BY p.created_at DESC
-                LIMIT $1
             `;
             const result = await db.query(query, [limit]);
+            adminPaymentsCache = { data: result.rows, limit, expiresAt: Date.now() + 8000 };
             return res.json(result.rows);
         } catch (attrErr) {
             console.error('[ADMIN_PAYMENTS] Attribution query failed, using fallback:', attrErr.message);
             const fallbackQuery = `
+                ${baseCtes}
                 ${baseSelect}
-                FROM payments p
+                FROM recent_payments p
                 LEFT JOIN users u ON p.user_id::text = u.id::text
                 LEFT JOIN coin_packages cp ON p.package_id::text = cp.id::text
+                LEFT JOIN pkg_by_price pbp ON p.package_name_snapshot IS NULL AND cp.name IS NULL AND pbp.price_num = p.amount::numeric
                 ORDER BY p.created_at DESC
-                LIMIT $1
             `;
             const fallbackRes = await db.query(fallbackQuery, [limit]);
+            adminPaymentsCache = { data: fallbackRes.rows, limit, expiresAt: Date.now() + 8000 };
             return res.json(fallbackRes.rows);
         }
     } catch (err) {

@@ -58,7 +58,21 @@ export default function PaymentsPage() {
 
     useEffect(() => {
         if (activeTab === 'transactions') {
-            fetchPayments();
+            // Instant render from short session cache if available, then refresh in background
+            let hadCache = false;
+            try {
+                const cachedRaw = sessionStorage.getItem('fiora_admin_payments_cache');
+                if (cachedRaw) {
+                    const cached = JSON.parse(cachedRaw);
+                    if (Array.isArray(cached?.rows) && cached.rows.length > 0 && Date.now() - Number(cached.ts || 0) < 120000) {
+                        setPayments(cached.rows);
+                        setLoading(false);
+                        hadCache = true;
+                    }
+                }
+            } catch (_) {}
+
+            fetchPayments(hadCache, false);
 
             const token = localStorage.getItem('token');
             const socket = io(SOCKET_URL, {
@@ -68,17 +82,17 @@ export default function PaymentsPage() {
 
             socket.on('new_payment', (data) => {
                 console.log('[PAYMENTS] Real-time payment notification received:', data);
-                fetchPayments(true);
+                fetchPayments(true, true);
             });
 
             socket.on('admin_payment_update', () => {
-                fetchPayments(true);
+                fetchPayments(true, true);
             });
 
-            // Automatic 10-second polling fail-safe
+            // Lightweight 45-second polling fail-safe (real-time updates already arrive over socket)
             const pollInterval = setInterval(() => {
-                fetchPayments(true);
-            }, 10000);
+                fetchPayments(true, false);
+            }, 45000);
 
             return () => {
                 socket.disconnect();
@@ -89,15 +103,20 @@ export default function PaymentsPage() {
         }
     }, [activeTab]);
 
-    const fetchPayments = async (isSilent = false) => {
+    const fetchPayments = async (isSilent = false, forceRefresh = false) => {
         if (!isSilent) setLoading(true);
         try {
             const token = localStorage.getItem('token');
-            const res = await axios.get(`${API_URL}/api/admin/payments`, {
+            const url = `${API_URL}/api/admin/payments?limit=100${forceRefresh ? '&refresh=1' : ''}`;
+            const res = await axios.get(url, {
                 headers: { Authorization: `Bearer ${token}` }
             });
-            setPayments(Array.isArray(res.data) ? res.data : []);
+            const rows = Array.isArray(res.data) ? res.data : [];
+            setPayments(rows);
             setPaymentsError(null);
+            try {
+                sessionStorage.setItem('fiora_admin_payments_cache', JSON.stringify({ ts: Date.now(), rows }));
+            } catch (_) {}
         } catch (err) {
             const msg = err.response?.data?.error || err.message || 'İşlemler yüklenemedi.';
             console.error("Fetch Payments Error:", msg, err);

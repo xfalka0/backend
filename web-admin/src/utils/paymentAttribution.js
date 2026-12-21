@@ -28,6 +28,13 @@ export function getAttributionSenderMeta(row) {
             subLabel: 'Personel',
         };
     }
+    if (source === 'system' || source === 'organic') {
+        return {
+            icon: '🌐',
+            label: 'Sistem',
+            badgeClass: 'bg-slate-700/60 text-slate-300 border-white/10',
+        };
+    }
     if (source === 'ai') {
         return {
             icon: '🤖',

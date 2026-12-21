@@ -72,13 +72,18 @@ const PAYMENT_ATTRIBUTION_SELECT = `
 `;
 
 const AUTOMATED_SENDER_SOURCES = "('auto_message', 'ai', 'locked_promo', 'first_buyer_promise', 'numara_hook', 'top_buyer_nudge')";
+const STAFF_ATTRIBUTION_WINDOW_HOURS = 6;
 
 /**
  * Shared attribution candidate picker for a given user UUID expression and payment timestamp expression.
- * Splits priority-0 (replied or recent staff message) and priority-1 (latest non-user message)
- * into two LIMIT 1 index probes so PostgreSQL stops early instead of scanning full chat history.
+ * Enforces a strict 6-hour window for staff commission attribution: if more than 6 hours have passed
+ * since the staff member's last message before the purchase, the sale is credited to the system (no staff).
  */
 function buildAttributionLateralSubquery(userIdExpr, paymentTimeExpr) {
+    const windowExpr = `(${paymentTimeExpr} - INTERVAL '${STAFF_ATTRIBUTION_WINDOW_HOURS} hours')`;
+    const isWithinStaffWindow = `picked.attr_message_at >= ${windowExpr}`;
+    const isStaffEligible = `picked.attr_staff_id IS NOT NULL AND ${isWithinStaffWindow}`;
+
     return `
         SELECT
             picked.attr_message_id,
@@ -86,8 +91,16 @@ function buildAttributionLateralSubquery(userIdExpr, paymentTimeExpr) {
             picked.attr_message_content,
             picked.attr_message_type,
             picked.attr_message_at,
-            picked.attr_source,
-            picked.attr_staff_id,
+            CASE
+                WHEN (picked.attr_staff_id IS NOT NULL OR COALESCE(picked.attr_source, 'staff') = 'staff')
+                 AND NOT (${isWithinStaffWindow})
+                THEN 'system'
+                ELSE picked.attr_source
+            END AS attr_source,
+            CASE
+                WHEN ${isStaffEligible} THEN picked.attr_staff_id
+                ELSE NULL
+            END AS attr_staff_id,
             COALESCE(NULLIF(st.email, ''), NULLIF(st.username, ''), st.display_name) AS attr_staff_name,
             st.email AS attr_staff_email,
             st.username AS attr_staff_username,
@@ -126,11 +139,9 @@ function buildAttributionLateralSubquery(userIdExpr, paymentTimeExpr) {
                         WHERE m.chat_id = c.id
                           AND m.sender_id::text <> (${userIdExpr})::text
                           AND m.created_at <= ${paymentTimeExpr}
+                          AND m.created_at >= ${windowExpr}
                           AND (
-                              (
-                                  (m.sent_by_staff_id IS NOT NULL OR COALESCE(m.sender_source, 'staff') NOT IN ${AUTOMATED_SENDER_SOURCES})
-                                  AND m.created_at >= ${paymentTimeExpr} - INTERVAL '2 hours'
-                              )
+                              (m.sent_by_staff_id IS NOT NULL OR COALESCE(m.sender_source, 'staff') NOT IN ${AUTOMATED_SENDER_SOURCES})
                               OR EXISTS (
                                   SELECT 1
                                   FROM messages um
@@ -185,8 +196,8 @@ function buildAttributionLateralSubquery(userIdExpr, paymentTimeExpr) {
             LIMIT 1
         ) picked
         LEFT JOIN users op ON picked.chat_operator_id::text = op.id::text
-        LEFT JOIN users st ON picked.attr_staff_id IS NOT NULL AND picked.attr_staff_id::text = st.id::text
-        LEFT JOIN users mgr ON op.managed_by IS NOT NULL AND op.managed_by::text = mgr.id::text
+        LEFT JOIN users st ON ${isStaffEligible} AND picked.attr_staff_id::text = st.id::text
+        LEFT JOIN users mgr ON ${isWithinStaffWindow} AND op.managed_by IS NOT NULL AND op.managed_by::text = mgr.id::text
     `;
 }
 

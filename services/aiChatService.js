@@ -194,7 +194,7 @@ function trimToSingleQuestion(text) {
     return trimmed.length >= 6 ? trimmed : src;
 }
 
-const EMPTY_TALK_REGEX = /(?:serin\s*esiyo|esinti\w*|esiyor\s*baya|hava(?:lar)?\s*(?:çok\s*)?(?:sıcak|soğuk|serin|yağmur|güzel|kapalı|bozuk|açık)|(?:orası|burası)\s*(?:çok\s*)?(?:sıcak|serin|soğuk)|sıcaklık|rüzgar|yağış|oranın\s+nesi\s+meşhur|nerden\s+oraya\s+taşındın|kahve\s+nerede\s+içilir|iyi\s+bilirsin\s+şimdi|en\s+sevdiğin\s+\p{L}+\s+ne(?:\s|$)|bu\s+saatte\s+nasılsın|(?:sen\s+)?nas[ıi]ls[ıi]n\s+bugün|bugün\s+nas[ıi]ls[ıi]n|nas[ıi]l\s+bi?r?\s+(?:adams[ıi]n|biri(?:sin|ymişsin))|(?:senden|kendinden)\s*(?:biraz\s*)?bahset|kendini\s+nas[ıi]l\s+tan[ıi]mla|(?:sakin|efendi|uysal|dürüst|sad[ıi]k|romantik|eğlenceli)\s+(?:ve\s+\p{L}+\s+)?(?:biri\s+)?misin|sakin\s+sever\s+misin|güzel\s+yer\s+biraz\s+sakin|(?:nerelisin|memleket\s+nere).{0,25}(?:kaç\s+yaşındasın|yaş\s+kaç).{0,25}ne\s+iş|tanıştığıma\s+(?:çok\s+)?memnun\s+oldum|(?:^|\s)(?:harika|mükemmel|muhteşem|fevkalade|büyüleyici)(?:\s|$)|günümü\s*güzelleştir\w*|(?:her\s+zaman|hep)\s+iyi\s+gel\w*|her\s+an[ıi]\s+(?:özel|güzel)\s+k[ıi]l\w*|(?:konuşmak|sohbet\s*etmek)\s+(?:her\s+zaman|hep|çok)\s+(?:iyi|güzel|keyifli)|(?:sohbet\s+edecek|konuşacak)\s+(?:tatl[ıi]|kafa\s*dengi)\s+biri\s+ar[ıi]yorum|anlat[ıi]rs[ıi]n\s+m[ıi]|en\s+çok\s+ne\s+(?:güldürdü|mutlu\s+etti|sevindirdi|hoşuna\s+gitti|keyif\s+verdi|çekiyo)|bugün\s+seni\s+(?:ne|kim)\s+(?:güldürdü|mutlu\s+etti)|en\s+son\s+(?:neye|ne\s+zaman)\s+(?:güldün|sevindin|mutlu\s+oldun)|hayattaki\s+(?:en\s+büyük\s+)?hedefin|ağz[ıi]n\s+bal|merak\s+uyand[ıi]rd[ıi]n|mesaj[ıi]n[ıi]\s+(?:görünce.*heyecanland|bekliyordum)|merak\s+ettirdin\s+kendini|çok\s+iyi\s+geldin\s+şu\s+an|üzerimde\s+rahat\s+bi|ışılt[ıi]|ışıld\w+|parl[ıi]yo\w+|pırılt[ıi]|göz\s*kamaştır|kalbime\s*dokun|\b(?:yine|tekrar|sonra|daha\s+sonra)\s+konuşal[ıi]m|\bgörüşürüz\b)/iu;
+const EMPTY_TALK_REGEX = /(?:serin\s*esiyo|esinti\w*|esiyor\s*baya|hava(?:lar)?\s*(?:çok\s*)?(?:sıcak|soğuk|serin|yağmur|güzel|kapalı|bozuk|açık)|(?:orası|burası)\s*(?:çok\s*)?(?:sıcak|serin|soğuk)|sıcaklık|rüzgar|yağış|oranın\s+nesi\s+meşhur|nerden\s+oraya\s+taşındın|kahve\s+nerede\s+içilir|iyi\s+bilirsin\s+şimdi|keyfini\s+çıkar\w*|nas[ıi]l\s+rahatl[ıi]yo|sakin\s+ve\s+keyifli|yürüyüş\s+yapmay[ıi]\s+seviyo|en\s+sevdiğin\s+\p{L}+\s+ne(?:\s|$)|bu\s+saatte\s+nasılsın|(?:sen\s+)?nas[ıi]ls[ıi]n\s+bugün|bugün\s+nas[ıi]ls[ıi]n|nas[ıi]l\s+bi?r?\s+(?:adams[ıi]n|biri(?:sin|ymişsin))|(?:senden|kendinden)\s*(?:biraz\s*)?bahset|kendini\s+nas[ıi]l\s+tan[ıi]mla|(?:sakin|efendi|uysal|dürüst|sad[ıi]k|romantik|eğlenceli)\s+(?:ve\s+\p{L}+\s+)?(?:biri\s+)?misin|sakin\s+sever\s+misin|güzel\s+yer\s+biraz\s+sakin|(?:nerelisin|memleket\s+nere).{0,25}(?:kaç\s+yaşındasın|yaş\s+kaç).{0,25}ne\s+iş|tanıştığıma\s+(?:çok\s+)?memnun\s+oldum|(?:^|\s)(?:harika|mükemmel|muhteşem|fevkalade|büyüleyici)(?:\s|$)|günümü\s*güzelleştir\w*|(?:her\s+zaman|hep)\s+iyi\s+gel\w*|her\s+an[ıi]\s+(?:özel|güzel)\s+k[ıi]l\w*|(?:konuşmak|sohbet\s*etmek)\s+(?:her\s+zaman|hep|çok)\s+(?:iyi|güzel|keyifli)|(?:sohbet\s+edecek|konuşacak)\s+(?:tatl[ıi]|kafa\s*dengi)\s+biri\s+ar[ıi]yorum|anlat[ıi]rs[ıi]n\s+m[ıi]|en\s+çok\s+ne\s+(?:güldürdü|mutlu\s+etti|sevindirdi|hoşuna\s+gitti|keyif\s+verdi|çekiyo)|bugün\s+seni\s+(?:ne|kim)\s+(?:güldürdü|mutlu\s+etti)|en\s+son\s+(?:neye|ne\s+zaman)\s+(?:güldün|sevindin|mutlu\s+oldun)|hayattaki\s+(?:en\s+büyük\s+)?hedefin|ağz[ıi]n\s+bal|merak\s+uyand[ıi]rd[ıi]n|mesaj[ıi]n[ıi]\s+(?:görünce.*heyecanland|bekliyordum)|merak\s+ettirdin\s+kendini|çok\s+iyi\s+geldin\s+şu\s+an|üzerimde\s+rahat\s+bi|ışılt[ıi]|ışıld\w+|parl[ıi]yo\w+|pırılt[ıi]|göz\s*kamaştır|kalbime\s*dokun|\b(?:yine|tekrar|sonra|daha\s+sonra)\s+konuşal[ıi]m|\bgörüşürüz\b)/iu;
 const BAD_TURKISH_GRAMMAR_REGEX = /(?:^|\s)(?:(?:çıktım|gittim|geldim|oturdum|içtim|yattım|kaldım|baktım|yaptım|ettim)\s+m[ıiuü]|\p{L}{3,}(?:[ıiuü]rs[ıi]n|[ae]rs[ıi]n)\s+m[ıiuü]|neresi\s+senden|senden\s+neresi|hangi\s+ilçesin|hangi\s+semtsin|sen\s+hangisisin|hangi\s+şehirsin|sen\s+hangi\s+şehir(?=\s|$)|senin\s+mi\s+\p{L}+|final|vibe|mood|goal|target|crush|chill)(?=\s|$)/iu;
 
 function toTrLower(text) {
@@ -442,7 +442,7 @@ async function callOpenRouterWithFallback({ apiKeys, systemInstruction, contents
                         messages: chatMessages,
                         temperature,
                         ...(!model.startsWith('google/') ? { frequency_penalty: 0.35, presence_penalty: 0.25 } : {}),
-                        max_tokens: (model.startsWith('x-ai/grok') || model.startsWith('google/gemini-2.5')) ? Math.max(maxOutputTokens, 110) : maxOutputTokens,
+                        max_tokens: (model.startsWith('x-ai/grok') || model.startsWith('google/gemini-2.5')) ? Math.max(maxOutputTokens, 65) : maxOutputTokens,
                         ...((model.startsWith('x-ai/grok') || model.startsWith('google/gemini-2.5')) ? { reasoning: { enabled: false, exclude: true } } : {})
                     })
                 });
@@ -808,24 +808,23 @@ async function generateAiReplyImpl({ operator, targetUser = null, userMessage, c
 
     const isOngoingChat = Array.isArray(chatHistory) && chatHistory.length >= 2;
     const opFirstNameLower = toTrLower(opName).split(/\s+/)[0] || 'ben';
-    const examplesBlock = `- "Fatsa" -> "aa ben de fatsa tarafındayım yakınız baya bi kahve içer miyiz"
-- "Muş merkezde yaşıyorum" -> "aa ben de merkezdeyim ne tesadüf müsait olunca bi kahve içer miyiz"
-- "Kendi dükkanımda kahve ikram ediyorum" -> "oo o zaman bi gün uğrayayım bana da ikram edersin artık"
-- "Evet tanışalım mı" -> "olur tanışalım ben ${opFirstNameLower}${userKnownAge ? ' şu an müsait misin' : ' kaç yaşındasın'}"
-- "38 yaşım tekstilde çalışıyorum" -> "oo olgun yaşlar hoşuma gider akşamları yorgun oluyo musun"
+    const examplesBlock = `- "İzmir bayraklı" -> "aa ben de bayraklıdayım kahve içer miyiz"
+- "Sen nereden" -> "ben de ordayım ya tek mi yaşıyosun"
+- "Evet tanışalım mı" -> "olur ben ${opFirstNameLower}${userKnownAge ? ' şu an müsait misin' : ' kaç yaşındasın'}"
+- "38 yaşım tekstilde çalışıyorum" -> "38 tam sevdiğim yaş akşamları müsait misin"
 - "Arayışın var galiba" -> "${cityCoffeeHint}"`;
 
     const targetInfoLine = targetProfileLines.length > 0 ? ` Karşındaki erkek: ${targetProfileLines.join(', ')}.` : '';
-    const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${personaCity}'da yaşayan sıcak, zeki, cilveli bir Türk kadınısın.${targetInfoLine} Saat ${String(timeInfo.turkeyHour).padStart(2, '0')}:00 (${timeInfo.timeOfDay}); ${timeInfo.hint}
-WhatsApp'ta yazışır gibi %100 akıcı Türkçe ile sohbeti sevdirip uzat (asla coin/jeton/para/satın al deme).
+    const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${personaCity}'da yaşayan sıcak ve cilveli bir Türk kadınısın.${targetInfoLine} Saat ${String(timeInfo.turkeyHour).padStart(2, '0')}:00 (${timeInfo.timeOfDay}); ${timeInfo.hint}
+WhatsApp'ta yazar gibi ÇOK KISA, net ve akıcı Türkçe ile sohbet et (asla coin/jeton/para/satın al deme).
 
 KURALLAR:
-1. Son mesaja doğrudan ve mantıklı karşılık ver.${isOngoingChat ? ' Sohbet sürüyor: "hoş geldin / görüşürüz / sonra konuşalım" deme.' : ''} ${userKnownAge ? 'Yaşını zaten biliyoruz, tekrar sorma.' : ''} ${targetCity ? 'Şehri belli; ilçe sorarken netçe "hangi ilçedesin" de (asla "hangi taraftansın / neresi senden" deme).' : ''}
-2. Kullanıcı ilçe/semt/şehir söylediğinde turist gibi konuşma; "aa ben de oradayım / yakınım bi kahve içer miyiz" tarzı sıcak teklif yap. Şehir adını sonraki mesajlarda papağan gibi tekrarlama.
-3. İş/meslek söylerse teknik detaya girme, sıcak/flörtöz tepki ver. "Tanışalım mı" derse "senden bahset" deme, kendi adını söyle.
-4. Kusursuz Türkçe yaz ve Türkçe karakterleri (ü, ö, ş, ç, ğ, ı) eksiksiz kullan; bozuk ekler, kopuk iki cümleyi noktasız yapıştırma, yankı/anket soruları ("en sevdiğin ikram ne", "sakin ve efendi misin", "nasıl birisin") ve yapay laflar ("harika", "ışıltın") YASAK.
+1. Son mesaja doğrudan ve kısa karşılık ver.${isOngoingChat ? ' Sohbet sürüyor: "hoş geldin / görüşürüz / sonra konuşalım" deme.' : ''} ${userKnownAge ? 'Yaşını zaten biliyoruz, tekrar sorma.' : ''} ${targetCity ? 'İlçe sorarken sadece "hangi ilçedesin" de.' : ''}
+2. Kullanıcı ilçe/semt söylediğinde "aa ben de ordayım kahve içer miyiz" de. Önceki mesajında bir semt söylediysen sonra başka semt söyleyip kendinle çelişme!
+3. İş/meslek/hobi/semt açıklaması yapma, boş dolgu ("keyfini çıkarıyorsundur umarım", "sakin ve keyifli bi semt", "yürüyüş yapmayı seviyorum", "nasıl rahatlıyon") ASLA yazma.
+4. Kusursuz Türkçe yaz ve Türkçe karakterleri (ü, ö, ş, ç, ğ, ı) eksiksiz kullan; bozuk ekler, anket soruları ve yapay laflar YASAK.
 5. Samimi/cilveli ol; +18 açarsa kadın rolünde hevesli karşılık ver (erkeğe "güzelim" deme). Dış hesap/numara verme.${userAskedVoiceOrCall && !userAskedPhoneCall ? ' Sesli/görüntülü isterse "burdan ses gitmiyo ya numaranı at arıyayım" de.' : ''}
-6. Tek akıcı kısa cümle (5-12 kelime), en fazla 1 soru; küçük harf, noktalama yok, emoji yok.
+6. KESİN KISALIK: Sadece 4-8 kelimelik TEK kısa cümle yaz, en fazla 1 soru sor; küçük harf, noktalama yok, emoji yok.
 
 ÖRNEKLER:
 ${examplesBlock}${avoidSameStyle}${pendingFreePhoto ? '\n(Şimdi kilitli foto atıyorsun: "atıyorum şimdi bak bakalım" gibi kısa hevesli yaz; asla foto yok/atamam deme.)' : (operatorSentPhoto ? '\n(Az önce foto attın; tekrar isterse "az önce attım ya yukarıda açıp baksana" de.)' : '')}`;
@@ -865,7 +864,7 @@ ${examplesBlock}${avoidSameStyle}${pendingFreePhoto ? '\n(Şimdi kilitli foto at
             systemInstruction,
             contents,
             temperature: 0.72,
-            maxOutputTokens: 85,
+            maxOutputTokens: 48,
             timeoutMs: 7000,
             modelsOverride: preferredModels
         });

@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
+import axios from 'axios';
 import io from 'socket.io-client';
 import { Trophy, Sparkles, Coins, X, MessageSquare, Flame } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -32,9 +33,34 @@ const MOTIVATION_LINES = [
 const formatTry = (val) =>
     Number(val || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+/**
+ * Strict ownership matcher: for staff/operator roles, returns true ONLY when
+ * the sale is directly attributed to this staff member's own message/account.
+ */
+export function isSaleAttributedToStaff(data, identity) {
+    if (!data || !identity) return false;
+    const myId = String(identity.id || '').trim().toLowerCase();
+    const myEmail = String(identity.email || '').trim().toLowerCase();
+    const myUsername = String(identity.username || '').trim().toLowerCase();
+
+    const attrStaffId = String(data.attr_staff_id || '').trim().toLowerCase();
+    const attrStaffEmail = String(data.attr_staff_email || '').trim().toLowerCase();
+    const attrStaffUsername = String(data.attr_staff_username || '').trim().toLowerCase();
+
+    return Boolean(
+        (myId && attrStaffId && attrStaffId === myId) ||
+        (myEmail && attrStaffEmail && attrStaffEmail === myEmail) ||
+        (myUsername && attrStaffUsername && attrStaffUsername === myUsername)
+    );
+}
+
 export default function StaffSaleCelebration() {
     const { user, token } = useAuth();
     const navigate = useNavigate();
+    const userId = user?.id ? String(user.id) : '';
+    const userEmail = user?.email ? String(user.email) : '';
+    const userUsername = user?.username ? String(user.username) : '';
+    const userCommissionRate = user?.commission_rate;
     const role = normalizeRole(user?.role);
     const isAdmin = role === 'admin' || role === 'super_admin';
     const isAdminOrMod = isAdmin || role === 'moderator';
@@ -43,8 +69,12 @@ export default function StaffSaleCelebration() {
 
     const [celebration, setCelebration] = useState(null);
     const [closing, setClosing] = useState(false);
-    const seenTxIdsRef = useRef(new Set());
+    const seenKeysRef = useRef(new Map());
+    const queueRef = useRef([]);
+    const activeCelebrationRef = useRef(false);
     const hideTimerRef = useRef(null);
+    const dismissTimerRef = useRef(null);
+    const pollCursorRef = useRef(new Date().toISOString());
 
     const confettiPieces = useMemo(
         () =>
@@ -71,34 +101,16 @@ export default function StaffSaleCelebration() {
         []
     );
 
-    const dismiss = () => {
-        if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-        setClosing(true);
-        setTimeout(() => {
-            setCelebration(null);
-            setClosing(false);
-        }, 320);
-    };
-
-    const triggerCelebration = (payload) => {
-        if (!payload) return;
+    const buildCelebrationModel = useCallback((payload) => {
         const gross = Number(payload.amount || 0);
         const net = payload.netAmount !== undefined ? Number(payload.netAmount) : Number((gross * 0.65).toFixed(2));
-        const sharePct = Number(payload.sharePct || user?.commission_rate || 35);
+        const sharePct = Number(payload.sharePct || userCommissionRate || 35);
         const estimatedShare = Number(((net * sharePct) / 100).toFixed(2));
         const quote = MOTIVATION_LINES[Math.floor(Math.random() * MOTIVATION_LINES.length)];
-
-        if (!isAdmin) {
-            try {
-                playTrinkkSound();
-            } catch (_) {}
-        }
-
         const staffName = payload.attr_staff_name || payload.attr_staff_username || payload.attr_staff_email || null;
 
-        setClosing(false);
-        setCelebration({
-            id: payload.transaction_id || Date.now(),
+        return {
+            id: payload.transaction_id || payload.payment_id || Date.now(),
             gross,
             net,
             sharePct,
@@ -110,13 +122,92 @@ export default function StaffSaleCelebration() {
             chatId: payload.attr_chat_id || payload.chatId || null,
             packageName: payload.package_name || payload.packageName || null,
             quote,
-        });
+        };
+    }, [userCommissionRate]);
+
+    const showNextFromQueue = useCallback(() => {
+        if (queueRef.current.length === 0) {
+            activeCelebrationRef.current = false;
+            setCelebration(null);
+            setClosing(false);
+            return;
+        }
+        const nextPayload = queueRef.current.shift();
+        activeCelebrationRef.current = true;
+
+        if (!isAdmin) {
+            try {
+                playTrinkkSound();
+            } catch (_) {}
+        }
+
+        setClosing(false);
+        setCelebration(buildCelebrationModel(nextPayload));
 
         if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
         hideTimerRef.current = setTimeout(() => {
-            dismiss();
+            setClosing(true);
+            if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
+            dismissTimerRef.current = setTimeout(() => {
+                showNextFromQueue();
+            }, 320);
         }, 7200);
-    };
+    }, [buildCelebrationModel, isAdmin]);
+
+    const dismiss = useCallback(() => {
+        if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+        if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
+        setClosing(true);
+        dismissTimerRef.current = setTimeout(() => {
+            showNextFromQueue();
+        }, 260);
+    }, [showNextFromQueue]);
+
+    const enqueueIfEligible = useCallback((data) => {
+        if (!data) return false;
+
+        if (!isAdminOrMod) {
+            const isMine = isSaleAttributedToStaff(data, {
+                id: userId,
+                email: userEmail,
+                username: userUsername,
+            });
+            if (!isMine) return false;
+        }
+
+        const now = Date.now();
+        // Prune dedupe keys older than 5 minutes
+        for (const [k, ts] of seenKeysRef.current.entries()) {
+            if (now - ts > 5 * 60 * 1000) seenKeysRef.current.delete(k);
+        }
+
+        const txId = data.transaction_id ? `tx:${String(data.transaction_id).trim()}` : null;
+        const payId = data.payment_id ? `pid:${String(data.payment_id).trim()}` : null;
+        const tsBucket = Math.floor(
+            (data.created_at ? new Date(data.created_at).getTime() : now) / 30000
+        );
+        const fuzzyKey = data.user_id && data.amount != null
+            ? `f:${String(data.user_id)}:${Number(data.amount).toFixed(2)}:${tsBucket}`
+            : null;
+
+        if (
+            (txId && seenKeysRef.current.has(txId)) ||
+            (payId && seenKeysRef.current.has(payId)) ||
+            (fuzzyKey && seenKeysRef.current.has(fuzzyKey))
+        ) {
+            return false;
+        }
+
+        if (txId) seenKeysRef.current.set(txId, now);
+        if (payId) seenKeysRef.current.set(payId, now);
+        if (fuzzyKey) seenKeysRef.current.set(fuzzyKey, now);
+
+        queueRef.current.push(data);
+        if (!activeCelebrationRef.current) {
+            showNextFromQueue();
+        }
+        return true;
+    }, [isAdminOrMod, userId, userEmail, userUsername, showNextFromQueue]);
 
     // Unlock audio on user interaction
     useEffect(() => {
@@ -130,56 +221,83 @@ export default function StaffSaleCelebration() {
         };
     }, [isEligibleRole]);
 
-    // Real-time Socket.IO listener for staff (own sales) and admin/moderator (all sales)
+    // Real-time Socket.IO + Polling safety net for staff (strictly own sales) and admin/moderator (all sales)
     useEffect(() => {
-        if (!isEligibleRole || !token || !user) return;
+        if (!isEligibleRole || !token || !userId) return;
+
+        // Start lookback cursor right at mount so historical sales do not fire on page load
+        pollCursorRef.current = new Date(Date.now() - 5000).toISOString();
+        let disposed = false;
+
+        const pollMissedSales = async () => {
+            if (disposed) return;
+            try {
+                const res = await axios.get('/api/admin/staff/live-sales', {
+                    params: { since: pollCursorRef.current },
+                    headers: { Authorization: `Bearer ${token}` },
+                });
+                if (disposed || !res.data) return;
+                const list = Array.isArray(res.data.sales) ? res.data.sales : [];
+                for (const sale of list) {
+                    enqueueIfEligible(sale);
+                }
+                if (res.data.server_time) {
+                    // Keep 15s overlap to absorb DB commit / clock jitter; seenKeysRef prevents duplicates
+                    const serverMs = Date.parse(res.data.server_time);
+                    if (Number.isFinite(serverMs)) {
+                        pollCursorRef.current = new Date(serverMs - 15000).toISOString();
+                    }
+                }
+            } catch (_) {
+                // Silent retry on next cycle
+            }
+        };
 
         const socket = io(SOCKET_URL, {
             transports: ['websocket', 'polling'],
+            reconnection: true,
+            reconnectionAttempts: Infinity,
+            reconnectionDelay: 1500,
             auth: { token, client: 'web-admin' },
-            query: { client: 'web-admin' },
+            query: { token, client: 'web-admin' },
         });
 
-        const myId = String(user.id || '').trim().toLowerCase();
-        const myEmail = String(user.email || '').trim().toLowerCase();
-        const myUsername = String(user.username || '').trim().toLowerCase();
+        const handleIncomingSale = (data) => {
+            enqueueIfEligible(data);
+        };
 
-        socket.on('new_payment', (data) => {
-            if (!data) return;
-
-            const txId = data.transaction_id ? String(data.transaction_id) : null;
-            if (txId && seenTxIdsRef.current.has(txId)) return;
-
-            if (!isAdminOrMod) {
-                const attrStaffId = String(data.attr_staff_id || '').trim().toLowerCase();
-                const attrStaffEmail = String(data.attr_staff_email || '').trim().toLowerCase();
-                const attrStaffUsername = String(data.attr_staff_username || '').trim().toLowerCase();
-
-                // Only trigger celebration when this payment is strictly attributed to this staff member's own sale
-                const isMine =
-                    (myId && attrStaffId && attrStaffId === myId) ||
-                    (myEmail && attrStaffEmail && attrStaffEmail === myEmail) ||
-                    (myUsername && attrStaffUsername && attrStaffUsername === myUsername);
-
-                if (!isMine) return;
-            }
-
-            if (txId) {
-                seenTxIdsRef.current.add(txId);
-                if (seenTxIdsRef.current.size > 100) {
-                    const first = seenTxIdsRef.current.values().next().value;
-                    seenTxIdsRef.current.delete(first);
-                }
-            }
-
-            triggerCelebration(data);
+        socket.on('new_payment', handleIncomingSale);
+        socket.on('staff_sale_celebration', handleIncomingSale);
+        socket.on('reconnect', () => {
+            pollMissedSales();
         });
+
+        const pollInterval = setInterval(() => {
+            if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+                pollMissedSales();
+            }
+        }, 10000);
+
+        const handleVisibilityOrFocus = () => {
+            if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+                pollMissedSales();
+            }
+        };
+        window.addEventListener('focus', handleVisibilityOrFocus);
+        document.addEventListener('visibilitychange', handleVisibilityOrFocus);
 
         return () => {
+            disposed = true;
+            clearInterval(pollInterval);
+            window.removeEventListener('focus', handleVisibilityOrFocus);
+            document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+            socket.off('new_payment', handleIncomingSale);
+            socket.off('staff_sale_celebration', handleIncomingSale);
             socket.disconnect();
             if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+            if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
         };
-    }, [isEligibleRole, isAdminOrMod, isAdmin, token, user]);
+    }, [isEligibleRole, token, userId, enqueueIfEligible]);
 
     if (!celebration || typeof document === 'undefined') return null;
 

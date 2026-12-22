@@ -209,6 +209,8 @@ const PAYMENT_ATTRIBUTION_LATERAL_SQL = `
 
 /**
  * Fetches attribution metadata for a purchase just completed by `userId`.
+ * Uses a +10s grace buffer over GREATEST($2, NOW()) so minor Node/PostgreSQL clock skew
+ * never drops a staff message sent right before the purchase.
  */
 async function getLastPurchaseAttribution(userId, beforeDate = null) {
     if (!userId) return {};
@@ -218,14 +220,16 @@ async function getLastPurchaseAttribution(userId, beforeDate = null) {
     }
     try {
         await ensureMessageAttributionColumns();
+        const safeTimeExpr = "(GREATEST(COALESCE($2::timestamptz, NOW()), NOW()) + INTERVAL '10 seconds')";
         const res = await db.query(
             `SELECT
                 attr.*,
                 COALESCE(cust.display_name, cust.username) AS user_name
-             FROM (
-                ${buildAttributionLateralSubquery('$1::uuid', 'COALESCE($2::timestamptz, NOW())')}
-             ) attr
-             LEFT JOIN users cust ON cust.id = $1::uuid
+             FROM users cust
+             LEFT JOIN LATERAL (
+                ${buildAttributionLateralSubquery('cust.id', safeTimeExpr)}
+             ) attr ON true
+             WHERE cust.id = $1::uuid
              LIMIT 1`,
             [uidStr, beforeDate ? new Date(beforeDate) : null]
         );
@@ -237,12 +241,86 @@ async function getLastPurchaseAttribution(userId, beforeDate = null) {
 }
 
 /**
- * Enriches `new_payment` socket payloads with last-message/staff attribution safely.
+ * Resolves staff share percentage + sibling account IDs (same email) for live celebration delivery.
+ */
+async function resolveLiveStaffMeta(attrStaffId, attrStaffEmail) {
+    const cleanId = String(attrStaffId || '').trim();
+    const cleanEmail = String(attrStaffEmail || '').trim().toLowerCase();
+    if (!cleanId && !cleanEmail) return { sharePct: null, roomIds: [] };
+
+    const roomIds = new Set();
+    if (cleanId) roomIds.add(cleanId);
+
+    let sharePct = null;
+    try {
+        if (cleanEmail) {
+            const sibRes = await db.query(
+                `SELECT id::text AS id FROM users WHERE LOWER(COALESCE(email, '')) = $1`,
+                [cleanEmail]
+            );
+            for (const r of sibRes.rows || []) {
+                if (r?.id) roomIds.add(String(r.id));
+            }
+        }
+        const idsArr = Array.from(roomIds);
+        if (idsArr.length > 0) {
+            const ledgerRes = await db.query(
+                `SELECT share_pct FROM moderator_earnings_ledger WHERE moderator_id = ANY($1::text[]) ORDER BY updated_at DESC LIMIT 1`,
+                [idsArr]
+            ).catch(() => ({ rows: [] }));
+            if (ledgerRes.rows?.[0]?.share_pct != null) {
+                sharePct = Number(ledgerRes.rows[0].share_pct);
+            }
+        }
+        if (sharePct == null) {
+            const settingsRes = await db.query(
+                `SELECT default_share_pct FROM staff_panel_settings WHERE id = 1 LIMIT 1`
+            ).catch(() => ({ rows: [] }));
+            if (settingsRes.rows?.[0]?.default_share_pct != null) {
+                sharePct = Number(settingsRes.rows[0].default_share_pct);
+            }
+        }
+    } catch (_) {}
+
+    return { sharePct, roomIds: Array.from(roomIds) };
+}
+
+/**
+ * Enriches `new_payment` socket payloads with last-message/staff attribution safely
+ * and also emits directly to the attributed staff member's personal socket room(s).
  */
 async function emitPaymentWithAttribution(io, payload) {
-    if (!io || !payload) return;
+    if (!io || !payload) return null;
     const attr = await getLastPurchaseAttribution(payload.user_id, payload.created_at);
-    io.emit('new_payment', { ...attr, ...payload });
+
+    let packageName = payload.package_name || payload.packageName || null;
+    if (!packageName && payload.package_id) {
+        try {
+            const pkgRes = await db.query('SELECT name, coins FROM coin_packages WHERE id::text = $1::text LIMIT 1', [String(payload.package_id)]);
+            if (pkgRes.rows?.[0]) {
+                packageName = pkgRes.rows[0].name || (pkgRes.rows[0].coins ? `${pkgRes.rows[0].coins} Coin` : null);
+            }
+        } catch (_) {}
+    }
+
+    const { sharePct, roomIds } = await resolveLiveStaffMeta(attr.attr_staff_id, attr.attr_staff_email);
+    const enriched = {
+        ...attr,
+        ...payload,
+        ...(packageName ? { package_name: packageName } : {}),
+        ...(sharePct != null ? { sharePct } : {}),
+    };
+
+    io.emit('new_payment', enriched);
+
+    for (const sid of roomIds) {
+        io.to(String(sid)).emit('staff_sale_celebration', enriched);
+    }
+
+    console.log(
+        `[SALE_NOTIFY] tx=${enriched.transaction_id || 'none'} amount=${enriched.amount} user=${enriched.user_name || enriched.user_id} attr_staff=${enriched.attr_staff_email || enriched.attr_staff_id || 'NONE'} rooms=${roomIds.join(',') || 'none'}`
+    );
+    return enriched;
 }
 
 module.exports = {

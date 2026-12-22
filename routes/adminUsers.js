@@ -142,10 +142,11 @@ router.put('/staff/:id/code', authenticateToken, authorizeRole('admin', 'super_a
     }
 });
 
+const { enforceUserBanRealtime } = require('../utils/banEnforcement');
 // BAN USER
 router.post('/users/:id/ban', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
     const { id } = req.params;
-    const { duration } = req.body;
+    const { duration, reason } = req.body;
     try {
         let banExpiresAt = null;
         if (duration !== 'permanent') {
@@ -157,7 +158,8 @@ router.post('/users/:id/ban', authenticateToken, authorizeRole('admin', 'super_a
             }
         }
         await db.query('UPDATE users SET account_status = $1, ban_expires_at = $2 WHERE id = $3', ['banned', banExpiresAt, id]);
-        res.json({ success: true, message: 'Kullanıcı banlandı.' });
+        await enforceUserBanRealtime(req.app.get('io'), id, { banExpiresAt, reason }).catch(() => {});
+        res.json({ success: true, message: 'Kullanıcı banlandı ve aktif oturumu sonlandırıldı.' });
     } catch (err) {
         res.status(500).json({ error: err.message });
     }

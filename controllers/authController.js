@@ -5,6 +5,7 @@ const jwt = require('jsonwebtoken');
 const { OAuth2Client } = require('google-auth-library');
 const { sanitizeUser, logActivity, assignFakeInteractions, triggerAutoEngagement, triggerLoginAutoEngagement } = require('../utils/helpers');
 const { saveOptionalRegistrationMeta, touchUserSession } = require('../utils/registrationMeta');
+const { checkAndResolveBanStatus } = require('../utils/banEnforcement');
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '46669084263-drv76chuoahgvfitcdmctvvqm3cbudl7.apps.googleusercontent.com';
 const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
@@ -132,8 +133,17 @@ exports.googleAuth = async (req, res) => {
             if (io) io.emit('new_user', sanitizeUser(user, req));
         } else {
             user = userResult.rows[0];
+            const banState = await checkAndResolveBanStatus(db, user);
+            if (banState.banned) {
+                return res.status(403).json({
+                    error: banState.message,
+                    code: 'ACCOUNT_BANNED',
+                    account_status: 'banned',
+                    ban_expires_at: banState.ban_expires_at,
+                });
+            }
             if (user.account_status !== 'active') {
-                return res.status(403).json({ error: 'Hesabınız askıya alınmış.' });
+                return res.status(403).json({ error: 'Hesabınız yasaklandı.', code: 'ACCOUNT_BANNED' });
             }
 
             // Check device limit if switching to a new device
@@ -297,10 +307,17 @@ exports.loginEmail = async (req, res) => {
         }
 
         // Validate user status
+        const banState = await checkAndResolveBanStatus(db, user);
+        if (banState.banned) {
+            return res.status(403).json({
+                error: banState.message,
+                code: 'ACCOUNT_BANNED',
+                account_status: 'banned',
+                ban_expires_at: banState.ban_expires_at,
+            });
+        }
         const currentStatus = user.status || user.account_status || 'active';
-        if (currentStatus === 'banned') {
-            return res.status(403).json({ error: 'Hesabınız askıya alınmış.' });
-        } else if (currentStatus === 'deleted') {
+        if (currentStatus === 'deleted') {
             return res.status(403).json({ error: 'Bu hesap silinmiş.' });
         }
 

@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const db = require('../db');
+const { checkAndResolveBanStatus } = require('../utils/banEnforcement');
 
 if (!process.env.JWT_SECRET && process.env.NODE_ENV === 'production') {
     console.error('⚠️ [CRITICAL] JWT_SECRET is missing in environment variables!');
@@ -24,7 +25,7 @@ const authenticateToken = async (req, res, next) => {
 
     try {
         // Verify user still exists and is active
-        const result = await db.query('SELECT id, username, email, role, account_status, display_name, avatar_url, gender, onboarding_completed FROM users WHERE id::text = $1::text', [decoded.id]);
+        const result = await db.query('SELECT id, username, email, role, account_status, ban_expires_at, display_name, avatar_url, gender, onboarding_completed FROM users WHERE id::text = $1::text', [decoded.id]);
 
         if (result.rows.length === 0) {
             console.warn(`[AUTH] 403: User not found for ID: ${decoded.id}`);
@@ -32,6 +33,17 @@ const authenticateToken = async (req, res, next) => {
         }
 
         const user = result.rows[0];
+
+        const banState = await checkAndResolveBanStatus(db, user);
+        if (banState.banned) {
+            console.warn(`[AUTH] 403: User banned for ID: ${user.id}`);
+            return res.status(403).json({
+                error: banState.message,
+                code: 'ACCOUNT_BANNED',
+                account_status: 'banned',
+                ban_expires_at: banState.ban_expires_at,
+            });
+        }
 
         if (user.account_status !== 'active') {
             console.warn(`[AUTH] 403: User account not active for ID: ${user.id}, status: ${user.account_status}`);

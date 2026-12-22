@@ -20,6 +20,12 @@ const {
 const { getAiStatus } = require('../services/aiChatService');
 const { getLivePulseStats } = require('../services/adminStatsService');
 const {
+    PAYMENT_ATTRIBUTION_SELECT,
+    PAYMENT_ATTRIBUTION_LATERAL_SQL,
+    ensureMessageAttributionColumns,
+} = require('../utils/paymentAttribution');
+const {
+    resolveStaffIds,
     getStaffPanelSettings,
     updateStaffPanelSettings,
     ensureStaffLedger,
@@ -381,6 +387,99 @@ router.get('/staff/overview', authenticateToken, authorizeRole('admin', 'super_a
         }
     } catch (err) {
         console.error('[STAFF OVERVIEW ERROR]:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// 3.65) Lightweight live-sales polling safety net so staff/admin NEVER miss a celebration
+//       even if WebSocket briefly disconnected or tab was backgrounded.
+//       Staff/operator STRICTLY receives ONLY sales attributed to their own attr_staff_id.
+router.get('/staff/live-sales', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator', 'staff', 'operator'), async (req, res) => {
+    try {
+        await ensureMessageAttributionColumns();
+        const role = String(req.user?.role || '').trim().toLowerCase();
+        const isAdminOrMod = role === 'admin' || role === 'super_admin' || role === 'moderator';
+
+        const nowMs = Date.now();
+        const maxLookbackMs = 2 * 60 * 1000; // Clamp to last 2 minutes max
+        let sinceMs = nowMs - 60 * 1000;
+        if (req.query.since) {
+            const parsed = Date.parse(String(req.query.since));
+            if (Number.isFinite(parsed)) {
+                sinceMs = Math.max(nowMs - maxLookbackMs, Math.min(nowMs, parsed));
+            }
+        }
+        const sinceIso = new Date(sinceMs).toISOString();
+
+        let staffIds = [];
+        let staffSharePct = null;
+        if (!isAdminOrMod) {
+            const staffId = String(req.user?.id || '');
+            const staffEmail = String(req.user?.email || '').trim().toLowerCase();
+            staffIds = await resolveStaffIds(db, staffId, staffEmail);
+            if (staffIds.length === 0) {
+                return res.json({ server_time: new Date(nowMs).toISOString(), sales: [] });
+            }
+            const settings = await getStaffPanelSettings(db);
+            const ledger = await ensureStaffLedger(db, req.user, settings.defaultSharePct);
+            staffSharePct = Number(ledger?.share_pct ?? settings.defaultSharePct ?? 35);
+        }
+
+        const queryParams = isAdminOrMod ? [sinceIso] : [sinceIso, staffIds];
+        const staffFilterSql = isAdminOrMod ? '' : 'AND attr.attr_staff_id = ANY($2::text[])';
+
+        const result = await db.query(
+            `WITH recent_window AS (
+                SELECT
+                    p.id,
+                    p.user_id,
+                    p.package_id,
+                    p.transaction_id,
+                    p.amount,
+                    p.coin_amount,
+                    p.status,
+                    p.package_name_snapshot,
+                    p.created_at
+                FROM payments p
+                WHERE COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')
+                  AND p.created_at >= $1::timestamptz
+                ORDER BY p.created_at DESC
+                LIMIT 25
+            )
+            SELECT
+                p.id AS payment_id,
+                p.user_id,
+                p.package_id,
+                COALESCE(NULLIF(p.transaction_id, ''), p.id::text) AS transaction_id,
+                p.amount,
+                p.coin_amount,
+                p.status,
+                p.created_at,
+                COALESCE(u.display_name, u.username, 'Üye') AS user_name,
+                COALESCE(p.package_name_snapshot, cp.name, CASE WHEN p.status = 'completed_vip' THEN 'VIP Abonelik' WHEN COALESCE(p.coin_amount, cp.coins, 0) > 0 THEN CONCAT(COALESCE(p.coin_amount, cp.coins), ' Coin') ELSE 'Coin Satışı' END) AS package_name,
+                ${PAYMENT_ATTRIBUTION_SELECT}
+            FROM recent_window p
+            LEFT JOIN users u ON u.id = p.user_id
+            LEFT JOIN coin_packages cp ON p.package_id = cp.id
+            ${PAYMENT_ATTRIBUTION_LATERAL_SQL}
+            WHERE 1=1
+              ${staffFilterSql}
+            ORDER BY p.created_at ASC
+            LIMIT 5`,
+            queryParams
+        );
+
+        const sales = (result.rows || []).map((row) => ({
+            ...row,
+            ...(staffSharePct != null ? { sharePct: staffSharePct } : {}),
+        }));
+
+        res.json({
+            server_time: new Date(nowMs).toISOString(),
+            sales,
+        });
+    } catch (err) {
+        console.error('[STAFF LIVE SALES ERROR]:', err.message);
         res.status(500).json({ error: err.message });
     }
 });

@@ -215,6 +215,10 @@ const {
     PAYMENT_ATTRIBUTION_LATERAL_SQL,
     emitPaymentWithAttribution
 } = require('./utils/paymentAttribution');
+const {
+    checkAndResolveBanStatus,
+    enforceUserBanRealtime
+} = require('./utils/banEnforcement');
 
 const app = express();
 const multer = require('multer');
@@ -1694,7 +1698,15 @@ app.post('/api/auth/verify-otp', authLimiter, async (req, res) => {
         }
         const userStatus = user.status || user.account_status || 'active';
         if (userStatus === 'deleted') return res.status(403).json({ error: 'Bu hesap silinmiş.' });
-        if (userStatus === 'banned' || userStatus === 'suspended') return res.status(403).json({ error: 'Hesabınız askıya alınmış.' });
+        const banState = await checkAndResolveBanStatus(db, user);
+        if (banState.banned) {
+            return res.status(403).json({
+                error: banState.message,
+                code: 'ACCOUNT_BANNED',
+                account_status: 'banned',
+                ban_expires_at: banState.ban_expires_at,
+            });
+        }
         const token = jwt.sign({ id: user.id, username: user.username, role: user.role, display_name: user.display_name, avatar_url: user.avatar_url }, SECRET_KEY, { expiresIn: '30d' });
         res.json({ user: sanitizeUser(user, req), token, isNewUser });
     } catch (err) {
@@ -3359,7 +3371,7 @@ app.get('/api/admin/users', authenticateToken, authorizeRole('admin', 'super_adm
 // BAN USER
 app.post('/api/admin/users/:id/ban', authenticateToken, authorizeRole('admin', 'super_admin'), async (req, res) => {
     const { id } = req.params;
-    const { duration, removeAvatar } = req.body; // 'permanent' or number (hours)
+    const { duration, removeAvatar, reason } = req.body; // 'permanent' or number (hours)
 
     try {
         let banExpiresAt = null;
@@ -3386,7 +3398,15 @@ app.post('/api/admin/users/:id/ban', authenticateToken, authorizeRole('admin', '
             await db.query('UPDATE operators SET avatar_url = NULL WHERE user_id = $1', [id]).catch(() => {});
         }
 
-        res.json({ success: true, message: removeAvatar ? 'Kullanıcı banlandı ve profil fotoğrafı kaldırıldı.' : 'Kullanıcı banlandı.' });
+        const ioInstance = req.app.get('io') || io;
+        await enforceUserBanRealtime(ioInstance, id, { banExpiresAt, reason }).catch(() => {});
+
+        res.json({
+            success: true,
+            message: removeAvatar
+                ? 'Kullanıcı banlandı, profil fotoğrafı kaldırıldı ve aktif oturumu sonlandırıldı.'
+                : 'Kullanıcı banlandı ve aktif oturumu sonlandırıldı.'
+        });
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
@@ -5522,7 +5542,7 @@ io.use(async (socket, next) => {
         }
 
         const decoded = jwt.verify(token, SECRET_KEY);
-        const result = await db.query('SELECT id, username, display_name, avatar_url, role, gender, account_status, balance, vip_level FROM users WHERE id = $1', [decoded.id]);
+        const result = await db.query('SELECT id, username, display_name, avatar_url, role, gender, account_status, ban_expires_at, balance, vip_level FROM users WHERE id = $1', [decoded.id]);
 
         if (result.rows.length === 0) {
             global.payoutLogs.push({ timestamp: new Date().toISOString(), type: 'AUTH_FAILED', reason: 'User not found', userId: decoded.id });
@@ -5530,6 +5550,13 @@ io.use(async (socket, next) => {
         }
 
         const user = result.rows[0];
+        const banState = await checkAndResolveBanStatus(db, user);
+        if (banState.banned) {
+            global.payoutLogs.push({ timestamp: new Date().toISOString(), type: 'AUTH_FAILED', reason: 'Account banned', userId: user.id });
+            const banErr = new Error(banState.message);
+            banErr.data = { code: 'ACCOUNT_BANNED', message: banState.message, ban_expires_at: banState.ban_expires_at };
+            return next(banErr);
+        }
         if (user.account_status !== 'active') {
             global.payoutLogs.push({ timestamp: new Date().toISOString(), type: 'AUTH_FAILED', reason: 'Account inactive', userId: user.id });
             return next(new Error('Account not active'));

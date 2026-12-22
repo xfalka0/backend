@@ -244,8 +244,15 @@ const Chats = () => {
     const messagesFetchAbortRef = useRef(null);
     const chatListRef = useRef(null);
     const chatsRef = useRef([]);
+    const unansweredChatsRef = useRef([]);
+    const sidebarTabRef = useRef('chats');
+    const recentlyRepliedMapRef = useRef(new Map());
+    const chatMessagesCacheRef = useRef(new Map());
+    const prefetchingChatIdsRef = useRef(new Set());
     const pendingChatListScrollRef = useRef(null);
     const messagesContainerRef = useRef(null);
+    const messagesContentRef = useRef(null);
+    const stickToBottomRef = useRef(true);
     const skipNextAutoScrollRef = useRef(false);
     const popupsContainerRef = useRef(null);
     const isSendingTypingRef = useRef(false);
@@ -389,6 +396,14 @@ const Chats = () => {
         chatsRef.current = chats;
     }, [chats]);
 
+    useEffect(() => {
+        unansweredChatsRef.current = unansweredChats;
+    }, [unansweredChats]);
+
+    useEffect(() => {
+        sidebarTabRef.current = sidebarTab;
+    }, [sidebarTab]);
+
     useLayoutEffect(() => {
         if (pendingChatListScrollRef.current !== null && chatListRef.current) {
             chatListRef.current.scrollTop = pendingChatListScrollRef.current;
@@ -432,6 +447,16 @@ const Chats = () => {
         });
 
         socketRef.current.on('receive_message', (msg) => {
+            if (msg?.chat_id != null) {
+                const cid = String(msg.chat_id);
+                const cached = chatMessagesCacheRef.current.get(cid);
+                if (cached && Array.isArray(cached.messages) && !cached.messages.some(m => String(m.id) === String(msg.id))) {
+                    chatMessagesCacheRef.current.set(cid, {
+                        messages: [...cached.messages, msg].slice(-60),
+                        fetchedAt: Date.now(),
+                    });
+                }
+            }
             if (selectedChatIdRef.current != null && msg?.chat_id != null && String(selectedChatIdRef.current) === String(msg.chat_id)) {
                 setMessages((prev) => {
                     if (prev.some(m => m.id === msg.id)) return prev;
@@ -470,42 +495,63 @@ const Chats = () => {
         });
 
         socketRef.current.on('admin_notification', (msg) => {
-            const existingChat = msg?.chat_id
-                ? chatsRef.current.find(c => c.id == msg.chat_id)
+            const msgChatIdStr = msg?.chat_id != null ? String(msg.chat_id) : null;
+            const existingChat = msgChatIdStr
+                ? (chatsRef.current.find(c => String(c.id) === msgChatIdStr) || unansweredChatsRef.current.find(c => String(c.id) === msgChatIdStr))
                 : null;
             const isOperatorReply = Boolean(
-                existingChat &&
-                msg?.sender_id != null &&
-                existingChat.operator_id == msg.sender_id
+                (existingChat && msg?.sender_id != null && String(existingChat.operator_id) === String(msg.sender_id)) ||
+                msg?.sender_source === 'ai' ||
+                msg?.sent_by_staff_id != null
             );
 
             if (isOperatorReply) {
+                if (msgChatIdStr) {
+                    recentlyRepliedMapRef.current.set(msgChatIdStr, {
+                        repliedAt: Date.now(),
+                        senderId: msg.sender_id ?? existingChat?.operator_id,
+                        previewText: msg.content,
+                        createdAt: msg.created_at || new Date().toISOString(),
+                    });
+                }
                 if (chatListRef.current && chatListRef.current.scrollTop > 0) {
                     pendingChatListScrollRef.current = chatListRef.current.scrollTop;
                 }
-                setUnansweredChats((prev) => prev.filter((c) => String(c.id) !== String(msg.chat_id)));
-                setChats(prev => sortAdminChatsPriority(prev.map(c => {
-                    if (c.id != msg.chat_id) return c;
-                    const nextAiCount = msg.sender_source === 'ai'
-                        ? Math.min(5, Number(c.user_ai_messages_count || 0) + 1)
-                        : c.user_ai_messages_count;
-                    return {
-                        ...c,
-                        last_message: msg.content ?? c.last_message,
-                        last_message_sender_id: msg.sender_id,
-                        last_message_at: msg.created_at || c.last_message_at,
-                        last_message_time: msg.created_at || c.last_message_time,
-                        user_ai_messages_count: nextAiCount,
-                        unread_count: 0
-                    };
-                })));
+                setUnansweredChats((prev) => {
+                    const next = prev.filter((c) => String(c.id) !== msgChatIdStr);
+                    unansweredChatsRef.current = next;
+                    return next;
+                });
+                setChats(prev => {
+                    const next = sortAdminChatsPriority(prev.map(c => {
+                        if (String(c.id) !== msgChatIdStr) return c;
+                        const nextAiCount = msg.sender_source === 'ai'
+                            ? Math.min(5, Number(c.user_ai_messages_count || 0) + 1)
+                            : c.user_ai_messages_count;
+                        return {
+                            ...c,
+                            last_message: msg.content ?? c.last_message,
+                            last_message_sender_id: msg.sender_id,
+                            last_message_at: msg.created_at || c.last_message_at,
+                            last_message_time: msg.created_at || c.last_message_time,
+                            user_ai_messages_count: nextAiCount,
+                            unread_count: 0
+                        };
+                    }));
+                    chatsRef.current = next;
+                    return next;
+                });
                 if (msg.sender_source === 'ai') {
-                    setSelectedChat(prev => (prev && prev.id == msg.chat_id)
+                    setSelectedChat(prev => (prev && String(prev.id) === msgChatIdStr)
                         ? { ...prev, user_ai_messages_count: Math.min(5, Number(prev.user_ai_messages_count || 0) + 1) }
                         : prev
                     );
                 }
                 return;
+            }
+            if (msgChatIdStr) {
+                recentlyRepliedMapRef.current.delete(msgChatIdStr);
+                chatMessagesCacheRef.current.delete(msgChatIdStr);
             }
             fetchChats();
             fetchRegularChats();
@@ -590,34 +636,69 @@ const Chats = () => {
         setMessageSearchOpen(false);
     }, [selectedChat?.id]);
 
-    useEffect(() => {
+    const scrollToBottom = (smooth = false) => {
+        const container = messagesContainerRef.current;
+        if (!container) {
+            messagesEndRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto' });
+            return;
+        }
+        if (smooth) {
+            requestAnimationFrame(() => {
+                if (messagesContainerRef.current) {
+                    messagesContainerRef.current.scrollTo({
+                        top: messagesContainerRef.current.scrollHeight,
+                        behavior: 'smooth'
+                    });
+                }
+            });
+            return;
+        }
+        // Instant snap to the latest message + post-paint confirmation for layout/media reflows
+        container.scrollTop = container.scrollHeight;
+        requestAnimationFrame(() => {
+            if (messagesContainerRef.current && stickToBottomRef.current) {
+                messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
+                requestAnimationFrame(() => {
+                    if (messagesContainerRef.current && stickToBottomRef.current) {
+                        messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
+                    }
+                });
+            }
+        });
+    };
+
+    useLayoutEffect(() => {
         if (skipNextAutoScrollRef.current) {
             skipNextAutoScrollRef.current = false;
             return;
         }
+        if (!messages.length && !isTyping) return;
         const lastMsg = messages[messages.length - 1];
         const isLiveMessage = Boolean(lastMsg && (lastMsg.is_optimistic || lastMsg._justSent || lastMsg._justReceived));
-        scrollToBottom(isLiveMessage);
-    }, [messages, isTyping]);
-
-    const scrollToBottom = (smooth = false) => {
-        const container = messagesContainerRef.current;
-        if (container) {
-            if (smooth) {
-                requestAnimationFrame(() => {
-                    if (messagesContainerRef.current) {
-                        messagesContainerRef.current.scrollTo({
-                            top: messagesContainerRef.current.scrollHeight,
-                            behavior: 'smooth'
-                        });
-                    }
-                });
-            } else {
-                container.scrollTop = container.scrollHeight;
-            }
-        } else {
-            messagesEndRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto' });
+        if (isLiveMessage) {
+            stickToBottomRef.current = true;
+            scrollToBottom(true);
+        } else if (stickToBottomRef.current) {
+            scrollToBottom(false);
         }
+    }, [messages, isTyping, selectedChat?.id]);
+
+    useEffect(() => {
+        const contentEl = messagesContentRef.current;
+        const containerEl = messagesContainerRef.current;
+        if (!contentEl || !containerEl || typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(() => {
+            if (stickToBottomRef.current && !skipNextAutoScrollRef.current && messagesContainerRef.current) {
+                messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
+            }
+        });
+        observer.observe(contentEl);
+        return () => observer.disconnect();
+    }, [selectedChat?.id]);
+
+    const handleMessagesScroll = (e) => {
+        const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
+        stickToBottomRef.current = (scrollHeight - scrollTop - clientHeight) <= 80;
     };
 
     const handleChatListScroll = (e) => {
@@ -655,6 +736,39 @@ const Chats = () => {
         }
     };
 
+    const applyRecentlyRepliedToChats = (list) => {
+        if (!Array.isArray(list) || recentlyRepliedMapRef.current.size === 0) return list;
+        const now = Date.now();
+        return list.map((c) => {
+            const cid = String(c.id);
+            const rec = recentlyRepliedMapRef.current.get(cid);
+            if (!rec) return c;
+            if (now - rec.repliedAt > 20000) {
+                recentlyRepliedMapRef.current.delete(cid);
+                return c;
+            }
+            const serverTs = new Date(c.last_message_time || c.last_message_at || 0).getTime();
+            const isServerFromUser = c.last_message_sender_id != null && c.user_id != null && String(c.last_message_sender_id) === String(c.user_id);
+            // If customer genuinely sent a newer message AFTER our reply, clear guard
+            if (isServerFromUser && serverTs > rec.repliedAt + 500) {
+                recentlyRepliedMapRef.current.delete(cid);
+                return c;
+            }
+            // Otherwise preserve our local reply so stale server polling never resurrects it as awaiting reply
+            if (isServerFromUser || Number(c.unread_count) > 0) {
+                return {
+                    ...c,
+                    last_message: rec.previewText ?? c.last_message,
+                    last_message_sender_id: rec.senderId ?? c.operator_id ?? c.last_message_sender_id,
+                    last_message_at: rec.createdAt || c.last_message_at,
+                    last_message_time: rec.createdAt || c.last_message_time,
+                    unread_count: 0,
+                };
+            }
+            return c;
+        });
+    };
+
     const fetchUnansweredChats = async () => {
         if (!token) return;
         setUnansweredLoading(true);
@@ -663,7 +777,24 @@ const Chats = () => {
             const res = await axios.get(`${API_URL}/api/chats/admin/unanswered`, {
                 headers: { Authorization: `Bearer ${token}` }
             });
-            setUnansweredChats(Array.isArray(res.data) ? res.data : []);
+            const now = Date.now();
+            const raw = Array.isArray(res.data) ? res.data : [];
+            const filtered = raw.filter((c) => {
+                const rec = recentlyRepliedMapRef.current.get(String(c.id));
+                if (!rec) return true;
+                if (now - rec.repliedAt > 20000) {
+                    recentlyRepliedMapRef.current.delete(String(c.id));
+                    return true;
+                }
+                const serverTs = new Date(c.last_message_time || c.last_message_at || 0).getTime();
+                if (serverTs > rec.repliedAt + 500) {
+                    recentlyRepliedMapRef.current.delete(String(c.id));
+                    return true;
+                }
+                return false;
+            });
+            unansweredChatsRef.current = filtered;
+            setUnansweredChats(filtered);
         } catch (err) {
             console.error('Error fetching unanswered chats:', err);
             setUnansweredError(err?.response?.data?.error || 'Cevapsız sohbetler yüklenemedi.');
@@ -784,8 +915,17 @@ const Chats = () => {
     const markChatRepliedLocally = React.useCallback((chatId, previewText, senderId, createdAt = new Date().toISOString()) => {
         if (!chatId) return;
         const cid = String(chatId);
-        setUnansweredChats((prev) => prev.filter((c) => String(c.id) !== cid));
-        setChats((prev) => sortAdminChatsPriority(prev.map((c) => (
+        recentlyRepliedMapRef.current.set(cid, {
+            repliedAt: Date.now(),
+            senderId,
+            previewText,
+            createdAt,
+        });
+        const nextUnanswered = unansweredChatsRef.current.filter((c) => String(c.id) !== cid);
+        unansweredChatsRef.current = nextUnanswered;
+        setUnansweredChats(nextUnanswered);
+
+        const patchChat = (c) => (
             String(c.id) === cid
                 ? {
                     ...c,
@@ -796,7 +936,10 @@ const Chats = () => {
                     unread_count: 0,
                 }
                 : c
-        ))));
+        );
+        const nextChats = sortAdminChatsPriority(chatsRef.current.map(patchChat));
+        chatsRef.current = nextChats;
+        setChats((prev) => sortAdminChatsPriority(prev.map(patchChat)));
     }, []);
 
     useEffect(() => {
@@ -877,25 +1020,30 @@ const Chats = () => {
             });
             setHasMoreServerChats(Array.isArray(res.data) && res.data.length >= limit);
 
+            const guardedData = applyRecentlyRepliedToChats(Array.isArray(res.data) ? res.data : []);
             if (isLoadMore) {
                 if (list && currentScroll > 0) {
                     pendingChatListScrollRef.current = currentScroll;
                 }
                 setChats(prev => {
-                    const existingIds = new Set(prev.map(c => c.id));
-                    const newChats = res.data.filter(c => !existingIds.has(c.id));
-                    return sortAdminChatsPriority([...prev, ...newChats]);
+                    const existingIds = new Set(prev.map(c => String(c.id)));
+                    const newChats = guardedData.filter(c => !existingIds.has(String(c.id)));
+                    const merged = sortAdminChatsPriority([...prev, ...newChats]);
+                    chatsRef.current = merged;
+                    return merged;
                 });
             } else {
                 if (list && currentScroll > 0) {
                     pendingChatListScrollRef.current = currentScroll;
                 }
-                setChats(sortAdminChatsPriority(res.data));
+                const sorted = sortAdminChatsPriority(guardedData);
+                chatsRef.current = sorted;
+                setChats(sorted);
                 // Auto-restore last selected chat on desktop reload only; on phones start on the Sohbetler list
                 const isDesktop = !isPhoneDevice();
                 const lastChatId = localStorage.getItem('fiva_admin_last_chat_id');
                 if (isDesktop && lastChatId && !selectedChatIdRef.current && !targetChatIdParam) {
-                    const matched = res.data.find(c => c.id.toString() === lastChatId.toString());
+                    const matched = sorted.find(c => c.id.toString() === lastChatId.toString());
                     if (matched) {
                         fetchMessages(matched);
                     }
@@ -952,7 +1100,14 @@ const Chats = () => {
             setOperatorNotesSavedStatus('');
             setSavingNotes(false);
             setSavingOperatorNotes(false);
-            setMessages([]); // Clear previous messages
+            skipNextAutoScrollRef.current = false;
+            stickToBottomRef.current = true;
+            const cachedEntry = chatMessagesCacheRef.current.get(targetChatId);
+            if (cachedEntry && Array.isArray(cachedEntry.messages) && cachedEntry.messages.length > 0) {
+                setMessages(cachedEntry.messages);
+            } else {
+                setMessages([]); // Clear previous messages
+            }
             setIsTyping(false); // Reset typing status on switch
 
             // Fetch live isolated single chat notes from server
@@ -1031,18 +1186,30 @@ const Chats = () => {
                     }
                 });
             } else {
-                setMessages(res.data);
-                await axios.put(`${API_URL}/api/chats/${chat.id}/read`, {
-                    userId: chat.operator_id
-                }, {
-                    headers: { Authorization: `Bearer ${token}` }
-                });
-                if (String(selectedChatIdRef.current) !== targetChatId) return;
+                const fetchedMsgs = Array.isArray(res.data) ? res.data : [];
+                cacheChatMessages(targetChatId, fetchedMsgs);
+                stickToBottomRef.current = true;
+                skipNextAutoScrollRef.current = false;
+                setMessages(fetchedMsgs);
                 if (chatListRef.current && chatListRef.current.scrollTop > 0) {
                     pendingChatListScrollRef.current = chatListRef.current.scrollTop;
                 }
-                setChats(prev => sortAdminChatsPriority(prev.map(c => String(c.id) === targetChatId ? { ...c, unread_count: 0 } : c)));
-                setUnansweredChats(prev => prev.map(c => String(c.id) === targetChatId ? { ...c, unread_count: 0 } : c));
+                setChats(prev => {
+                    const next = sortAdminChatsPriority(prev.map(c => String(c.id) === targetChatId ? { ...c, unread_count: 0 } : c));
+                    chatsRef.current = next;
+                    return next;
+                });
+                setUnansweredChats(prev => {
+                    const next = prev.map(c => String(c.id) === targetChatId ? { ...c, unread_count: 0 } : c);
+                    unansweredChatsRef.current = next;
+                    return next;
+                });
+                axios.put(`${API_URL}/api/chats/${chat.id}/read`, {
+                    userId: chat.operator_id
+                }, {
+                    headers: { Authorization: `Bearer ${token}` }
+                }).catch(() => {});
+                prefetchNextUnreadChat(targetChatId);
             }
         } catch (err) {
             if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError') return;
@@ -1195,14 +1362,74 @@ const Chats = () => {
         }
     };
 
-    const navigateToNextUnreadChat = (currentChatId) => {
-        // Find next chat that has unread count > 0 or where last message was from user
-        const nextChat = chats.find(c => {
-            if (c.id === currentChatId) return false;
-            const isUserSender = (c.last_message_sender_id && c.user_id && c.last_message_sender_id.toString() === c.user_id.toString()) || (c.unread_count > 0);
-            return c.unread_count > 0 || isUserSender;
-        });
+    const cacheChatMessages = (chatId, msgList) => {
+        if (!chatId || !Array.isArray(msgList)) return;
+        const key = String(chatId);
+        const cache = chatMessagesCacheRef.current;
+        if (cache.has(key)) cache.delete(key);
+        cache.set(key, { messages: msgList, fetchedAt: Date.now() });
+        if (cache.size > 25) {
+            const oldestKey = cache.keys().next().value;
+            if (oldestKey !== undefined) cache.delete(oldestKey);
+        }
+    };
 
+    const isChatAwaitingReply = (c, excludeChatId) => {
+        if (!c || c.id == null) return false;
+        const cid = String(c.id);
+        if (excludeChatId != null && cid === String(excludeChatId)) return false;
+
+        const rec = recentlyRepliedMapRef.current.get(cid);
+        if (rec) {
+            if (Date.now() - rec.repliedAt <= 20000) {
+                const serverTs = new Date(c.last_message_time || c.last_message_at || 0).getTime();
+                const isServerFromUser = c.last_message_sender_id != null && c.user_id != null && String(c.last_message_sender_id) === String(c.user_id);
+                if (!isServerFromUser || serverTs <= rec.repliedAt + 500) {
+                    return false;
+                }
+            } else {
+                recentlyRepliedMapRef.current.delete(cid);
+            }
+        }
+
+        // Strict rule: if last_message_sender_id is known, only awaiting reply when the last message was sent by the customer
+        if (c.last_message_sender_id != null && c.user_id != null) {
+            return String(c.last_message_sender_id) === String(c.user_id);
+        }
+        return Number(c.unread_count) > 0;
+    };
+
+    const findNextUnreadChat = (currentChatId) => {
+        const primaryList = sidebarTabRef.current === 'unanswered' ? unansweredChatsRef.current : chatsRef.current;
+        const secondaryList = sidebarTabRef.current === 'unanswered' ? chatsRef.current : unansweredChatsRef.current;
+
+        const fromPrimary = primaryList.find((c) => isChatAwaitingReply(c, currentChatId));
+        if (fromPrimary) return fromPrimary;
+        return secondaryList.find((c) => isChatAwaitingReply(c, currentChatId)) || null;
+    };
+
+    const prefetchNextUnreadChat = (currentChatId) => {
+        const nextChat = findNextUnreadChat(currentChatId);
+        if (!nextChat?.id) return;
+        const cid = String(nextChat.id);
+        const existing = chatMessagesCacheRef.current.get(cid);
+        if (existing && (Date.now() - existing.fetchedAt) < 15000) return;
+        if (prefetchingChatIdsRef.current.has(cid)) return;
+
+        prefetchingChatIdsRef.current.add(cid);
+        axios.get(`${API_URL}/api/messages/${cid}?limit=50&offset=0`, {
+            headers: { Authorization: `Bearer ${token}` }
+        }).then((res) => {
+            if (Array.isArray(res.data)) {
+                cacheChatMessages(cid, res.data);
+            }
+        }).catch(() => {}).finally(() => {
+            prefetchingChatIdsRef.current.delete(cid);
+        });
+    };
+
+    const navigateToNextUnreadChat = (currentChatId) => {
+        const nextChat = findNextUnreadChat(currentChatId);
         if (nextChat) {
             fetchMessages(nextChat);
         }
@@ -1242,14 +1469,18 @@ const Chats = () => {
             tempId: tempId
         };
 
+        const currentChatIdStr = String(currentChatId);
+        const cached = chatMessagesCacheRef.current.get(currentChatIdStr);
+        if (cached && Array.isArray(cached.messages)) {
+            cacheChatMessages(currentChatIdStr, [...cached.messages, optimisticMsg].slice(-60));
+        }
+
         setMessages((prev) => [...prev, optimisticMsg]);
         markChatRepliedLocally(currentChatId, trimmed, selectedChat.operator_id, optimisticMsg.created_at);
         setInput('');
 
         if (autoJump) {
-            setTimeout(() => {
-                navigateToNextUnreadChat(currentChatId);
-            }, 100);
+            navigateToNextUnreadChat(currentChatId);
         }
     };
 
@@ -1548,7 +1779,7 @@ const Chats = () => {
                 key={chat.id}
                 onClick={() => fetchMessages(chat)}
                 onContextMenu={(e) => handleChatContextMenu(e, chat)}
-                className={`w-full px-3.5 py-2.5 md:px-4 md:py-2.5 md:flex-1 md:min-h-[78px] md:max-h-[120px] flex items-center gap-3.5 hover:bg-white/[0.06] active:bg-white/[0.09] transition-all text-left border-b border-white/[0.06] relative group ${selectedChat?.id === chat.id ? 'bg-gradient-to-r from-violet-500/[0.24] via-indigo-500/[0.12] to-transparent border-r-[3px] border-r-violet-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]' : ''} ${chat.unread_count > 0 ? 'bg-rose-500/[0.11] shadow-[inset_0_0_24px_rgba(244,63,94,0.16)] border-l-[3px] border-l-rose-400' : ''}`}
+                className={`w-full shrink-0 overflow-hidden px-3.5 py-3 md:px-4 md:py-3 flex items-center gap-3.5 hover:bg-white/[0.06] active:bg-white/[0.09] transition-all text-left border-b border-white/[0.06] relative group ${selectedChat?.id === chat.id ? 'bg-gradient-to-r from-violet-500/[0.24] via-indigo-500/[0.12] to-transparent border-r-[3px] border-r-violet-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]' : ''} ${chat.unread_count > 0 ? 'bg-rose-500/[0.11] shadow-[inset_0_0_24px_rgba(244,63,94,0.16)] border-l-[3px] border-l-rose-400' : ''}`}
             >
                 <div className="relative shrink-0">
                     <div key={`main-av-${chat.id}-${chat.user_avatar || 'none'}`} className={`w-14 h-14 md:w-[56px] md:h-[56px] rounded-2xl overflow-hidden border shadow-lg transition-all ${chat.unread_count > 0 ? 'border-rose-400/70 shadow-rose-500/20' : selectedChat?.id === chat.id ? 'border-violet-300/50 shadow-violet-500/20' : 'border-white/15'}`}>
@@ -1606,27 +1837,31 @@ const Chats = () => {
                             <p className={`text-[13px] truncate font-medium mt-1 leading-snug ${chat.unread_count > 0 ? 'text-white opacity-95' : 'text-slate-300 opacity-75'}`}>
                                 {formatMessagePreview(chat.last_message)}
                             </p>
-                            {getWaitingTime(chat) && (
-                                <span className="text-[10px] font-bold text-amber-300 bg-amber-500/15 px-2 py-[1px] rounded border border-amber-500/30 mt-1 inline-block truncate w-fit max-w-full">
-                                    {getWaitingTime(chat)}
-                                </span>
-                            )}
-                            {!chat.user_has_real_payment && (
-                                Number(chat.user_ai_messages_count || 0) < 5 ? (
-                                    <span
-                                        className="text-[10px] font-bold text-cyan-300 bg-cyan-500/15 px-2 py-[1px] rounded border border-cyan-500/35 mt-1 inline-block truncate w-fit max-w-full"
-                                        title={`Yeni üye — AI otomatik cevaplıyor (${Number(chat.user_ai_messages_count || 0)}/5)`}
-                                    >
-                                        AI Cevaplıyor ({Number(chat.user_ai_messages_count || 0)}/5)
-                                    </span>
-                                ) : (
-                                    <span
-                                        className="text-[10px] font-bold text-amber-300 bg-amber-500/15 px-2 py-[1px] rounded border border-amber-500/35 mt-1 inline-block truncate w-fit max-w-full"
-                                        title="AI 5/5 mesaj kotasını doldurdu — artık personel yazabilir"
-                                    >
-                                        AI Bitti (5/5)
-                                    </span>
-                                )
+                            {(getWaitingTime(chat) || !chat.user_has_real_payment) && (
+                                <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
+                                    {getWaitingTime(chat) && (
+                                        <span className="text-[10px] font-bold text-amber-300 bg-amber-500/15 px-2 py-[1px] rounded border border-amber-500/30 inline-block truncate max-w-full leading-tight">
+                                            {getWaitingTime(chat)}
+                                        </span>
+                                    )}
+                                    {!chat.user_has_real_payment && (
+                                        Number(chat.user_ai_messages_count || 0) < 5 ? (
+                                            <span
+                                                className="text-[10px] font-bold text-cyan-300 bg-cyan-500/15 px-2 py-[1px] rounded border border-cyan-500/35 inline-block truncate max-w-full leading-tight"
+                                                title={`Yeni üye — AI otomatik cevaplıyor (${Number(chat.user_ai_messages_count || 0)}/5)`}
+                                            >
+                                                AI Cevaplıyor ({Number(chat.user_ai_messages_count || 0)}/5)
+                                            </span>
+                                        ) : (
+                                            <span
+                                                className="text-[10px] font-bold text-amber-300 bg-amber-500/15 px-2 py-[1px] rounded border border-amber-500/35 inline-block truncate max-w-full leading-tight"
+                                                title="AI 5/5 mesaj kotasını doldurdu — artık personel yazabilir"
+                                            >
+                                                AI Bitti (5/5)
+                                            </span>
+                                        )
+                                    )}
+                                </div>
                             )}
                         </div>
 
@@ -2739,33 +2974,36 @@ const Chats = () => {
 
                         <div
                             ref={messagesContainerRef}
-                            className="flex-1 overflow-y-auto overflow-x-hidden p-3.5 md:p-6 space-y-4 md:space-y-5 relative scrollbar-thin scrollbar-thumb-white/15 scrollbar-track-transparent"
+                            onScroll={handleMessagesScroll}
+                            className="flex-1 overflow-y-auto overflow-x-hidden p-3.5 md:p-6 relative scrollbar-thin scrollbar-thumb-white/15 scrollbar-track-transparent"
                             style={{ overflowAnchor: 'none' }}
                         >
-                            {/* Load More Button */}
-                            <div className="flex justify-center mb-4">
-                                <button
-                                    onClick={handleLoadMore}
-                                    className="text-xs font-bold text-slate-300 hover:text-white starloom-pill px-4 py-1.5 rounded-full transition-colors cursor-pointer"
-                                >
-                                    Daha Eski Mesajları Yükle
-                                </button>
-                            </div>
-
-                            {memoizedMessageList}
-
-                            {/* Typing Indicator Bubble */}
-                            {isTyping && (
-                                <div className="flex justify-start">
-                                    <div className="bg-slate-800 p-4 rounded-2xl rounded-bl-none border border-slate-700 flex items-center gap-1 w-16 h-10">
-                                        <span className="w-2 h-2 bg-slate-400 rounded-full animate-bounce"></span>
-                                        <span className="w-2 h-2 bg-slate-400 rounded-full animate-bounce delay-75"></span>
-                                        <span className="w-2 h-2 bg-slate-400 rounded-full animate-bounce delay-150"></span>
-                                    </div>
+                            <div ref={messagesContentRef} className="space-y-4 md:space-y-5">
+                                {/* Load More Button */}
+                                <div className="flex justify-center mb-4">
+                                    <button
+                                        onClick={handleLoadMore}
+                                        className="text-xs font-bold text-slate-300 hover:text-white starloom-pill px-4 py-1.5 rounded-full transition-colors cursor-pointer"
+                                    >
+                                        Daha Eski Mesajları Yükle
+                                    </button>
                                 </div>
-                            )}
 
-                            <div ref={messagesEndRef} />
+                                {memoizedMessageList}
+
+                                {/* Typing Indicator Bubble */}
+                                {isTyping && (
+                                    <div className="flex justify-start">
+                                        <div className="bg-slate-800 p-4 rounded-2xl rounded-bl-none border border-slate-700 flex items-center gap-1 w-16 h-10">
+                                            <span className="w-2 h-2 bg-slate-400 rounded-full animate-bounce"></span>
+                                            <span className="w-2 h-2 bg-slate-400 rounded-full animate-bounce delay-75"></span>
+                                            <span className="w-2 h-2 bg-slate-400 rounded-full animate-bounce delay-150"></span>
+                                        </div>
+                                    </div>
+                                )}
+
+                                <div ref={messagesEndRef} />
+                            </div>
                         </div>
 
 
@@ -3111,7 +3349,7 @@ const Chats = () => {
 
             {/* Right Sidebar - User & Operator Details */}
             {selectedChat && (
-                <div className={`${isPhone ? (showMobileDetails ? 'flex fixed inset-0 z-40 w-full bg-[#080b1c]/95 backdrop-blur-2xl' : 'hidden') : `${showMobileDetails ? 'flex fixed inset-0 z-40 w-full bg-[#080b1c]/95' : 'hidden'} md:static md:z-auto md:flex md:w-[390px] xl:w-[410px] md:starloom-card md:rounded-[22px]`} flex-col shrink-0 h-full overflow-hidden`}>
+                <div className={`${isPhone ? (showMobileDetails ? 'flex fixed inset-0 z-40 w-full bg-[#080b1c]/95 backdrop-blur-2xl' : 'hidden') : `${showMobileDetails ? 'flex fixed inset-0 z-40 w-full bg-[#080b1c]/95' : 'hidden'} md:static md:z-auto md:flex md:w-[420px] xl:w-[450px] md:starloom-card md:rounded-[22px]`} flex-col shrink-0 h-full overflow-hidden`}>
                     {/* Mobile Details Back Bar */}
                     <div className={`${isPhone ? 'flex' : 'flex md:hidden'} items-center justify-between px-4 py-3 border-b border-white/[0.06] bg-[#060813] shrink-0`}>
                         <button
@@ -3363,7 +3601,7 @@ const Chats = () => {
                                     }
                                 }}
                                 placeholder="İşi, şehri, medeni durumu, maaş günü veya beklentisini buraya not al..."
-                                className="w-full h-36 min-h-[140px] bg-transparent border-0 px-3.5 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-0 resize-y font-semibold leading-relaxed"
+                                className="w-full h-52 min-h-[210px] bg-transparent border-0 px-4 py-3.5 text-[14.5px] text-white placeholder:text-slate-500 focus:outline-none focus:ring-0 resize-y font-semibold leading-relaxed"
                             />
 
                             <div className="px-3 py-2 bg-white/[0.025] border-t border-white/[0.07] flex items-center gap-1.5 flex-wrap">
@@ -3514,7 +3752,7 @@ const Chats = () => {
                                     }
                                 }}
                                 placeholder="Söylediği yalan/hikaye, verdiği buluşma sözü veya semt detayını yaz..."
-                                className="w-full h-36 min-h-[140px] bg-transparent border-0 px-3.5 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-0 resize-y font-semibold leading-relaxed"
+                                className="w-full h-52 min-h-[210px] bg-transparent border-0 px-4 py-3.5 text-[14.5px] text-white placeholder:text-slate-500 focus:outline-none focus:ring-0 resize-y font-semibold leading-relaxed"
                             />
 
                             <div className="px-3 py-2 bg-white/[0.025] border-t border-white/[0.07] flex items-center gap-1.5 flex-wrap">

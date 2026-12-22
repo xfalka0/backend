@@ -622,17 +622,41 @@ function initializeSockets(io) {
                 console.log(`[SOCKET] Starting send_message transaction for chatId: ${chatId}, senderId: ${senderId}`);
                 await client.query('BEGIN'); // Start Transaction
 
-                // Load chat details, user genders, roles, and managers in ONE query
+                // Load chat details, user genders, roles, status, and managers in ONE query
                 const chatRes = await client.query(`
                     SELECT c.user_id, c.operator_id, 
                            u1.gender as user_gender, u2.gender as operator_gender,
                            u1.role as user_role, u2.role as operator_role,
+                           u1.account_status as user_account_status, u1.ban_expires_at as user_ban_expires_at,
                            u2.managed_by as operator_managed_by
                     FROM chats c
                     LEFT JOIN users u1 ON c.user_id = u1.id
                     LEFT JOIN users u2 ON c.operator_id = u2.id
                     WHERE c.id = $1
                 `, [chatId]);
+
+                if (chatRes.rows.length > 0) {
+                    const senderIsCustomer = chatRes.rows[0].user_id && senderId.toString() === chatRes.rows[0].user_id.toString();
+                    const custStatus = String(chatRes.rows[0].user_account_status || 'active').toLowerCase();
+                    if (senderIsCustomer && (custStatus === 'banned' || custStatus === 'suspended')) {
+                        await client.query('ROLLBACK');
+                        const banPayload = {
+                            code: 'ACCOUNT_BANNED',
+                            account_status: 'banned',
+                            message: 'Hesabınız yasaklandı.',
+                            ban_expires_at: chatRes.rows[0].user_ban_expires_at || null,
+                        };
+                        io.to(socket.id).emit('account_banned', banPayload);
+                        io.to(socket.id).emit('force_logout', banPayload);
+                        io.to(socket.id).emit('message_error', {
+                            code: 'ACCOUNT_BANNED',
+                            message: 'Hesabınız yasaklandı.',
+                            tempId: tempId
+                        });
+                        setTimeout(() => { try { socket.disconnect(true); } catch (_) {} }, 100);
+                        return;
+                    }
+                }
 
                 let isFemaleToFemale = false;
                 let isFemaleSender = false;

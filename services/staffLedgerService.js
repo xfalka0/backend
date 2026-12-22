@@ -958,6 +958,7 @@ module.exports = {
     DEFAULT_COIN_GUIDE,
     STAFF_DAILY_BONUS_TIERS,
     calculateStaffDailyBonus,
+    resolveStaffIds,
     getStaffPanelSettings,
     updateStaffPanelSettings,
     ensureStaffLedger,

@@ -392,24 +392,14 @@ router.get('/staff/overview', authenticateToken, authorizeRole('admin', 'super_a
 });
 
 // 3.65) Lightweight live-sales polling safety net so staff/admin NEVER miss a celebration
-//       even if WebSocket briefly disconnected or tab was backgrounded.
+//       even if WebSocket briefly disconnected, client clock is skewed, or tab was backgrounded.
+//       Uses pure PostgreSQL NOW() window (last 5 minutes); client baselines existing IDs on mount.
 //       Staff/operator STRICTLY receives ONLY sales attributed to their own attr_staff_id.
 router.get('/staff/live-sales', authenticateToken, authorizeRole('admin', 'super_admin', 'moderator', 'staff', 'operator'), async (req, res) => {
     try {
         await ensureMessageAttributionColumns();
         const role = String(req.user?.role || '').trim().toLowerCase();
         const isAdminOrMod = role === 'admin' || role === 'super_admin' || role === 'moderator';
-
-        const nowMs = Date.now();
-        const maxLookbackMs = 2 * 60 * 1000; // Clamp to last 2 minutes max
-        let sinceMs = nowMs - 60 * 1000;
-        if (req.query.since) {
-            const parsed = Date.parse(String(req.query.since));
-            if (Number.isFinite(parsed)) {
-                sinceMs = Math.max(nowMs - maxLookbackMs, Math.min(nowMs, parsed));
-            }
-        }
-        const sinceIso = new Date(sinceMs).toISOString();
 
         let staffIds = [];
         let staffSharePct = null;
@@ -418,18 +408,18 @@ router.get('/staff/live-sales', authenticateToken, authorizeRole('admin', 'super
             const staffEmail = String(req.user?.email || '').trim().toLowerCase();
             staffIds = await resolveStaffIds(db, staffId, staffEmail);
             if (staffIds.length === 0) {
-                return res.json({ server_time: new Date(nowMs).toISOString(), sales: [] });
+                return res.json({ server_time: new Date().toISOString(), sales: [] });
             }
             const settings = await getStaffPanelSettings(db);
             const ledger = await ensureStaffLedger(db, req.user, settings.defaultSharePct);
             staffSharePct = Number(ledger?.share_pct ?? settings.defaultSharePct ?? 35);
         }
 
-        const queryParams = isAdminOrMod ? [sinceIso] : [sinceIso, staffIds];
-        const staffFilterSql = isAdminOrMod ? '' : 'AND attr.attr_staff_id = ANY($2::text[])';
+        const queryParams = isAdminOrMod ? [] : [staffIds];
+        const staffFilterSql = isAdminOrMod ? '' : 'AND attr.attr_staff_id = ANY($1::text[])';
 
         const result = await db.query(
-            `WITH recent_window AS (
+            `WITH recent_window AS MATERIALIZED (
                 SELECT
                     p.id,
                     p.user_id,
@@ -442,9 +432,9 @@ router.get('/staff/live-sales', authenticateToken, authorizeRole('admin', 'super
                     p.created_at
                 FROM payments p
                 WHERE COALESCE(p.status, 'completed') IN ('completed', 'completed_vip')
-                  AND p.created_at >= $1::timestamptz
+                  AND p.created_at >= NOW() - INTERVAL '5 minutes'
                 ORDER BY p.created_at DESC
-                LIMIT 25
+                LIMIT 30
             )
             SELECT
                 p.id AS payment_id,
@@ -456,26 +446,35 @@ router.get('/staff/live-sales', authenticateToken, authorizeRole('admin', 'super
                 p.status,
                 p.created_at,
                 COALESCE(u.display_name, u.username, 'Üye') AS user_name,
-                COALESCE(p.package_name_snapshot, cp.name, CASE WHEN p.status = 'completed_vip' THEN 'VIP Abonelik' WHEN COALESCE(p.coin_amount, cp.coins, 0) > 0 THEN CONCAT(COALESCE(p.coin_amount, cp.coins), ' Coin') ELSE 'Coin Satışı' END) AS package_name,
+                COALESCE(
+                    p.package_name_snapshot,
+                    cp.name,
+                    CASE
+                        WHEN p.status = 'completed_vip' THEN 'VIP Abonelik'
+                        WHEN COALESCE(p.coin_amount, cp.coins, 0) > 0 THEN CONCAT(COALESCE(p.coin_amount, cp.coins), ' Coin')
+                        ELSE 'Coin Satışı'
+                    END
+                ) AS package_name,
                 ${PAYMENT_ATTRIBUTION_SELECT}
             FROM recent_window p
-            LEFT JOIN users u ON u.id = p.user_id
-            LEFT JOIN coin_packages cp ON p.package_id = cp.id
+            LEFT JOIN users u ON u.id::text = p.user_id::text
+            LEFT JOIN coin_packages cp ON p.package_id IS NOT NULL AND cp.id::text = p.package_id::text
             ${PAYMENT_ATTRIBUTION_LATERAL_SQL}
             WHERE 1=1
               ${staffFilterSql}
             ORDER BY p.created_at ASC
-            LIMIT 5`,
+            LIMIT 10`,
             queryParams
         );
 
         const sales = (result.rows || []).map((row) => ({
             ...row,
+            _verifiedOwner: true,
             ...(staffSharePct != null ? { sharePct: staffSharePct } : {}),
         }));
 
         res.json({
-            server_time: new Date(nowMs).toISOString(),
+            server_time: new Date().toISOString(),
             sales,
         });
     } catch (err) {

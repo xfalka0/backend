@@ -209,18 +209,19 @@ const PAYMENT_ATTRIBUTION_LATERAL_SQL = `
 
 /**
  * Fetches attribution metadata for a purchase just completed by `userId`.
- * Uses a +10s grace buffer over GREATEST($2, NOW()) so minor Node/PostgreSQL clock skew
+ * Uses pure PostgreSQL NOW() + 15s grace buffer so Node/DB clock or timezone skew
  * never drops a staff message sent right before the purchase.
  */
 async function getLastPurchaseAttribution(userId, beforeDate = null) {
     if (!userId) return {};
     const uidStr = String(userId).trim();
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uidStr)) {
-        return {};
-    }
+    if (!uidStr) return {};
     try {
         await ensureMessageAttributionColumns();
-        const safeTimeExpr = "(GREATEST(COALESCE($2::timestamptz, NOW()), NOW()) + INTERVAL '10 seconds')";
+        const safeTimeExpr = beforeDate
+            ? "(GREATEST($2::timestamptz, NOW()) + INTERVAL '15 seconds')"
+            : "(NOW() + INTERVAL '15 seconds')";
+        const queryParams = beforeDate ? [uidStr, new Date(beforeDate)] : [uidStr];
         const res = await db.query(
             `SELECT
                 attr.*,
@@ -229,14 +230,48 @@ async function getLastPurchaseAttribution(userId, beforeDate = null) {
              LEFT JOIN LATERAL (
                 ${buildAttributionLateralSubquery('cust.id', safeTimeExpr)}
              ) attr ON true
-             WHERE cust.id = $1::uuid
+             WHERE cust.id::text = $1::text
              LIMIT 1`,
-            [uidStr, beforeDate ? new Date(beforeDate) : null]
+            queryParams
         );
         return res.rows[0] || {};
     } catch (err) {
-        console.warn('[PAYMENT_ATTR] getLastPurchaseAttribution warning:', err.message);
-        return {};
+        console.error('[PAYMENT_ATTR] getLastPurchaseAttribution error:', err.message);
+        // Lightweight fallback so staff sale notification still resolves even if lateral fails
+        try {
+            const fb = await db.query(
+                `SELECT
+                    m.chat_id AS attr_chat_id,
+                    m.id AS attr_message_id,
+                    m.content AS attr_message_content,
+                    m.content_type AS attr_message_type,
+                    m.created_at AS attr_message_at,
+                    m.sender_source AS attr_source,
+                    m.sent_by_staff_id AS attr_staff_id,
+                    COALESCE(NULLIF(st.email, ''), NULLIF(st.username, ''), st.display_name) AS attr_staff_name,
+                    st.email AS attr_staff_email,
+                    st.username AS attr_staff_username,
+                    st.role AS attr_staff_role,
+                    op.id AS attr_operator_id,
+                    COALESCE(op.display_name, op.username) AS attr_operator_name,
+                    COALESCE(cust.display_name, cust.username) AS user_name
+                 FROM chats c
+                 JOIN messages m ON m.chat_id = c.id
+                 LEFT JOIN users cust ON cust.id::text = c.user_id::text
+                 LEFT JOIN users op ON op.id::text = c.operator_id::text
+                 LEFT JOIN users st ON m.sent_by_staff_id IS NOT NULL AND st.id::text = m.sent_by_staff_id::text
+                 WHERE c.user_id::text = $1::text
+                   AND m.sender_id::text <> $1::text
+                   AND m.created_at >= NOW() - INTERVAL '${STAFF_ATTRIBUTION_WINDOW_HOURS} hours'
+                   AND m.sent_by_staff_id IS NOT NULL
+                 ORDER BY m.created_at DESC
+                 LIMIT 1`,
+                [uidStr]
+            );
+            return fb.rows[0] || {};
+        } catch (_) {
+            return {};
+        }
     }
 }
 

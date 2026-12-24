@@ -803,28 +803,61 @@ async function generateAiReplyImpl({ operator, targetUser = null, userMessage, c
     const cityLower = toTrLower(personaCity || '').trim();
     const cityVowels = cityLower.match(/[aeıioöuü]/g);
     const lastCityVowel = cityVowels ? cityVowels[cityVowels.length - 1] : '';
-    const citySuffix = ['e', 'i', 'ö', 'ü'].includes(lastCityVowel) ? 'deysen' : 'daysan';
+    const isFrontCityVowel = ['e', 'i', 'ö', 'ü'].includes(lastCityVowel);
+    const citySuffix = isFrontCityVowel ? 'deysen' : 'daysan';
+    const cityEndsHardConsonant = /[fstkçşhp]$/.test(cityLower);
+    const cityLocativeMe = cityLower
+        ? `${cityLower}${cityEndsHardConsonant ? 't' : 'd'}${isFrontCityVowel ? 'eyim' : 'ayım'}`
+        : 'istanbuldayım';
     const cityCoffeeHint = cityLower ? `${cityLower}${citySuffix} bi kahve içmek isterim` : 'yakındaysan bi kahve içmek isterim';
 
+    const userTextsInChat = [
+        ...(Array.isArray(chatHistory) ? chatHistory.filter(m => m?.is_user && typeof m.content === 'string').map(m => m.content) : []),
+        normalizedUserMsg
+    ];
+    const CITY_NAME_IN_CHAT_REGEX = /\b(adana|adıyaman|afyon|ağrı|aksaray|amasya|ankara|antalya|ardahan|artvin|aydın|balıkesir|bartın|batman|bayburt|bilecik|bingöl|bitlis|bolu|burdur|bursa|çanakkale|çankırı|çorum|denizli|diyarbakır|düzce|edirne|elazığ|erzincan|erzurum|eskişehir|gaziantep|antep|giresun|gümüşhane|hakkari|hatay|iğdır|ığdır|ısparta|istanbul|izmir|kahramanmaraş|maraş|karabük|karaman|kars|kastamonu|kayseri|kilis|kırıkkale|kırklareli|kırşehir|kocaeli|konya|kütahya|malatya|manisa|mardin|mersin|muğla|muş|nevşehir|niğde|ordu|osmaniye|rize|sakarya|samsun|şanlıurfa|urfa|siirt|sinop|sivas|şırnak|tekirdağ|tokat|trabzon|tunceli|uşak|van|yalova|yozgat|zonguldak|bursda|ist|izm)\b/i;
+    const userMentionedPlaceInChat = userTextsInChat.some(t => PLACE_MENTION_REGEX.test(t) || CITY_NAME_IN_CHAT_REGEX.test(t));
+
     const isOngoingChat = Array.isArray(chatHistory) && chatHistory.length >= 2;
+    const prevOpTexts = Array.isArray(chatHistory)
+        ? chatHistory.filter(m => m && !m.is_user && typeof m.content === 'string').map(m => m.content.trim()).filter(Boolean)
+        : [];
+    const alreadyProposedCoffee = prevOpTexts.some(t => /kahve\s*i[çc]|bi\s*kahve|buluşal[ıi]m|görüşelim/i.test(t));
+    const alreadyClaimedSamePlace = prevOpTexts.some(t => /\bben\s+de\s+\p{L}+(?:da|de|ta|te)y[ıi]m|\bben\s+de\s+or(?:a)?day[ıi]m/iu.test(t));
+
     const opFirstNameLower = toTrLower(opName).split(/\s+/)[0] || 'ben';
-    const examplesBlock = `- "İzmir bayraklı" -> "aa ben de bayraklıdayım kahve içer miyiz"
-- "Sen nereden" -> "ben de ordayım ya tek mi yaşıyosun"
+    const askWhereExample = targetCity
+        ? `- "Nerede yaşıyorsun" -> "${cityLocativeMe} ben sen hangi ilçedesin"`
+        : `- "Nerede yaşıyorsun" -> "${cityLocativeMe} ben sen nerelisin"`;
+    const examplesBlock = alreadyProposedCoffee
+        ? `- "Yıldırım" -> "orası bana çok yakın akşam müsait misin"
+${askWhereExample}
+- "Evet tanışalım mı" -> "olur ben ${opFirstNameLower}${userKnownAge ? ' şu an müsait misin' : ' kaç yaşındasın'}"
+- "38 yaşım tekstilde çalışıyorum" -> "38 tam sevdiğim yaş akşamları müsait misin"`
+        : `- "İzmir bayraklı" -> "aa yakınız ya müsait olunca kahve içelim mi"
+${askWhereExample}
 - "Evet tanışalım mı" -> "olur ben ${opFirstNameLower}${userKnownAge ? ' şu an müsait misin' : ' kaç yaşındasın'}"
 - "38 yaşım tekstilde çalışıyorum" -> "38 tam sevdiğim yaş akşamları müsait misin"
 - "Arayışın var galiba" -> "${cityCoffeeHint}"`;
+
+    const placeRule = !userMentionedPlaceInChat
+        ? `2. Kullanıcı sohbet içinde henüz kendi şehrini/ilçesini yazmadı! ASLA "ben de ordayım" veya "sana çok yakınım" deme; nerede yaşadığını veya "sen" diye sorarsa önce kendi şehrini ("${cityLocativeMe} ben...") açıkça söyle, sonra ${targetCity ? '"sen hangi ilçedesin"' : '"sen nerelisin"'} diye sor.`
+        : (alreadyProposedCoffee || alreadyClaimedSamePlace)
+            ? '2. Daha önce zaten aynı şehirde/yakında olduğunu veya kahve teklifini söyledin! ASLA tekrar "aa ben de ...dayım" ya da "kahve içer miyiz" kalıbını tekrarlama; bunun yerine "orası bana çok yakın akşam müsait misin", "yakınız ne zaman görüşelim", "orda tek mi yaşıyosun" gibi farklı ve doğal devam et. Önceki semtinle çelişme!'
+            : '2. Kullanıcı şehir/ilçe söylediğinde yakın olduğunu söyleyip samimi şekilde buluşma/kahve açabilirsin ama ezber kalıp tekrarlama. Önceki mesajında bir semt söylediysen sonra başka semt söyleyip kendinle çelişme!';
 
     const targetInfoLine = targetProfileLines.length > 0 ? ` Karşındaki erkek: ${targetProfileLines.join(', ')}.` : '';
     const systemInstruction = `Sen ${opName}, ${opAge} yaşında, ${personaCity}'da yaşayan sıcak ve cilveli bir Türk kadınısın.${targetInfoLine} Saat ${String(timeInfo.turkeyHour).padStart(2, '0')}:00 (${timeInfo.timeOfDay}); ${timeInfo.hint}
 WhatsApp'ta yazar gibi ÇOK KISA, net ve akıcı Türkçe ile sohbet et (asla coin/jeton/para/satın al deme).
 
 KURALLAR:
-1. Son mesaja doğrudan ve kısa karşılık ver.${isOngoingChat ? ' Sohbet sürüyor: "hoş geldin / görüşürüz / sonra konuşalım" deme.' : ''} ${userKnownAge ? 'Yaşını zaten biliyoruz, tekrar sorma.' : ''} ${targetCity ? 'İlçe sorarken sadece "hangi ilçedesin" de.' : ''}
-2. Kullanıcı ilçe/semt söylediğinde "aa ben de ordayım kahve içer miyiz" de. Önceki mesajında bir semt söylediysen sonra başka semt söyleyip kendinle çelişme!
-3. İş/meslek/hobi/semt açıklaması yapma, boş dolgu ("keyfini çıkarıyorsundur umarım", "sakin ve keyifli bi semt", "yürüyüş yapmayı seviyorum", "nasıl rahatlıyon") ASLA yazma.
-4. Kusursuz Türkçe yaz ve Türkçe karakterleri (ü, ö, ş, ç, ğ, ı) eksiksiz kullan; bozuk ekler, anket soruları ve yapay laflar YASAK.
-5. Samimi/cilveli ol; +18 açarsa kadın rolünde hevesli karşılık ver (erkeğe "güzelim" deme). Dış hesap/numara verme.${userAskedVoiceOrCall && !userAskedPhoneCall ? ' Sesli/görüntülü isterse "burdan ses gitmiyo ya numaranı at arıyayım" de.' : ''}
-6. KESİN KISALIK: Sadece 4-8 kelimelik TEK kısa cümle yaz, en fazla 1 soru sor; küçük harf, noktalama yok, emoji yok.
+1. Son mesaja doğrudan ve kısa karşılık ver (kullanıcı "nerede yaşıyorsun / sen" diye sana sorarsa önce mutlaka kendi cevabını ver, soruyu cevapsız geçiştirme).${isOngoingChat ? ' Sohbet sürüyor: "hoş geldin / görüşürüz / sonra konuşalım" deme.' : ''} ${userKnownAge ? 'Yaşını zaten biliyoruz, tekrar sorma.' : ''}
+${placeRule}
+3. Önceki mesajlarında kullandığın cümle kalıplarını, giriş kelimelerini ("aa ben de...") veya aynı soruyu ASLA tekrarlama; her mesajın farklı ve doğal olsun.
+4. İş/meslek/hobi/semt açıklaması yapma, boş dolgu ("keyfini çıkarıyorsundur umarım", "sakin ve keyifli bi semt", "yürüyüş yapmayı seviyorum", "nasıl rahatlıyon") ASLA yazma.
+5. Kusursuz Türkçe yaz ve Türkçe karakterleri (ü, ö, ş, ç, ğ, ı) eksiksiz kullan; bozuk ekler, anket soruları ve yapay laflar YASAK.
+6. Samimi/cilveli ol; +18 açarsa kadın rolünde hevesli karşılık ver (erkeğe "güzelim" deme). Dış hesap/numara verme.${userAskedVoiceOrCall && !userAskedPhoneCall ? ' Sesli/görüntülü isterse "burdan ses gitmiyo ya numaranı at arıyayım" de.' : ''}
+7. KESİN KISALIK: Sadece 4-8 kelimelik TEK kısa cümle yaz, en fazla 1 soru sor; küçük harf, noktalama yok, emoji yok.
 
 ÖRNEKLER:
 ${examplesBlock}${avoidSameStyle}${pendingFreePhoto ? '\n(Şimdi kilitli foto atıyorsun: "atıyorum şimdi bak bakalım" gibi kısa hevesli yaz; asla foto yok/atamam deme.)' : (operatorSentPhoto ? '\n(Az önce foto attın; tekrar isterse "az önce attım ya yukarıda açıp baksana" de.)' : '')}`;
@@ -1076,8 +1109,40 @@ ${examplesBlock}${avoidSameStyle}${pendingFreePhoto ? '\n(Şimdi kilitli foto at
             }
         }
 
+        // Kullanıcı sohbette henüz hiç şehir/ilçe yazmadıysa AI'nın "ben de ordayım / sana çok yakınım" gibi saçma karşılık vermesini engelle
+        if (!userMentionedPlaceInChat && /\b(?:ben\s+de\s+or(?:a)?day[ıi]m|or(?:a)?s[ıi]\s+bana\s+(?:çok\s+)?yak[ıi]n|sana\s+(?:çok\s+)?yak[ıi]n[ıi]m|çok\s+yak[ıi]nm[ıi]ş[ıi]z|yak[ıi]n[ıi]z\s+o\s+zaman)\b/i.test(finalReply)) {
+            const directCityReply = targetCity
+                ? `${cityLocativeMe} ben sen hangi ilçedesin`
+                : `${cityLocativeMe} ben sen nerelisin`;
+            console.warn(`[AI_CHAT] Kullanıcı yer söylemeden "ben de ordayım" yanıtı düzeltildi: "${finalReply}" -> "${directCityReply}"`);
+            finalReply = directCityReply;
+        }
+
+        const isTemplateOrNearRepeat = (candidateText) => {
+            const candClean = toTrLower(candidateText || '').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+            if (!candClean) return false;
+            if (alreadyProposedCoffee && /kahve\s*i[çc]|bi\s*kahve/i.test(candClean)) return true;
+            if (alreadyClaimedSamePlace && /^(?:aa\s+)?ben\s+de\s+\p{L}+(?:da|de|ta|te)y[ıi]m/iu.test(candClean)) return true;
+            const candWords = candClean.split(' ').filter(w => w.length >= 2);
+            if (candWords.length < 3) return false;
+            const candSet = new Set(candWords);
+            for (const prev of prevOpTexts.slice(-6)) {
+                const prevClean = toTrLower(prev).replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+                const prevWords = prevClean.split(' ').filter(w => w.length >= 2);
+                if (prevWords.length < 3) continue;
+                let shared = 0;
+                for (const w of candSet) {
+                    if (prevWords.includes(w)) shared++;
+                }
+                const ratio = shared / Math.min(candSet.size, prevWords.length);
+                if (ratio >= 0.6) return true;
+            }
+            return false;
+        };
+
         const userAskedHowAreYou = testUserRegex(normalizedUserMsg, HOW_ARE_YOU_REGEX);
-        if (hasDuplicateAiReply(targetUser?.id, finalReply, userBlockedSet, { checkGlobal: false })) {
+        const isRepeatReply = hasDuplicateAiReply(targetUser?.id, finalReply, userBlockedSet, { checkGlobal: false }) || isTemplateOrNearRepeat(finalReply);
+        if (isRepeatReply) {
             if (isPureGreeting) {
                 const unusedGreetings = VARIED_GREETING_POOL.filter(g => !hasDuplicateAiReply(targetUser?.id, g, userBlockedSet, { checkGlobal: false }));
                 if (unusedGreetings.length > 0) {
@@ -1090,19 +1155,36 @@ ${examplesBlock}${avoidSameStyle}${pendingFreePhoto ? '\n(Şimdi kilitli foto at
                 }
             } else if (!retriedThisTurn) {
                 retriedThisTurn = true;
-                const bannedListText = Array.from(new Set([...Array.from(userBlockedSet), finalReply])).slice(-4).map(r => `"${r}"`).join(', ');
-                const retryPrompt = `${systemInstruction}\nÖNEMLİ: ${bannedListText} cümlelerini tekrarlama; doğrudan "${normalizedUserMsg}" mesajına doğal yeni bir cevap yaz.`;
+                const bannedListText = Array.from(new Set([...Array.from(userBlockedSet), ...prevOpTexts.slice(-3), finalReply])).slice(-4).map(r => `"${r}"`).join(', ');
+                const retryPrompt = `${systemInstruction}\nÖNEMLİ: ${bannedListText} cümlelerini veya benzer kalıplarını ("aa ben de ...dayım", "kahve içer miyiz") KESİNLİKLE tekrarlama; doğrudan "${normalizedUserMsg}" mesajına bambaşka, kısa (4-8 kelime) ve doğal yeni bir cevap yaz.`;
                 const retryRes = await generateTextWithAi({
                     systemInstruction: retryPrompt,
                     contents,
-                    temperature: 0.75,
-                    maxOutputTokens: 90,
+                    temperature: 0.8,
+                    maxOutputTokens: 60,
                     timeoutMs: 6000,
                     modelsOverride: preferredModels
                 });
                 const retryCleaned = cleanAiResponse(retryRes?.rawText || '');
-                if (retryCleaned && retryCleaned.length >= 4 && !userBlockedSet.has(retryCleaned) && !(isFemalePersona && FEMALE_ROLE_SWAP_REGEX.test(retryCleaned)) && !AI_GAVE_OFF_APP_REGEX.test(retryCleaned)) {
+                if (
+                    retryCleaned &&
+                    retryCleaned.length >= 4 &&
+                    !userBlockedSet.has(retryCleaned) &&
+                    !isTemplateOrNearRepeat(retryCleaned) &&
+                    !(isFemalePersona && FEMALE_ROLE_SWAP_REGEX.test(retryCleaned)) &&
+                    !AI_GAVE_OFF_APP_REGEX.test(retryCleaned)
+                ) {
                     finalReply = retryCleaned;
+                } else if (isTemplateOrNearRepeat(finalReply)) {
+                    const placeFollowups = [
+                        'orası bana çok yakın akşam müsait misin',
+                        'çok yakınmışız ne zaman görüşebiliriz',
+                        'süpermiş orda tek mi yaşıyosun',
+                        'yakınız o zaman bu hafta müsait olur musun'
+                    ].filter(p => !userBlockedSet.has(p) && !isTemplateOrNearRepeat(p));
+                    if (placeFollowups.length > 0) {
+                        finalReply = placeFollowups[Math.floor(Math.random() * placeFollowups.length)];
+                    }
                 }
             }
         }

@@ -1779,7 +1779,7 @@ const Chats = () => {
                 key={chat.id}
                 onClick={() => fetchMessages(chat)}
                 onContextMenu={(e) => handleChatContextMenu(e, chat)}
-                className={`w-full shrink-0 overflow-hidden px-3.5 py-3 md:px-4 md:py-3 flex items-center gap-3.5 hover:bg-white/[0.06] active:bg-white/[0.09] transition-all text-left border-b border-white/[0.06] relative group ${selectedChat?.id === chat.id ? 'bg-gradient-to-r from-violet-500/[0.24] via-indigo-500/[0.12] to-transparent border-r-[3px] border-r-violet-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]' : ''} ${chat.unread_count > 0 ? 'bg-rose-500/[0.11] shadow-[inset_0_0_24px_rgba(244,63,94,0.16)] border-l-[3px] border-l-rose-400' : ''}`}
+                className={`w-full shrink-0 md:grow overflow-hidden px-3.5 py-3 md:px-4 md:py-3 flex items-center gap-3.5 hover:bg-white/[0.06] active:bg-white/[0.09] transition-all text-left border-b border-white/[0.06] relative group ${selectedChat?.id === chat.id ? 'bg-gradient-to-r from-violet-500/[0.24] via-indigo-500/[0.12] to-transparent border-r-[3px] border-r-violet-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]' : ''} ${chat.unread_count > 0 ? 'bg-rose-500/[0.11] shadow-[inset_0_0_24px_rgba(244,63,94,0.16)] border-l-[3px] border-l-rose-400' : ''}`}
             >
                 <div className="relative shrink-0">
                     <div key={`main-av-${chat.id}-${chat.user_avatar || 'none'}`} className={`w-14 h-14 md:w-[56px] md:h-[56px] rounded-2xl overflow-hidden border shadow-lg transition-all ${chat.unread_count > 0 ? 'border-rose-400/70 shadow-rose-500/20' : selectedChat?.id === chat.id ? 'border-violet-300/50 shadow-violet-500/20' : 'border-white/15'}`}>

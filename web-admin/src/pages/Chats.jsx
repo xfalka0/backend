@@ -21,8 +21,10 @@ const formatGender = (gender) => {
     return gender;
 };
 
-const formatTime = (dateStr) => {
-    if (!dateStr) return '';
+const TR_SHORT_MONTHS = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+
+const toTurkeyLocalDate = (dateStr) => {
+    if (!dateStr) return null;
     try {
         let str = dateStr.toString().trim();
         // Normalize PostgreSQL timestamp strings (space separator, no timezone = UTC)
@@ -31,16 +33,36 @@ const formatTime = (dateStr) => {
             str = str.replace(' ', 'T') + 'Z';
         }
         const d = new Date(str);
-        if (isNaN(d.getTime())) return '';
-        // Add 3 hours manually for UTC+3 Turkey
-        const localMs = d.getTime() + (3 * 60 * 60 * 1000);
-        const local = new Date(localMs);
-        const hh = local.getUTCHours().toString().padStart(2, '0');
-        const mm = local.getUTCMinutes().toString().padStart(2, '0');
-        return `${hh}:${mm}`;
+        if (isNaN(d.getTime())) return null;
+        return new Date(d.getTime() + (3 * 60 * 60 * 1000));
     } catch (e) {
-        return '';
+        return null;
     }
+};
+
+const formatTime = (dateStr) => {
+    const local = toTurkeyLocalDate(dateStr);
+    if (!local) return '';
+    const hh = local.getUTCHours().toString().padStart(2, '0');
+    const mm = local.getUTCMinutes().toString().padStart(2, '0');
+    return `${hh}:${mm}`;
+};
+
+const formatMessageDateTime = (dateStr) => {
+    const local = toTurkeyLocalDate(dateStr);
+    if (!local) return '';
+    const day = local.getUTCDate();
+    const month = TR_SHORT_MONTHS[local.getUTCMonth()] || '';
+    const hh = local.getUTCHours().toString().padStart(2, '0');
+    const mm = local.getUTCMinutes().toString().padStart(2, '0');
+    return `${day} ${month} ${hh}:${mm}`;
+};
+
+const formatPlainStaffName = (msg) => {
+    const raw = msg?.staff_username || msg?.staff_name || msg?.staff_email || '';
+    const trimmed = String(raw).trim();
+    if (!trimmed) return 'Personel';
+    return trimmed.includes('@') ? trimmed.split('@')[0] : trimmed;
 };
 const formatMessagePreview = (msg) => {
     if (!msg) return 'Sohbeti başlattı ✨';
@@ -1948,7 +1970,7 @@ const Chats = () => {
                 : msg.sender_id == selectedChat.operator_id && msg.sender_source === 'admin_nudge'
                 ? 'Dürt'
                 : (msg.sender_source === 'staff' || msg.staff_email || msg.staff_username || msg.staff_name)
-                ? (msg.staff_email || msg.staff_username || msg.staff_name || 'Personel')
+                ? formatPlainStaffName(msg)
                 : null;
 
             const msgAnimClass = (msg.is_optimistic || msg._justSent)
@@ -2121,12 +2143,12 @@ const Chats = () => {
                                 {isOutgoing ? (
                                     <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.09] text-rose-100/90 text-[11px] font-semibold">
                                         {senderLabel && <span>{senderLabel} •</span>}
-                                        <span>{formatTime(msg.created_at)}</span>
+                                        <span>{formatMessageDateTime(msg.created_at)}</span>
                                         <span className="opacity-85">✓✓</span>
                                     </span>
                                 ) : (
                                     <span className="text-[11px] text-slate-400/90 font-medium">
-                                        {formatTime(msg.created_at)}
+                                        {formatMessageDateTime(msg.created_at)}
                                     </span>
                                 )}
                             </div>
@@ -2137,7 +2159,7 @@ const Chats = () => {
                             {senderLabel && (
                                 <span className="px-1.5 py-0.5 rounded bg-white/10 text-rose-100 font-bold text-[9px]">{senderLabel}</span>
                             )}
-                            <span>{formatTime(msg.created_at)}</span>
+                            <span>{formatMessageDateTime(msg.created_at)}</span>
                         </p>
                     )}
                 </div>

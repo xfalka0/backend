@@ -691,7 +691,7 @@ async function listAllStaffWithEarnings(database) {
                 earliestCutoff = ts;
             }
         }
-        staffMap.set(String(u.id), { user: u, ledger, grossToday: 0, todayOrders: 0, grossYesterday: 0, grossSince: 0, messagesToday: 0 });
+        staffMap.set(String(u.id), { user: u, ledger, grossToday: 0, todayOrders: 0, grossYesterday: 0, yesterdayOrders: 0, grossSince: 0, messagesToday: 0 });
     }
 
     const emailToId = new Map();
@@ -760,13 +760,14 @@ async function listAllStaffWithEarnings(database) {
             entry.todayOrders += 1;
         } else if (p.is_yesterday) {
             entry.grossYesterday += amt;
+            entry.yesterdayOrders += 1;
         }
         if (pMs >= effAccrualMs) {
             entry.grossSince += amt;
         }
     }
 
-    return Array.from(staffMap.values()).map(({ user, ledger, grossToday, todayOrders, grossYesterday, grossSince, messagesToday }) => {
+    return Array.from(staffMap.values()).map(({ user, ledger, grossToday, todayOrders, grossYesterday, yesterdayOrders, grossSince, messagesToday }) => {
         let earnings = ledger
             ? buildEarningsFromTotals(
                 {
@@ -782,14 +783,21 @@ async function listAllStaffWithEarnings(database) {
             const uRole = String(user?.role || '').toLowerCase();
             const isStaffTierEligible = uRole === 'staff' || uRole === 'operator';
             const bonusInfo = isStaffTierEligible ? calculateStaffDailyBonus(earnings.todayNet) : { tier: null, bonus: 0 };
+            const yesterdayBonusInfo = isStaffTierEligible ? calculateStaffDailyBonus(earnings.yesterdayNet) : { tier: null, bonus: 0 };
             const todayBonus = Number(bonusInfo.bonus || 0);
+            const yesterdayBonus = Number(yesterdayBonusInfo.bonus || 0);
             const todayTotal = Number((Number(earnings.todayShare || 0) + todayBonus).toFixed(2));
+            const yesterdayTotal = Number((Number(earnings.yesterdayShare || 0) + yesterdayBonus).toFixed(2));
             const totalEarned = Number((Number(earnings.totalBalance || 0) + Number(earnings.paidAmount || 0)).toFixed(2));
             earnings = {
                 ...earnings,
                 todayBonus,
                 todayBonusTier: bonusInfo.tier ? bonusInfo.tier.label : null,
                 todayTotal,
+                yesterdayOrders,
+                yesterdayBonus,
+                yesterdayBonusTier: yesterdayBonusInfo.tier ? yesterdayBonusInfo.tier.label : null,
+                yesterdayTotal,
                 totalEarned,
             };
         }

@@ -495,20 +495,24 @@ export default function AdminManagement() {
                 </form>
             )}
 
-            {/* Staff Total Summary Cards (Daily Total + Pending Total + Paid + Lifetime Total) */}
+            {/* Staff Total Summary Cards (Today + Yesterday + Pending + Paid + Lifetime Total) */}
             {(() => {
                 const workers = users.filter((u) => (u.role === 'staff' || u.role === 'operator' || u.role === 'moderator') && u.earnings);
                 const sumTodayShare = workers.reduce((acc, u) => acc + Number(u.earnings?.todayShare || 0), 0);
                 const sumTodayBonus = workers.reduce((acc, u) => acc + Number(u.earnings?.todayBonus || 0), 0);
                 const sumTodayTotal = workers.reduce((acc, u) => acc + Number(u.earnings?.todayTotal ?? (Number(u.earnings?.todayShare || 0) + Number(u.earnings?.todayBonus || 0))), 0);
                 const sumTodayOrders = workers.reduce((acc, u) => acc + Number(u.earnings?.todayOrders || 0), 0);
+                const sumYesterdayShare = workers.reduce((acc, u) => acc + Number(u.earnings?.yesterdayShare || 0), 0);
+                const sumYesterdayBonus = workers.reduce((acc, u) => acc + Number(u.earnings?.yesterdayBonus || 0), 0);
+                const sumYesterdayTotal = workers.reduce((acc, u) => acc + Number(u.earnings?.yesterdayTotal ?? (Number(u.earnings?.yesterdayShare || 0) + Number(u.earnings?.yesterdayBonus || 0))), 0);
+                const sumYesterdayOrders = workers.reduce((acc, u) => acc + Number(u.earnings?.yesterdayOrders || 0), 0);
                 const sumTotalBalance = workers.reduce((acc, u) => acc + Number(u.earnings?.totalBalance || 0), 0);
                 const sumPaidAmount = workers.reduce((acc, u) => acc + Number(u.earnings?.paidAmount || 0), 0);
                 const sumLifetimeTotal = sumTotalBalance + sumPaidAmount;
                 const fmtMoney = (v) => Number(v || 0).toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
                 return (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
                         <div className="premium-card p-5 bg-gradient-to-br from-emerald-500/[0.12] via-[#090b16] to-transparent border-emerald-400/25">
                             <p className="text-[10px] font-black uppercase tracking-[0.18em] text-emerald-300/90">
                                 Bugünkü Toplam Kazanç
@@ -522,6 +526,22 @@ export default function AdminManagement() {
                                     <> • Prim: <strong className="text-amber-300">+₺{fmtMoney(sumTodayBonus)}</strong></>
                                 )}
                                 {' '}• {sumTodayOrders} alım
+                            </p>
+                        </div>
+
+                        <div className="premium-card p-5 bg-gradient-to-br from-teal-500/[0.12] via-[#090b16] to-transparent border-teal-400/25">
+                            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-teal-300/90">
+                                Dünkü Toplam Kazanç
+                            </p>
+                            <p className="text-2xl sm:text-3xl font-black text-white tracking-tight mt-2 tabular-nums">
+                                ₺{fmtMoney(sumYesterdayTotal)}
+                            </p>
+                            <p className="text-[11px] text-slate-300/80 mt-1.5 tabular-nums">
+                                Pay: <strong className="text-teal-300">₺{fmtMoney(sumYesterdayShare)}</strong>
+                                {sumYesterdayBonus > 0 && (
+                                    <> • Prim: <strong className="text-amber-300">+₺{fmtMoney(sumYesterdayBonus)}</strong></>
+                                )}
+                                {' '}• {sumYesterdayOrders} alım
                             </p>
                         </div>
 
@@ -574,6 +594,7 @@ export default function AdminManagement() {
                                 <th className="p-4">Rol</th>
                                 <th className="p-4 text-center">Komisyon</th>
                                 <th className="p-4">Bugünkü Toplam Kazanç</th>
+                                <th className="p-4">Dünkü Kazanç</th>
                                 <th className="p-4">Bekleyen / Total</th>
                                 <th className="p-4 text-center">Davet Kodu</th>
                                 <th className="p-4 text-right">İşlemler</th>
@@ -585,6 +606,8 @@ export default function AdminManagement() {
                                 const earn = u.earnings;
                                 const rowTodayBonus = Number(earn?.todayBonus || 0);
                                 const rowTodayTotal = Number(earn?.todayTotal ?? (Number(earn?.todayShare || 0) + rowTodayBonus));
+                                const rowYesterdayBonus = Number(earn?.yesterdayBonus || 0);
+                                const rowYesterdayTotal = Number(earn?.yesterdayTotal ?? (Number(earn?.yesterdayShare || 0) + rowYesterdayBonus));
                                 const rowTotalEarned = Number(earn?.totalEarned ?? (Number(earn?.totalBalance || 0) + Number(earn?.paidAmount || 0)));
                                 return (
                                     <tr key={u.id} className="hover:bg-white/[0.03] transition">
@@ -638,6 +661,23 @@ export default function AdminManagement() {
                                                 </div>
                                             ) : (
                                                 <span className="text-xs text-slate-500">{u.messagesToday || 0} mesaj</span>
+                                            )}
+                                        </td>
+                                        <td className="p-4">
+                                            {isWorker && earn ? (
+                                                <div>
+                                                    <p className="text-xs font-black text-teal-300 tabular-nums">
+                                                        ₺{rowYesterdayTotal.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}
+                                                        <span className="text-slate-400 font-semibold ml-1">({earn.yesterdayOrders || 0} alım)</span>
+                                                    </p>
+                                                    {rowYesterdayBonus > 0 && (
+                                                        <p className="text-[10px] text-amber-300 font-semibold tabular-nums">
+                                                            Pay: ₺{(earn.yesterdayShare || 0).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} + Prim: +₺{rowYesterdayBonus.toLocaleString('tr-TR')}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            ) : (
+                                                <span className="text-slate-600 text-xs">—</span>
                                             )}
                                         </td>
                                         <td className="p-4">

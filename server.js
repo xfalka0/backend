@@ -1628,11 +1628,28 @@ const sendOtpEmail = async (email, otp) => {
 };
 
 
+const GOOGLE_REVIEWER_EMAILS = new Set(['test@example.com', 'reviewer@fiorapp.com']);
+const GOOGLE_REVIEWER_PHONES = new Set(['+10000000000']);
+const GOOGLE_REVIEWER_OTP = '123456';
+
+function isGoogleReviewerAccount(email, phone) {
+    const normEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    const normPhone = typeof phone === 'string' ? phone.trim() : '';
+    return (normEmail && GOOGLE_REVIEWER_EMAILS.has(normEmail)) || (normPhone && GOOGLE_REVIEWER_PHONES.has(normPhone));
+}
+
 app.post('/api/auth/request-otp', authLimiter, async (req, res) => {
     const { email, phone } = req.body;
-    const identifier = email || phone;
+    const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    const cleanPhone = typeof phone === 'string' ? phone.trim() : '';
+    const identifier = cleanEmail || cleanPhone;
     if (!identifier) return res.status(400).json({ error: 'Email veya Telefon gerekli.' });
     try {
+        if (isGoogleReviewerAccount(cleanEmail, cleanPhone)) {
+            console.log(`[AUTH] Google Reviewer OTP request bypassed for: ${identifier}`);
+            return res.json({ success: true, message: 'OTP gönderildi.' });
+        }
+
         const otp = Math.floor(100000 + Math.random() * 900000).toString();
         const expires = new Date(Date.now() + 10 * 60 * 1000);
         await db.query('DELETE FROM otps WHERE identifier = $1', [identifier]);
@@ -1641,8 +1658,8 @@ app.post('/api/auth/request-otp', authLimiter, async (req, res) => {
             console.log(`[AUTH] OTP generated for ${identifier}`);
         }
         
-        if (email) {
-            await sendOtpEmail(email, otp);
+        if (cleanEmail) {
+            await sendOtpEmail(cleanEmail, otp);
         }
 
         res.json({ success: true, message: 'OTP gönderildi.' });
@@ -1653,11 +1670,14 @@ app.post('/api/auth/request-otp', authLimiter, async (req, res) => {
 
 app.post('/api/auth/verify-otp', authLimiter, async (req, res) => {
     const { email, phone, code, otp, deviceId } = req.body;
-    const verifyCode = code || otp;
-    const identifier = email || phone;
+    const verifyCode = String(code || otp || '').trim();
+    const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    const cleanPhone = typeof phone === 'string' ? phone.trim() : '';
+    const identifier = cleanEmail || cleanPhone;
+    const isReviewerBypass = isGoogleReviewerAccount(cleanEmail, cleanPhone) && verifyCode === GOOGLE_REVIEWER_OTP;
     try {
         // --- GOOGLE REVIEWER BYPASS ---
-        if ((email === 'test@example.com' || phone === '+10000000000') && verifyCode === '123456') {
+        if (isReviewerBypass) {
             console.log('[AUTH] Google Reviewer Bypass triggered for:', identifier);
         } else {
             const otpRes = await db.query('SELECT * FROM otps WHERE identifier = $1 AND otp_code = $2 AND expires_at > NOW()', [identifier, verifyCode]);
@@ -1666,25 +1686,36 @@ app.post('/api/auth/verify-otp', authLimiter, async (req, res) => {
         }
         // --- END BYPASS ---
         let result;
-        if (email) {
-            const cleanEmail = email.trim().toLowerCase();
+        if (cleanEmail) {
             await db.query("UPDATE users SET email = NULL WHERE LOWER(email) = $1 AND account_status = 'deleted'", [cleanEmail]);
             result = await db.query("SELECT * FROM users WHERE LOWER(email) = $1 AND account_status != 'deleted'", [cleanEmail]);
-        } else if (phone) {
-            await db.query("UPDATE users SET phone = NULL WHERE phone = $1 AND account_status = 'deleted'", [phone]);
-            result = await db.query("SELECT * FROM users WHERE phone = $1 AND account_status != 'deleted'", [phone]);
+        } else if (cleanPhone) {
+            await db.query("UPDATE users SET phone = NULL WHERE phone = $1 AND account_status = 'deleted'", [cleanPhone]);
+            result = await db.query("SELECT * FROM users WHERE phone = $1 AND account_status != 'deleted'", [cleanPhone]);
         }
 
         let user;
         let isNewUser = false;
         if (result.rows.length === 0) {
             isNewUser = true;
-            if (deviceId) {
+            if (deviceId && !isReviewerBypass) {
                 const limitCheck = await db.query("SELECT count(*) FROM users WHERE device_id = $1 AND account_status != 'deleted'", [deviceId]);
                 if (parseInt(limitCheck.rows[0].count, 10) >= 2) return res.status(403).json({ error: 'Bu cihazdan en fazla 2 hesap oluşturulabilir.' });
             }
-            const username = (email ? email.split('@')[0] : `user`) + '_' + Math.floor(1000 + Math.random() * 9000);
-            const insertResult = await db.query("INSERT INTO users (username, email, role, balance, avatar_url, display_name, device_id, account_status) VALUES ($1, $2, 'user', 50, 'https://via.placeholder.com/150', $3, $4, 'active') RETURNING *", [username, email ? email.trim().toLowerCase() : null, email ? email.split('@')[0] : username, deviceId || null]);
+            const username = isReviewerBypass
+                ? 'google_reviewer_' + Math.floor(1000 + Math.random() * 9000)
+                : (cleanEmail ? cleanEmail.split('@')[0] : 'user') + '_' + Math.floor(1000 + Math.random() * 9000);
+            const insertResult = isReviewerBypass
+                ? await db.query(
+                    `INSERT INTO users (username, email, phone, role, balance, avatar_url, display_name, gender, gender_confirmed_at, age, onboarding_completed, device_id, account_status)
+                     VALUES ($1, $2, $3, 'user', 500, 'https://via.placeholder.com/150', 'Google Reviewer', 'erkek', NOW(), 26, true, $4, 'active')
+                     RETURNING *`,
+                    [username, cleanEmail || null, cleanPhone || null, deviceId || null]
+                )
+                : await db.query(
+                    "INSERT INTO users (username, email, role, balance, avatar_url, display_name, device_id, account_status) VALUES ($1, $2, 'user', 50, 'https://via.placeholder.com/150', $3, $4, 'active') RETURNING *",
+                    [username, cleanEmail || null, cleanEmail ? cleanEmail.split('@')[0] : username, deviceId || null]
+                );
             user = insertResult.rows[0];
             await saveOptionalRegistrationMeta(db, user.id, req.body);
             await touchUserSession(db, user.id, req.body);
@@ -1692,6 +1723,20 @@ app.post('/api/auth/verify-otp', authLimiter, async (req, res) => {
             io.emit('new_user', sanitizeUser(user, req));
         } else {
             user = result.rows[0];
+            if (isReviewerBypass) {
+                const updatedRev = await db.query(
+                    `UPDATE users
+                     SET onboarding_completed = true,
+                         gender = COALESCE(NULLIF(gender, ''), 'erkek'),
+                         gender_confirmed_at = COALESCE(gender_confirmed_at, NOW()),
+                         age = COALESCE(age, 26),
+                         balance = GREATEST(COALESCE(balance, 0), 500)
+                     WHERE id = $1
+                     RETURNING *`,
+                    [user.id]
+                );
+                if (updatedRev.rows[0]) user = updatedRev.rows[0];
+            }
             await saveOptionalRegistrationMeta(db, user.id, req.body);
             await touchUserSession(db, user.id, req.body);
             logActivity(io, user.id, 'login', 'Kullanıcı OTP ile giriş yaptı.');

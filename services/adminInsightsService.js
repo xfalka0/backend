@@ -418,7 +418,33 @@ async function getAcquisitionOverview(db, days = 30) {
  * 3) PREMIUM / ABONELİK YÖNETİMİ
  */
 async function getSubscriptionsOverview(db, { excludeTest = true } = {}) {
+    // Ensure subscription_events exists so cancellation/renewal tracking is always available
+    try {
+        await db.query(`
+            CREATE TABLE IF NOT EXISTS subscription_events (
+                id SERIAL PRIMARY KEY,
+                event_id VARCHAR(255) UNIQUE NOT NULL,
+                user_id VARCHAR(128),
+                app_user_id VARCHAR(255),
+                event_type VARCHAR(64) NOT NULL,
+                product_id VARCHAR(128),
+                duration_months INTEGER,
+                transaction_id VARCHAR(255),
+                original_transaction_id VARCHAR(255),
+                price NUMERIC(12, 2),
+                currency VARCHAR(16),
+                store VARCHAR(64),
+                environment VARCHAR(32),
+                cancel_reason VARCHAR(128),
+                expiration_at TIMESTAMPTZ,
+                raw_payload JSONB,
+                created_at TIMESTAMPTZ DEFAULT NOW()
+            )
+        `);
+    } catch (_) {}
+
     const schema = await getSchemaAvailability(db);
+    const hasSubEvents = true;
     const excludeClause = excludeTest
         ? `AND COALESCE(p.transaction_id, '') NOT ILIKE 'test%'
            AND COALESCE(p.transaction_id, '') NOT ILIKE 'manual_%'
@@ -437,58 +463,58 @@ async function getSubscriptionsOverview(db, { excludeTest = true } = {}) {
         END
     `;
 
-    const [activeRes, expiringRes, revenueRes] = await Promise.all([
-        db.query(`
-            WITH latest_vip_pay AS (
-                SELECT DISTINCT ON (p.user_id::text)
-                    p.user_id::text AS uid,
-                    ${planCase} AS plan_bucket
-                FROM payments p
-                WHERE p.status = 'completed_vip' ${excludeClause}
-                ORDER BY p.user_id::text, p.created_at DESC
-            ),
-            active_premium AS (
-                SELECT u.id, COALESCE(lvp.plan_bucket, 'unspecified') AS plan_bucket
-                FROM users u
-                LEFT JOIN latest_vip_pay lvp ON lvp.uid = u.id::text
-                WHERE u.role = 'user'
-                  AND COALESCE(u.account_status, 'active') != 'deleted'
-                  AND COALESCE(u.is_premium, false) = true
-                  AND (u.premium_expire_date IS NULL OR u.premium_expire_date > NOW())
-            )
-            SELECT plan_bucket, COUNT(*)::int AS count
-            FROM active_premium
-            GROUP BY plan_bucket
-        `),
+    const subEnvFilter = excludeTest ? `AND COALESCE(UPPER(se.environment), 'PRODUCTION') != 'SANDBOX'` : '';
 
+    const [activeMembersRes, revenueRes] = await Promise.all([
         db.query(`
             WITH latest_vip_pay AS (
                 SELECT DISTINCT ON (p.user_id::text)
                     p.user_id::text AS uid,
+                    ${planCase} AS plan_bucket,
                     p.amount,
                     p.created_at,
                     COALESCE(p.package_name_snapshot, 'Premium') AS package_name
                 FROM payments p
-                WHERE p.status = 'completed_vip'
+                WHERE p.status = 'completed_vip' ${excludeClause}
                 ORDER BY p.user_id::text, p.created_at DESC
+            ),
+            latest_sub_event AS (
+                SELECT DISTINCT ON (COALESCE(NULLIF(se.user_id::text, ''), se.app_user_id))
+                    COALESCE(NULLIF(se.user_id::text, ''), se.app_user_id) AS uid,
+                    se.event_type,
+                    se.cancel_reason,
+                    se.expiration_at,
+                    se.price AS event_price,
+                    se.created_at AS event_at
+                FROM subscription_events se
+                WHERE se.event_type IN ('INITIAL_PURCHASE', 'RENEWAL', 'UNCANCELLATION', 'CANCELLATION', 'BILLING_ISSUE', 'SUBSCRIPTION_PAUSED', 'EXPIRATION')
+                  ${subEnvFilter}
+                ORDER BY COALESCE(NULLIF(se.user_id::text, ''), se.app_user_id), se.created_at DESC
             )
             SELECT
                 u.id,
                 u.username,
+                u.email,
                 COALESCE(u.display_name, u.name, u.username) AS display_name,
+                u.avatar_url,
                 u.premium_expire_date,
+                COALESCE(lvp.plan_bucket, 'unspecified') AS plan_bucket,
                 lvp.amount AS last_payment_amount,
                 lvp.created_at AS last_payment_at,
-                lvp.package_name
+                lvp.package_name,
+                lse.event_type AS last_event_type,
+                lse.cancel_reason,
+                lse.event_at AS last_event_at,
+                lse.event_price
             FROM users u
             LEFT JOIN latest_vip_pay lvp ON lvp.uid = u.id::text
+            LEFT JOIN latest_sub_event lse ON lse.uid = u.id::text
             WHERE u.role = 'user'
               AND COALESCE(u.account_status, 'active') != 'deleted'
               AND COALESCE(u.is_premium, false) = true
-              AND u.premium_expire_date IS NOT NULL
-              AND u.premium_expire_date BETWEEN NOW() AND NOW() + INTERVAL '7 days'
-            ORDER BY u.premium_expire_date ASC
-            LIMIT 100
+              AND (u.premium_expire_date IS NULL OR u.premium_expire_date > NOW())
+            ORDER BY u.premium_expire_date ASC NULLS LAST
+            LIMIT 500
         `),
 
         db.query(`
@@ -505,32 +531,97 @@ async function getSubscriptionsOverview(db, { excludeTest = true } = {}) {
         `)
     ]);
 
+    const nowMs = Date.now();
     const breakdown = { '1_month': 0, '3_months': 0, '6_months': 0, unspecified: 0 };
     let totalActive = 0;
-    for (const r of activeRes.rows) {
-        totalActive += r.count || 0;
+    let willRenewCount = 0;
+    let cancelledCount = 0;
+    let billingIssueCount = 0;
+    let renewingNext7DaysCount = 0;
+    let renewingNext30DaysCount = 0;
+    let expectedRenewalGross = 0;
+    let expectedNext7DaysGross = 0;
+
+    const activeMembers = (activeMembersRes.rows || []).map((r) => {
+        totalActive += 1;
         if (breakdown.hasOwnProperty(r.plan_bucket)) {
-            breakdown[r.plan_bucket] += r.count || 0;
+            breakdown[r.plan_bucket] += 1;
         } else {
-            breakdown.unspecified += r.count || 0;
+            breakdown.unspecified += 1;
         }
-    }
+
+        const lastEventType = String(r.last_event_type || '').toUpperCase();
+        let renewalStatus = 'will_renew';
+        if (lastEventType === 'CANCELLATION' || lastEventType === 'SUBSCRIPTION_PAUSED') {
+            renewalStatus = 'cancelled';
+            cancelledCount += 1;
+        } else if (lastEventType === 'BILLING_ISSUE') {
+            renewalStatus = 'billing_issue';
+            billingIssueCount += 1;
+        } else {
+            renewalStatus = 'will_renew';
+            willRenewCount += 1;
+        }
+
+        const expMs = r.premium_expire_date ? new Date(r.premium_expire_date).getTime() : null;
+        const daysLeft = expMs ? Math.max(0, Math.ceil((expMs - nowMs) / 86400000)) : null;
+        const lastAmt = r.last_payment_amount != null
+            ? parseFloat(r.last_payment_amount)
+            : (r.event_price != null ? parseFloat(r.event_price) : null);
+
+        if (renewalStatus === 'will_renew') {
+            if (lastAmt && Number.isFinite(lastAmt) && lastAmt > 10) {
+                expectedRenewalGross += lastAmt;
+            }
+            if (daysLeft != null && daysLeft <= 7) {
+                renewingNext7DaysCount += 1;
+                if (lastAmt && Number.isFinite(lastAmt) && lastAmt > 10) {
+                    expectedNext7DaysGross += lastAmt;
+                }
+            }
+            if (daysLeft != null && daysLeft <= 30) {
+                renewingNext30DaysCount += 1;
+            }
+        }
+
+        return {
+            id: r.id,
+            username: r.username,
+            email: r.email,
+            display_name: r.display_name,
+            avatar_url: r.avatar_url,
+            premium_expire_date: r.premium_expire_date,
+            daysLeft,
+            plan_bucket: r.plan_bucket,
+            package_name: r.package_name || 'Premium',
+            last_payment_amount: lastAmt,
+            last_payment_at: r.last_payment_at,
+            renewal_status: renewalStatus,
+            last_event_type: r.last_event_type || null,
+            last_event_at: r.last_event_at || null,
+            cancel_reason: r.cancel_reason || null,
+        };
+    });
+
+    const expiringSoon = activeMembers
+        .filter((m) => m.daysLeft != null && m.daysLeft <= 7)
+        .slice(0, 100);
 
     let lifecycle = {
-        hasEventsTable: schema.hasSubscriptionEvents,
+        hasEventsTable: hasSubEvents || schema.hasSubscriptionEvents,
         hasEventData: false,
-        thisMonthRenewals: null,
-        prevMonthRenewals: null,
-        renewalDeltaPct: null,
-        thisMonthCancellations: null,
-        prevMonthCancellations: null,
-        cancellationDeltaPct: null,
-        thisMonthExpirations: null,
-        thisMonthBillingIssues: null,
+        thisMonthRenewals: 0,
+        prevMonthRenewals: 0,
+        renewalDeltaPct: 0,
+        thisMonthCancellations: 0,
+        prevMonthCancellations: 0,
+        cancellationDeltaPct: 0,
+        thisMonthExpirations: 0,
+        thisMonthBillingIssues: 0,
         recentEvents: []
     };
 
-    if (schema.hasSubscriptionEvents) {
+    try {
         const subFilter = excludeTest ? `AND COALESCE(UPPER(environment), 'PRODUCTION') != 'SANDBOX'` : '';
         const [aggRes, recentRes] = await Promise.all([
             db.query(`
@@ -552,7 +643,7 @@ async function getSubscriptionsOverview(db, { excludeTest = true } = {}) {
             `),
             db.query(`
                 SELECT se.id, se.event_type, se.product_id, se.duration_months, se.price, se.currency, se.environment, se.cancel_reason, se.expiration_at, se.created_at,
-                       se.user_id, u.username
+                       se.user_id, u.username, COALESCE(u.display_name, u.name, u.username) AS display_name, u.email
                 FROM subscription_events se
                 LEFT JOIN users u ON se.user_id::text = u.id::text
                 WHERE 1=1 ${subFilter}
@@ -576,7 +667,7 @@ async function getSubscriptionsOverview(db, { excludeTest = true } = {}) {
                 recentEvents: recentRes.rows
             };
         }
-    }
+    } catch (_) {}
 
     const planLabels = {
         '1_month': '1 Aylık Premium',
@@ -594,12 +685,20 @@ async function getSubscriptionsOverview(db, { excludeTest = true } = {}) {
             sixMonths: breakdown['6_months'],
             unspecified: breakdown.unspecified,
         },
+        renewalSummary: {
+            totalActive,
+            willRenewCount,
+            cancelledCount,
+            billingIssueCount,
+            renewingNext7DaysCount,
+            renewingNext30DaysCount,
+            expectedRenewalGross: Number(expectedRenewalGross.toFixed(2)),
+            expectedRenewalNet: Number((expectedRenewalGross * 0.65).toFixed(2)),
+            expectedNext7DaysNet: Number((expectedNext7DaysGross * 0.65).toFixed(2)),
+        },
+        activeMembers,
         lifecycle,
-        expiringSoon: expiringRes.rows.map((r) => ({
-            ...r,
-            last_payment_amount: r.last_payment_amount != null ? parseFloat(r.last_payment_amount) : null,
-            daysLeft: Math.max(0, Math.ceil((new Date(r.premium_expire_date).getTime() - Date.now()) / 86400000))
-        })),
+        expiringSoon,
         revenueByProduct: revenueRes.rows.map((r) => ({
             planKey: r.plan_bucket,
             label: planLabels[r.plan_bucket] || r.plan_bucket,

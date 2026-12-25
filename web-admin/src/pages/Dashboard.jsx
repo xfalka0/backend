@@ -84,6 +84,7 @@ export default function Dashboard() {
     const [copiedYesterdaySummary, setCopiedYesterdaySummary] = useState(false);
     const [targetsInfo, setTargetsInfo] = useState(null);
     const [alertHealth, setAlertHealth] = useState(null);
+    const [subOverview, setSubOverview] = useState(null);
     const [dailyRangeMode, setDailyRangeMode] = useState('14d'); // '14d' | '30d' | '90d' | 'all' | 'custom'
     const [dailyStart, setDailyStart] = useState(() => new Date(Date.now() + 3 * 3600 * 1000 - 29 * 86400000).toISOString().slice(0, 10));
     const [dailyEnd, setDailyEnd] = useState(() => new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10));
@@ -165,6 +166,16 @@ export default function Dashboard() {
 
     useEffect(() => {
         fetchDashboard();
+        if (!isOperator) {
+            const tok = localStorage.getItem('token');
+            if (tok) {
+                axios.get(`${API_URL}/api/admin/subscriptions/overview?excludeTest=1`, {
+                    headers: { Authorization: `Bearer ${tok}` }
+                }).then((r) => {
+                    if (r?.data) setSubOverview(r.data);
+                }).catch(() => {});
+            }
+        }
 
         const socket = io(SOCKET_URL, {
             auth: { token: localStorage.getItem('token'), client: 'web-admin' },
@@ -902,6 +913,65 @@ export default function Dashboard() {
                             </div>
                         </div>
                     </SpotlightGlassCard>
+
+                    {/* Renewing Subscriptions Quick Strip (Admin Overview) */}
+                    {subOverview?.renewalSummary && (
+                        <SpotlightGlassCard
+                            delay={0.06}
+                            spotlightColor="rgba(245, 158, 11, 0.22)"
+                            className="p-4 sm:p-5 relative overflow-hidden"
+                        >
+                            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400/30 to-emerald-500/20 border border-amber-300/35 text-amber-200 flex items-center justify-center shrink-0">
+                                        <Crown size={18} />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <p className="text-[11px] font-black uppercase tracking-[0.16em] text-amber-200/90">Yenilenen Abonelikler</p>
+                                        <p className="text-xs text-slate-300/80 truncate">
+                                            Aktif premium üyelerin yenileme & iptal durumu
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 flex-1 lg:max-w-3xl">
+                                    <div className="px-3.5 py-2.5 rounded-xl bg-emerald-500/[0.10] border border-emerald-400/25">
+                                        <p className="text-[10px] font-bold uppercase text-emerald-300/90">Yenilenecek</p>
+                                        <p className="text-lg font-black text-emerald-200 tabular-nums mt-0.5">
+                                            {subOverview.renewalSummary.willRenewCount ?? 0} <span className="text-[11px] font-semibold text-emerald-300/75">kişi</span>
+                                        </p>
+                                    </div>
+                                    <div className="px-3.5 py-2.5 rounded-xl bg-rose-500/[0.10] border border-rose-400/25">
+                                        <p className="text-[10px] font-bold uppercase text-rose-300/90">İptal Etmiş</p>
+                                        <p className="text-lg font-black text-rose-200 tabular-nums mt-0.5">
+                                            {subOverview.renewalSummary.cancelledCount ?? 0} <span className="text-[11px] font-semibold text-rose-300/75">kişi</span>
+                                        </p>
+                                    </div>
+                                    <div className="px-3.5 py-2.5 rounded-xl bg-violet-500/[0.10] border border-violet-400/25">
+                                        <p className="text-[10px] font-bold uppercase text-violet-300/90">7G Yenileme</p>
+                                        <p className="text-lg font-black text-violet-100 tabular-nums mt-0.5">
+                                            {subOverview.renewalSummary.renewingNext7DaysCount ?? 0} <span className="text-[11px] font-semibold text-violet-300/75">kişi</span>
+                                        </p>
+                                    </div>
+                                    <div className="px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-white/10">
+                                        <p className="text-[10px] font-bold uppercase text-slate-300/80">Tahmini Net</p>
+                                        <p className="text-lg font-black text-white tabular-nums mt-0.5">
+                                            ₺{Number(subOverview.renewalSummary.expectedRenewalNet || 0).toLocaleString('tr-TR', { maximumFractionDigits: 0 })}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    onClick={() => navigate('/subscriptions')}
+                                    className="px-4 py-2.5 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/35 text-amber-100 text-xs font-black flex items-center justify-center gap-1.5 shrink-0 transition cursor-pointer"
+                                >
+                                    <span>Detaylar</span>
+                                    <ArrowUpRight size={14} />
+                                </button>
+                            </div>
+                        </SpotlightGlassCard>
+                    )}
 
                     {/* Row 1 (Below Kazanç Merkezi): 4 Enhanced Starloom Glass KPI Cards */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">

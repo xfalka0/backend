@@ -60,12 +60,67 @@ const SUBSCRIPTION_LIFECYCLE_EVENTS = new Set([
     'SUBSCRIPTION_PAUSED',
 ]);
 
+let subEventsTableEnsured = false;
+
+async function ensureSubscriptionEventsTable(queryable) {
+    if (subEventsTableEnsured) return;
+    try {
+        await queryable.query(`
+            CREATE TABLE IF NOT EXISTS subscription_events (
+                id SERIAL PRIMARY KEY,
+                event_id VARCHAR(255) UNIQUE NOT NULL,
+                user_id VARCHAR(128),
+                app_user_id VARCHAR(255),
+                event_type VARCHAR(64) NOT NULL,
+                product_id VARCHAR(128),
+                duration_months INTEGER,
+                transaction_id VARCHAR(255),
+                original_transaction_id VARCHAR(255),
+                price NUMERIC(12, 2),
+                currency VARCHAR(16),
+                store VARCHAR(64),
+                environment VARCHAR(32),
+                cancel_reason VARCHAR(128),
+                expiration_at TIMESTAMPTZ,
+                raw_payload JSONB,
+                created_at TIMESTAMPTZ DEFAULT NOW()
+            )
+        `);
+        await queryable.query(`CREATE INDEX IF NOT EXISTS idx_sub_events_user_created ON subscription_events (user_id, created_at DESC)`).catch(() => {});
+        await queryable.query(`CREATE INDEX IF NOT EXISTS idx_sub_events_type_created ON subscription_events (event_type, created_at DESC)`).catch(() => {});
+        subEventsTableEnsured = true;
+    } catch (err) {
+        console.warn('[WEBHOOK SUB TABLE ENSURE]', err.message);
+    }
+}
+
+async function resolveRealUserIdFromEvent(queryable, rawUserId, event) {
+    let target = rawUserId;
+    if (!target || String(target).startsWith('$RCAnonymousID:')) {
+        const candidates = [
+            event?.original_app_user_id,
+            ...(Array.isArray(event?.aliases) ? event.aliases : []),
+        ].filter((id) => id && !String(id).startsWith('$RCAnonymousID:'));
+        for (const candidate of candidates) {
+            const check = await queryable.query('SELECT id FROM users WHERE id::text = $1::text LIMIT 1', [String(candidate)]).catch(() => ({ rows: [] }));
+            if (check.rows.length > 0) {
+                target = check.rows[0].id;
+                break;
+            }
+        }
+    }
+    return target;
+}
+
 async function recordSubscriptionEvent(queryable, event, resolvedUserId = null) {
     if (!event || !event.id || !SUBSCRIPTION_LIFECYCLE_EVENTS.has(event.type)) return;
     const rawProductId = String(event.product_id || event.productId || '');
     const cleanProductId = rawProductId.split(':')[0].trim();
     const isSubProduct = VIP_PRODUCT_MAPPING.hasOwnProperty(cleanProductId) || VIP_PRODUCT_MAPPING.hasOwnProperty(rawProductId);
     if (!isSubProduct && (event.type === 'INITIAL_PURCHASE' || event.type === 'RENEWAL')) return;
+
+    await ensureSubscriptionEventsTable(queryable);
+    const effectiveUserId = await resolveRealUserIdFromEvent(queryable, resolvedUserId || event.app_user_id, event);
 
     const months = VIP_PRODUCT_MAPPING[cleanProductId] || VIP_PRODUCT_MAPPING[rawProductId] || null;
     const expMs = Number(event.expiration_at_ms);
@@ -76,11 +131,11 @@ async function recordSubscriptionEvent(queryable, event, resolvedUserId = null) 
         await queryable.query(
             `INSERT INTO subscription_events
              (event_id, user_id, app_user_id, event_type, product_id, duration_months, transaction_id, original_transaction_id, price, currency, store, environment, cancel_reason, expiration_at, raw_payload)
-             VALUES ($1, (SELECT id FROM users WHERE id::text = $2::text LIMIT 1), $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+             VALUES ($1, (SELECT id::text FROM users WHERE id::text = $2::text LIMIT 1), $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
              ON CONFLICT (event_id) DO NOTHING`,
             [
                 String(event.id),
-                resolvedUserId != null ? String(resolvedUserId) : String(event.app_user_id || ''),
+                effectiveUserId != null ? String(effectiveUserId) : String(event.app_user_id || ''),
                 event.app_user_id ? String(event.app_user_id) : null,
                 String(event.type),
                 cleanProductId || null,

@@ -40,6 +40,7 @@ import AffiliateDashboard from './pages/AffiliateDashboard';
 import SplashIntro from './components/SplashIntro';
 import HeartLoader from './components/HeartLoader';
 import PaymentSoundListener from './components/PaymentSoundListener';
+import MessageSoundListener from './components/MessageSoundListener';
 import StaffSaleCelebration from './components/StaffSaleCelebration';
 import PanelPresenceListener from './components/PanelPresenceListener';
 import WithdrawalsPage from './pages/Withdrawals';
@@ -183,6 +184,7 @@ const Layout = () => {
             <Sidebar collapsed={sidebarCollapsed} onToggleCollapse={toggleSidebarCollapsed} starloomGlass />
             <PanelPresenceListener />
             <PaymentSoundListener />
+            <MessageSoundListener />
             <StaffSaleCelebration />
             <main className={`flex-1 ${isPhone ? 'ml-0' : sidebarCollapsed ? 'ml-0 md:ml-[90px]' : 'ml-0 md:ml-[272px]'} transition-[margin] duration-200 min-h-screen flex flex-col relative z-10 w-full min-w-0`}>
                 {!isChatsPage && !isPhone && !isAdminOverview && <Navbar />}

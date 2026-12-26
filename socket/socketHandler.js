@@ -1,7 +1,7 @@
 const db = require('../db');
 const { recordOperatorCommission } = require('../utils/commissionUtils');
 const { sendPushNotification } = require('../utils/notificationUtils');
-const { processAiAutoReply, scheduleAiNumaraHook } = require('../services/aiChatService');
+const { processAiAutoReply, scheduleAiNumaraHook, willAiHandleUserMessage } = require('../services/aiChatService');
 const { isUserPremiumActive } = require('../utils/vipUtils');
 const { logFreeMessagesExhausted } = require('../utils/helpers');
 const { ensureMessageAttributionColumns } = require('../utils/paymentAttribution');
@@ -975,6 +975,10 @@ function initializeSockets(io) {
                     }
                 }
 
+                const willBeAnsweredByAi = (isSenderUser && chatReceiverId)
+                    ? await willAiHandleUserMessage({ userId: finalSenderId, type: msgTypeNormalized })
+                    : false;
+
                 const rawMsgToEmit = { 
                     ...savedMsg, 
                     ...staffMeta,
@@ -985,6 +989,8 @@ function initializeSockets(io) {
                     sender_id: finalSenderId.toString(),
                     sender_name: senderName,
                     sender_avatar: senderAvatar,
+                    is_from_customer: Boolean(isSenderUser),
+                    will_be_answered_by_ai: Boolean(willBeAnsweredByAi),
                     nobility_key: senderNobility.nobility_key || null,
                     nobility_name: senderNobility.nobility_name || null,
                     nobility_level: senderNobility.nobility_level || null,

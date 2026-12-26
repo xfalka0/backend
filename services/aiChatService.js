@@ -2384,6 +2384,34 @@ function getAiStatus() {
     };
 }
 
+async function willAiHandleUserMessage({ userId, type = 'text' } = {}) {
+    if (process.env.AI_AUTO_REPLY_ENABLED === 'false') return false;
+    if (Date.now() < aiAutoPausedUntil) return false;
+    if (type !== 'text' || !userId) return false;
+    try {
+        const res = await db.query(
+            `SELECT u.role, u.gender, COALESCE(u.ai_messages_count, 0) AS ai_messages_count,
+                    EXISTS (
+                        SELECT 1 FROM payments p
+                        WHERE p.user_id::text = u.id::text
+                          AND COALESCE(p.status, 'completed') = 'completed'
+                    ) AS has_real_payment
+             FROM users u
+             WHERE u.id = $1
+             LIMIT 1`,
+            [userId]
+        );
+        if (res.rows.length === 0) return false;
+        const u = res.rows[0];
+        if ((u.role !== 'user' && u.role !== 'customer') || isFemaleGender(u.gender)) return false;
+        if (u.has_real_payment) return false;
+        if (Number(u.ai_messages_count || 0) >= 5) return false;
+        return true;
+    } catch (_) {
+        return false;
+    }
+}
+
 module.exports = {
     generateAiReply,
     processAiAutoReply,
@@ -2396,5 +2424,6 @@ module.exports = {
     generateNumaraFollowup,
     getAiStatus,
     getGeminiApiKeys,
-    getOpenRouterApiKeys
+    getOpenRouterApiKeys,
+    willAiHandleUserMessage
 };
